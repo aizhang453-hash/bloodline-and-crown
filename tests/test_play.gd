@@ -538,12 +538,33 @@ func baby_popup() -> Person:
 
 func test_type_your_own_name() -> void:
 	var baby := baby_popup()
+	var ids: Array=hud.popup.event.children
 	check(hud.name_edit != null, "起名窗口有自己写名字的框")
 	eq(hud.name_edit.max_length, Hud.NAME_MAX)
 	hud.name_edit.text = "  阿特尔斯坦  "
 	hud.name_edit.text_submitted.emit(hud.name_edit.text)
 	eq(baby.name, "阿特尔斯坦", "按回车就用自己写的名字 (前后空格去掉)")
+	if ids.size()==2:
+		eq(hud.popup.get("child",""),ids[1],"双胞胎要给第二个孩子起名")
+		key(KEY_ENTER)
 	check(hud.name_edit == null, "起完名窗口关上")
+
+
+func test_twin_naming() -> void:
+	for seed in 2000:
+		world.rng.seed=seed
+		if world.rng.randf()<World.TWINS:
+			world.rng.seed=seed
+			break
+	var first:=baby_popup()
+	var ids: Array=hud.popup.event.children
+	eq(ids.size(),2)
+	hud.name_edit.text_submitted.emit("长子")
+	eq(first.name,"长子")
+	eq(hud.popup.get("child",""),ids[1])
+	hud.name_edit.text_submitted.emit("幼子")
+	eq(world.people[ids[1]].name,"幼子")
+	check(hud.name_edit==null)
 
 
 func test_typed_name_with_button() -> void:
@@ -1637,9 +1658,9 @@ func test_faith_window() -> void:
 	check(not hud.window.rows[i].ok, "虔诚不够")
 	k.piety = 300.0
 	hud._open_faith_window()
-	click_hud(hud._win_row_rect(i).get_center())
+	check(click_row("改信罗马教派"))
 	eq(k.own_rite(), "norse", "点一次还没改")
-	click_hud(hud._win_row_rect(i).get_center())
+	check(click_row("改信罗马教派"))
 	eq(k.own_rite(), "roman", "点两次就改了")
 	eq(int(k.piety), 50)
 	hud.close_window()
@@ -2052,6 +2073,8 @@ func test_ultimatum_claimant_ends_game() -> void:
 	var f := world.factions.faction_of(vs[0].id)
 	main.handle_events([{"type": "ultimatum", "faction": f.id, "realm": f.realm, "day": main.clock.day}])
 	click_hud(Hud.ASK_BUTTONS[0].get_center())
+	eq(hud.popup.get("title",""),"家族何去何从")
+	check(click_hud(Hud.ASK_BUTTONS[1].get_center()))
 	eq(hud.popup.get("title", ""), "你的王位被抢走了")
 	hud.close_popup()
 	eq(hud.player_id, "", "可以换一个人")
@@ -2643,6 +2666,162 @@ func test_north_atlantic_map() -> void:
 	eq(map.selected, hud.county)
 
 
+func test_atlas_switch_and_policy() -> void:
+	main.new_game({},7)
+	world=main.world
+	hud=main.hud
+	map=main.map
+	check(click_hud(Hud.MAP_SHEETS.get_center()))
+	eq(map.sheet,1)
+	var c: Dictionary=world.by_id.zarang
+	click_map(map.map_to_screen(c.seat))
+	eq(hud.county,c.index)
+	main.play_as("saffarid")
+	main.close_panel()
+	check(click_hud(Hud.CAMPAIGN_BOOK.get_center()))
+	check(tap("波斯风云"))
+	check(click_hud(hud._win_tab_rect(1,4).get_center()))
+	check(tap("自署官员"))
+	check(world.east.s.next.has("saffarid"))
+	var path:String=main.save_game("扎兰季")
+	main.load_game(path)
+	eq(main.map.sheet,1)
+	eq(main.hud.me().id,"ruler_saffarid")
+	for i in main.world.atlas.ids.size():
+		main.hud._turn_sheet()
+	eq(main.map.sheet,0)
+	eq(main.hud.me().id,"ruler_saffarid")
+	eq(main.map.pmap.index_at(main.world.by_id.faroe.seat),main.world.by_id.faroe.index)
+
+
+func _ward_game(realm := "wessex") -> void:
+	main.new_game({"wars":"off"},7)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as(realm)
+	hud.me().gold = 200
+	hud.me().prestige = 100
+
+
+func test_wards_classroom_click_and_reopen() -> void:
+	_ward_game("gwynedd")
+	hud._open_court_window()
+	check(click_hud(Hud.WARD_LINK.get_center()))
+	eq(hud.window.kind,"wards")
+	check(tap("梅里格"))
+	check(tap("卷首"))
+	eq(hud.popup.story.id,"ward_verse")
+	var path: String = main.save_game("灯下读诗")
+	main.load_game(path)
+	hud = main.hud
+	eq(hud.popup.story.id,"ward_verse")
+	check(click_hud(hud.story_option_rect(1,3).get_center()))
+	check(main.world.wards.pending.is_empty())
+	check(main.world.people.meurig_ap_rhodri.taught.has("patient"))
+	hud.show_person("meurig_ap_rhodri")
+	hud._open_teacher()
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	eq(hud.window.kind,"wards")
+	check(tap("传授性格"))
+	eq(hud.window.view,"traits_meurig_ap_rhodri")
+	no_meta("成长")
+
+
+func test_wards_nurse_and_hostage() -> void:
+	_ward_game()
+	hud._open_window("wards")
+	check(click_hud(hud._win_tab_rect(1,4).get_center()))
+	check(tap("聘请奶妈"))
+	eq(hud.window.kind,"court_pick")
+	eq(hud.window.pos,"nurse")
+	var q := world.household.stranger(hud.me(),"nurse",true,world.household.rng)
+	check(world.household.appoint(hud.me(),"nurse",q,world.today).ok)
+	hud._open_window("wards",1)
+	check(tap("埃塞尔赫尔姆"))
+	eq(hud.popup.story.id,"ward_word")
+	check(click_hud(hud.story_option_rect(0,3).get_center()))
+	check(hud.popup.is_empty())
+	var other := world.ruler("gwynedd")
+	var p := world.household.hostage_pick(other)
+	world.household.take_hostage(hud.me(),other,world.today,[])
+	check(click_hud(hud._win_tab_rect(2,4).get_center()))
+	check(tap(p.name))
+	check(tap("在宫廷求学"))
+	check(tap("拜师"))
+	eq(p.guardian,hud.me().id)
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	check(tap("远方"))
+	check(click_hud(hud.story_option_rect(2,3).get_center()))
+	eq(p.hostage_of,"")
+	check(world.wards.pending.is_empty())
+	no_meta("人质来信")
+
+
+func test_wards_designate_and_inspect() -> void:
+	_ward_game()
+	hud._open_council_window()
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	eq(hud.window.kind,"wards")
+	eq(hud.window.tab,3)
+	check(tap("指定摄政"))
+	check(tap("指定"))
+	var k := hud.me()
+	check(world.regency.designated.has(k.id))
+	k.birth_day = world.today-12*365
+	k.focus="learning"
+	k.guardian="alfred"
+	world.regency.check(k,[])
+	hud.show_person(k.id)
+	check(click_hud(Hud.MINOR_SCHOOL.get_center()))
+	eq(hud.window.kind,"teacher")
+	hud._open_window("wards",3)
+	var x := world.regency.current(k)
+	var before := int(x.power)
+	check(tap("亲自查账"))
+	eq(x.power,before-15)
+	check(tap("印玺旁"))
+	check(click_hud(hud.story_option_rect(0,3).get_center()))
+	eq(x.power,before-5)
+	no_meta("幼主")
+
+
+func test_wards_persuasion() -> void:
+	_ward_game()
+	var k := hud.me()
+	k.birth_day = world.today-15*365
+	var r := world.regency
+	r.check(k,[],"alfred")
+	r.current(k).power = 90
+	k.birth_day -= 365
+	r.daily([])
+	hud._open_window("wards",3)
+	check(tap("争取议会"))
+	var votes := r.backing(k)
+	for i in votes.need:
+		check(tap("争取"))
+	check(r.current(k).is_empty())
+	eq(hud.window.tab,3)
+	check(row_named("指定摄政")>=0)
+
+
+func test_wards_confirm_negotiation() -> void:
+	_ward_game()
+	var k := hud.me()
+	k.birth_day = world.today-15*365
+	var r := world.regency
+	r.check(k,[],"alfred")
+	r.current(k).power = 95
+	k.birth_day -= 365
+	r.daily([])
+	hud._open_window("wards",3)
+	check(tap("谈判交权"))
+	check(not r.current(k).is_empty())
+	check(tap("谈判交权"))
+	eq(k.prestige,75.0)
+	check(r.current(k).is_empty())
+
+
 func _grand_game() -> void:
 	main.new_game({"wars":"off"},7)
 	world = main.world
@@ -3143,3 +3322,153 @@ func test_new_cultural_paths() -> void:
 	eq(main.map.mode, MapView.Mode.CULTURE)
 	hud._open_culture_window(1)
 	no_meta("新文化的发明")
+
+
+func _lose_last() -> Person:
+	_ward_game("east_anglia")
+	var p:=hud.me()
+	var ev:=[]
+	for c in world.counties_of(p.realm):
+		world.transfer_county(c,"mercia",world.ruler("mercia"),world.today,ev)
+	main.handle_events(ev)
+	eq(hud.popup.get("kind",""),"ask")
+	return p
+
+
+func test_road_family() -> void:
+	var p:=_lose_last()
+	var esc:=InputEventKey.new()
+	esc.pressed=true
+	esc.keycode=KEY_ESCAPE
+	main._unhandled_key_input(esc)
+	eq(hud.popup.get("kind",""),"ask")
+	hud._answer(true)
+	eq(hud.me(),p)
+	check(not world.service.camp(p).is_empty())
+	eq(hud.window.get("book",""),"service")
+	hud.close_window()
+	hud.open_section(0)
+	eq(hud.window.get("book",""),"service")
+	for i in Hud.MENU.size():
+		hud.open_section(i)
+		hud.close_window()
+	var kid:=world._new_child(p,p.living_spouse(),world.today)
+	var ev:=[]
+	world.kill(p,world.today,ev)
+	main.handle_events(ev)
+	check(hud.me()!=p)
+	check(hud.me().house==kid.house)
+	check(not world.service.camp(hud.me()).is_empty())
+
+
+func test_road_finish() -> void:
+	_lose_last()
+	hud._answer(false)
+	check(hud.popup.get("over",false))
+	hud.close_popup()
+	eq(hud.player_id,"")
+
+
+func test_road_open() -> void:
+	main._on_county_clicked(world.by_id.hampshire.index)
+	hud._start_camp()
+	check(not world.service.camp(hud.me()).is_empty())
+	hud.campaign_panel.open("tour",1)
+	check(not hud.window.rows.is_empty())
+	var ev:=[]
+	world.kill(hud.me(),world.today,ev)
+	main.handle_events(ev)
+	check(hud.popup.get("over",false))
+
+
+func test_synod_start_and_succession() -> void:
+	check(click_hud(Hud.ABBEY_BUTTON.get_center()))
+	eq(world.synod.seat(hud.me()),"canterbury")
+	eq(hud.window.book,"synod")
+	hud.close_window()
+	hud.open_section(0)
+	eq(hud.window.book,"synod")
+	var ev:=[]
+	var p:=hud.me()
+	world.kill(p,world.today,ev)
+	main.handle_events(ev)
+	eq(world.synod.seat(hud.me()),"canterbury")
+	check(hud.me().id!=p.id)
+	hud.close_popup()
+	for i in Hud.MENU.size():
+		hud.open_section(i)
+		hud.close_window()
+	var path:String=main.save_game("教座")
+	main.load_game(path)
+	eq(main.world.synod.seat(main.hud.me()),"canterbury")
+
+
+func test_merchant_open_and_deliver() -> void:
+	main._on_county_clicked(world.by_id.london.index)
+	check(click_hud(Hud.SHOP_BUTTON.get_center()))
+	eq(hud.window.book,"merchant")
+	hud.close_window()
+	hud.open_section(0)
+	eq(hud.window.book,"merchant")
+	check(tap("挑选"))
+	hud._choose_row(0)
+	check(tap("发运"))
+	check(tap("发运"))
+	var p:=hud.me()
+	eq(world.merchants.shop(p).active,1)
+	var ev:=[]
+	world.kill(p,world.today,ev)
+	main.handle_events(ev)
+	check(hud.me().id!=p.id)
+	eq(hud.me().house,p.house)
+	eq(world.merchants.shop(hud.me()).active,1)
+	hud.close_popup()
+	var path:String=main.save_game("商船")
+	main.load_game(path)
+	eq(main.world.merchants.shop(main.hud.me()).active,1)
+
+
+func test_place_finder() -> void:
+	var day:=world.today
+	check(click_hud(Hud.FIND_PLACE.get_center()))
+	var finder:=hud.finder
+	check(finder.visible)
+	eq(finder.result.size(),740)
+	finder._filter("平安京")
+	eq(finder.result[0].id,"heian")
+	finder.choose(0)
+	check(not finder.visible)
+	eq(map.sheet,3)
+	eq(map.selected,world.by_id.heian.index)
+	eq(hud.county,map.selected)
+	main.close_panel()
+	main.play_as("heian_court")
+	var start_id:=world.player
+	var shortcut:=InputEventKey.new()
+	shortcut.keycode=KEY_F
+	shortcut.ctrl_pressed=true
+	shortcut.pressed=true
+	main._unhandled_key_input(shortcut)
+	check(finder.visible)
+	finder.region=1
+	finder._filter("长安")
+	check(finder.result.is_empty())
+	finder._filter("")
+	eq(finder.result.size(),121)
+	finder.move(9)
+	eq(finder.current,9)
+	finder._filter("巴格达")
+	finder.choose(0)
+	eq(map.sheet,1)
+	eq(map.selected,world.by_id.baghdad.index)
+	eq(world.player,start_id)
+	eq(world.today,day)
+	hud.find_place()
+	finder._filter("埃塞尔雷德")
+	check(not finder.result.is_empty())
+	var cancel:=InputEventKey.new()
+	cancel.keycode=KEY_ESCAPE
+	cancel.pressed=true
+	finder._input(cancel)
+	check(not finder.visible)
+	eq(map.selected,world.by_id.baghdad.index)

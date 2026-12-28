@@ -1,7 +1,7 @@
 268125 family 11
 179590 marriage 32
 176828 vassals 23
-264000 play 144
+269000 play 157
 261837 war 22
 89053 schemes 13
 80000 love 22
@@ -38,3 +38,14 @@
 30000 frontier 15
 28000 bonds 21
 35000 grand 23
+38000 wards 26
+23000 atlas 10
+11000 memory 6
+12000 service 5
+10000 journal 4
+17000 steppe 5
+10000 crowning 4
+18000 orient 5
+10000 synod 5
+16000 merchants 5
+25000 detail_map 3

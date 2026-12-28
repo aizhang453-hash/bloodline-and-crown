@@ -100,12 +100,22 @@ static func ransom(w: World, p: Person) -> int:
 
 
 ## 政府跟着国家走。家族换人、统治者改文化都不重新分配。
-const GOVERNMENTS := {"feudal": "封建制", "tribal": "部落制", "clan": "氏族制"}
+const GOVERNMENTS := {"mandala":"曼荼罗制","nomad":"游牧制","feudal": "封建制", "tribal": "部落制", "clan": "氏族制","administrative":"行政制"}
 const REFORM_COST := 150
 const REFORM_CONTROL := 60
 
 
 static func initial_government(culture: String) -> String:
+	if culture in ["han","sillan","bohai"]:
+		return "administrative"
+	if culture in ["yamato","dali"]:
+		return "clan"
+	if culture=="khmer":
+		return "mandala"
+	if culture in ["oghuz","qarluq","kimek_folk","yenisei","shiwei_folk"]:
+		return "nomad"
+	if culture in ["arabic","persian","tabari"]:
+		return "clan"
 	return "tribal" if culture in ["gaelic", "norse", "norse_gael"] else "feudal"
 
 
@@ -133,10 +143,14 @@ static func collector(w: World, k: Person) -> Person:
 ## 先是交税比例，再是交兵比例。
 static func rates(w: World, p: Person) -> Array:
 	var kind_id := w.government(p)
+	if kind_id=="mandala":
+		return [0.15,0.12]
+	if kind_id=="administrative":
+		return [0.24,0.18]
 	if kind_id == "feudal":
 		return [TAX_SHARE[p.contract], LEVY_SHARE[p.contract]]
 	var chief := w.ruler(w.realm_of_person(p))
-	if kind_id == "tribal":
+	if kind_id in ["tribal","nomad"]:
 		var level := 0 if chief.prestige < 50 else (1 if chief.prestige < 200 else 2)
 		return [[0.10, 0.15], [0.20, 0.25], [0.30, 0.40]][level]
 	var taxer := collector(w, chief)
@@ -147,8 +161,12 @@ static func rates(w: World, p: Person) -> Array:
 
 static func basis(w: World, p: Person) -> String:
 	match w.government(p):
-		"tribal":
+		"administrative":
+			return "行省定额"
+		"tribal","nomad":
 			return "首领威望"
+		"mandala":
+			return "庙城与贡使"
 		"clan":
 			return "家族团结和税官"
 	return "合同「%s」" % CONTRACTS[p.contract]

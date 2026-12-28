@@ -6,8 +6,8 @@ extends RefCounted
 ## 靠兵种和骑士的传统、发明先换成相近的好处; 威望的价钱是三代的四分之一。
 ## 好处分三种: mods 给这种文化的有领地的人 (跟技能加在一起, 见 Lifestyle.refresh), land 给老百姓是这种文化的地 (见 Land._mods), makes 让货出得多 (见 Trade.makes)。
 
-const LANGUAGES := {"english": "英语", "norse": "诺斯话", "gaelic": "盖尔话", "brittonic": "不列颠话"}
-const HERITAGES := {"west_germanic": "西日耳曼", "north_germanic": "北日耳曼", "goidelic": "盖尔", "brythonic": "不列颠"}
+const LANGUAGES := {"han":"汉语","yamato":"日语","sillan":"新罗语","dali":"南诏语","khmer":"高棉语","bohai":"渤海语","turkic":"突厥语","shiwei":"室韦语","farsi":"波斯语","arabic":"阿拉伯语","tabari":"塔巴里语","english": "英语", "norse": "诺斯话", "gaelic": "盖尔话", "brittonic": "不列颠话"}
+const HERITAGES := {"han":"华夏","yamato":"大和","sillan":"新罗","dali":"洱海","khmer":"高棉","bohai":"渤海","turkic":"突厥","mongolic":"蒙古高原","iranian":"伊朗","arabic":"阿拉伯","west_germanic": "西日耳曼", "north_germanic": "北日耳曼", "goidelic": "盖尔", "brythonic": "不列颠"}
 
 ## 精神 (照三代七种; 数字按我们的缩小)
 const ETHOS := {
@@ -112,6 +112,20 @@ const INVENTIONS := {
 
 ## 867 年各族的样子 (照三代 867 年, 挑我们有的; 诺斯-盖尔人三代 950 年才有, 史料里 9 世纪就有)。missing 还不会的老本事, known 早期的已经会了, half 学到一半的
 const START := {
+	"han":{"name":"汉人","region":"orient","color":"9c5941","ethos":"bureaucratic","heritage":"han","language":"han","traditions":["merit","towns","farmers"]},
+	"yamato":{"name":"大和人","region":"orient","color":"886279","ethos":"ceremonious","heritage":"yamato","language":"yamato","traditions":["poetry","craftsmen","seafaring"]},
+	"sillan":{"name":"新罗人","region":"orient","color":"447a79","ethos":"ceremonious","heritage":"sillan","language":"sillan","traditions":["merit","abbeys","towns"]},
+	"dali":{"name":"南诏人","region":"orient","color":"63834f","ethos":"communal","heritage":"dali","language":"dali","traditions":["holdfast","hillfolk","tales"]},
+	"khmer":{"name":"高棉人","region":"orient","color":"bc9250","ethos":"bureaucratic","heritage":"khmer","language":"khmer","traditions":["craftsmen","farmers","envoys"]},
+	"bohai":{"name":"渤海人","region":"orient","color":"617794","ethos":"stoic","heritage":"bohai","language":"bohai","traditions":["envoys","seafaring","holdfast"]},
+	"oghuz":{"name":"乌古斯人","region":"steppe","color":"95745b","ethos":"bellicose","heritage":"turkic","language":"turkic","traditions":["tales","envoys","hird"]},
+	"qarluq":{"name":"葛逻禄人","region":"steppe","color":"758052","ethos":"communal","heritage":"turkic","language":"turkic","traditions":["craftsmen","towns","envoys"]},
+	"kimek_folk":{"name":"基马克人","region":"steppe","color":"4e7775","ethos":"bellicose","heritage":"turkic","language":"turkic","traditions":["hird","tales","settlers"]},
+	"yenisei":{"name":"黠戛斯人","region":"steppe","color":"806057","ethos":"bellicose","heritage":"turkic","language":"turkic","traditions":["holdfast","hird","tales"]},
+	"shiwei_folk":{"name":"室韦人","region":"steppe","color":"647690","ethos":"bellicose","heritage":"mongolic","language":"shiwei","traditions":["settlers","tales","holdfast"]},
+	"persian": {"name":"波斯人","region":"persia","color":"966747","ethos":"bureaucratic","heritage":"iranian","language":"farsi","traditions":["tales","craftsmen","farmers"]},
+	"arabic": {"name":"阿拉伯人","region":"persia","color":"5e8072","ethos":"ceremonious","heritage":"arabic","language":"arabic","traditions":["envoys","tales","merit"]},
+	"tabari": {"name":"塔巴里人","region":"persia","color":"60768b","ethos":"communal","heritage":"iranian","language":"tabari","traditions":["holdfast","farmers","healers"]},
 	"anglo_saxon": {"name": "盎格鲁-撒克逊人", "color": "b5533c", "ethos": "bureaucratic", "heritage": "west_germanic", "language": "english", "traditions": ["witan", "towns", "hird"],
 		"known": ["coinage", "monks"], "half": {"chronicle": 80.0, "manors": 50.0, "battlement": 30.0, "plough": 30.0}},
 	"norse": {"name": "诺斯人", "color": "5b7fb5", "ethos": "bellicose", "heritage": "north_germanic", "language": "norse", "traditions": ["ting", "hird", "poetry", "runes", "settlers"],
@@ -197,7 +211,7 @@ func _init(p_world: World) -> void:
 
 func setup() -> void:
 	for id in START:
-		if not START[id].has("later"):
+		if not START[id].has("later") and (not START[id].has("region") or START[id].region in w.atlas.ids):
 			all[id] = _fresh(id)
 	for c in w.counties:
 		if PICTS.has(c.id):

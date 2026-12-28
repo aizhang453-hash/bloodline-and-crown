@@ -48,7 +48,7 @@ func _init(p_world: World) -> void:
 
 
 func all_rites() -> Array:
-	return Rites.BASE.keys() + list
+	return Rites.BASE.keys().filter(func(id: String) -> bool: return (Rites.faith_of(id)!="islam" or "persia" in w.atlas.ids) and (not Rites.BASE[id].has("region") or Rites.BASE[id].region in w.atlas.ids)) + list
 
 
 # ---- 信条、美德罪过 (教派的加上自己的) ----

@@ -37,6 +37,12 @@ static func style(c: Dictionary, day: int, culture: Cultures) -> String:
 		fort = fort or place.kind == "burh" or Land.has_district(place, "walls")
 		church = church or place.kind == "abbey" or Land.has_district(place, "church")
 		town = town or place.kind == "town" or Land.has_district(place, "market") or Land.has_district(place, "craft")
+	if c.get("group","")=="东亚":
+		return "temple_city" if folk=="khmer" else ("pagoda" if town or fort else "eaves")
+	if c.get("group","")=="大草原":
+		return "pasture"
+	if c.get("group","")=="波斯":
+		return "orient_port" if ports else ("orient_city" if town or fort else "orient_town")
 	if ports:
 		return "quay" if quay else "port"
 	if fort and day >= 1066 * 365 and culture.knows(folk, "castle"):
@@ -143,6 +149,48 @@ static func paint(key: String) -> Image:
 	_tree(img, 42, 14)
 	_tree(img, 1, 16)
 	match key:
+		"pasture":
+			for x in [13,36,24]:
+				var y:=14 if x!=24 else 17
+				for j in 5:
+					_block(img,x-1-2*j,y-4+j,4*j+3,1,"s" if j<4 else "r")
+				_block(img,x-7,y+1,15,6,"l")
+				_block(img,x-7,y+2,15,1,"v")
+				_block(img,x-2,y+3,5,4,"b")
+		"temple_city":
+			for x in [13,37,25]:
+				var y:=10 if x!=25 else 3
+				for i in 5:
+					_block(img,x-i*2,y+i*3,4*i+1,3,"o")
+					_block(img,x-i*2,y+i*3,4*i+1,1,"s")
+				_block(img,x-6,y+13,13,24-y-13,"a")
+				_block(img,x-2,18,5,6,"b")
+		"pagoda","eaves":
+			for x in [14,36,25]:
+				for i in (3 if x==25 and key=="pagoda" else 1):
+					var y:=18-6*i
+					_block(img,x-6,y,13,6,"r")
+					_block(img,x-4,y+1,9,5,"s")
+					_block(img,x-1,y+1,3,5,"b")
+					for j in 4:
+						_block(img,x-3-j*2,y-4+j,7+j*4,1,"z" if j%2 else "x")
+					_line(img,x-10,y-2,"zz.................zz")
+		"orient_town","orient_city","orient_port":
+			for x in [10,17,26,33]:
+				var y:int=15+x%4
+				_block(img,x,y,9,24-y,"b")
+				_block(img,x,y,6,23-y,"a")
+				_line(img,x,y,"sssssswoo")
+				_block(img,x+2,20,2,4,"k")
+			if key=="orient_city":
+				_stamp(img,18,4,[".......o",".......s","......ovo","....byxxxzb","...byxtttxyz","..byxxttxxxyz",".byxxxxxxxxxyz","byyyyyyyyyyyyyz","boaaaaaaaaaaawb","boaaaaaaaaaaawb","boaaaaaaaaaaawb","boaaabbkbaaaawb","boaabkkkkbaaawb","boaabkkkkbaaawb","boaabkkkkbaaawb","boaabkkkkbaaawb","boaabkkkkbaaawb","boaabkkkkbaaawb","boaabkkkkbaaawb","bbbbbbbbbbbbbbb"])
+				_block(img,11,7,4,14,"b")
+				_block(img,11,6,2,15,"s")
+				_line(img,10,10,"oaaaaw")
+				_line(img,11,5,"byyz")
+			if key=="orient_port":
+				for i in 4:
+					_block(img,6+i,25+i,36-2*i,1,"y" if i%2 else "x")
 		"mill":
 			_house(img, 6, 24, 11, 5)
 			_block(img, 29, 10, 10, 16, "k")

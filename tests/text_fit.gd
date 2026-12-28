@@ -158,6 +158,23 @@ func _run() -> void:
 		k.gold = 900.0
 		hud._open_acts()
 		await _frame()
+		for tab in WardPanel.TABS.size():
+			hud._open_window("wards",tab)
+			await _frame()
+			for page in hud._win_pages() - 1:
+				hud._turn_page(1)
+				await _frame()
+		hud._open_window("wards",3,{"view":"regents"})
+		await _frame()
+		for page in hud._win_pages() - 1:
+			hud._turn_page(1)
+			await _frame()
+		var wards: Array = w.wards.children(k)
+		if not wards.is_empty():
+			hud._open_window("wards",0,{"view":wards[0].id})
+			await _frame()
+			hud._open_window("wards",0,{"view":"traits_"+wards[0].id})
+			await _frame()
 		for tab in GrandPanel.TABS.size():
 			hud._open_window("grand",tab)
 			await _frame()

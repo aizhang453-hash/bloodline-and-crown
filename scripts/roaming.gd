@@ -4,6 +4,8 @@ extends RefCounted
 const CAPITAL := 1
 const HOLY := 2
 const FIELD := 4
+const PEAK := 8
+var journals := {}
 const BATTLE_LOSS := 100
 const HOLY_PIETY := 100
 const SITE_XP := 100
@@ -32,6 +34,8 @@ func sights(at: String) -> int:
 	for s in Church.PLACES.values():
 		if s.county == at:
 			flags |= HOLY
+	if c.terrain == "mountain":
+		flags |= PEAK
 	if battles.has(at):
 		flags |= FIELD
 	return flags
@@ -63,7 +67,7 @@ func icon_at(at: String) -> String:
 		return "swords"
 	if flags & HOLY:
 		return "hammer" if at == "york" else "cross"
-	return "crown"
+	return "mountain" if flags & PEAK else "crown"
 
 
 func describe(p: Person, at: String) -> String:
@@ -76,6 +80,8 @@ func describe(p: Person, at: String) -> String:
 		parts.append("圣地" + (" 虔诚 +%d" % HOLY_PIETY if left & HOLY else ""))
 	if flags & FIELD:
 		parts.append("古战场" + (" 军事经验 +%d" % [SITE_XP + int(p.mod("battle_xp"))] if left & FIELD else ""))
+	if flags & PEAK:
+		parts.append("山巅" + (" 漫游经验 +75" if left & PEAK else ""))
 	if flags and not left:
 		parts.append("去过了")
 	return ", ".join(parts)
@@ -85,6 +91,7 @@ func visit(p: Person, at: String, day: int, events: Array) -> void:
 	var home := w.activities.home(p)
 	if at == home:
 		return
+	observe(p, at, day, events)
 	var fresh := unseen(p, at, sights(at))
 	p.visited[at] = int(p.visited.get(at, 0)) | fresh
 	if at != "rome" and p.mod("road_mood") > 0:
@@ -113,6 +120,10 @@ func visit(p: Person, at: String, day: int, events: Array) -> void:
 		var n := SITE_XP + int(p.mod("battle_xp"))
 		w.lifestyle.add_xp(p, "martial", n, day, events)
 		lines.append("%d 年的战场, 军事经验 +%d" % [GameDate.from_day(int(battles[at]))[0], n])
+	if fresh & PEAK:
+		count += 1
+		w.lifestyle.add_xp(p,"wander",75,day,events)
+		lines.append("登上山巅，漫游经验 +75")
 	var fame := int(p.mod("sight_fame")) * count
 	var calm := p.mod("sight_calm") * count
 	if fame:
@@ -188,3 +199,72 @@ func meet(all: Array, style: int, day: int, lines: Array) -> void:
 			if p != q:
 				p.remember(q.id, "儿时的玩伴", amount, day + 5 * GameDate.YEAR_DAYS, true)
 	lines.append("一起玩了几天, 彼此好感 +%d" % amount)
+
+
+const TALES := {
+	"mountain":["雪线上的石堆","向导说，雾里辨不清归路，只能摸着石堆走。","添设路标","画下山脊"],
+	"wetland":["浮桥断了两块板","卖盐的母女把盐袋搁在桥头，等人过来搭手。","出钱补桥","记下浅滩"],
+	"forest":["榛树下的炭窑","窑工朝树皮敲了三下。林子深处也传来三声。","捎去粮食","学认暗号"],
+	"plains":["落单的小马","驿道边有匹枣红小马，鞍囊里装着一只童鞋。","托人送还","抄下烙印"],
+	"farmland":["水渠边的刻痕","农夫用木桩上的刻度，轮流给麦田放水。","添一架水车","拓下水尺"],
+	"hills":["山坡上的钟声","老牧人听见山谷里响了两声，收杖往山下跑。","替他雇帮手","记下牧路"],
+	"capital":["城门的秤","城门口争吵不休。同一袋谷子，城里比城外轻。","置办公秤","比较两地量制"],
+	"field":["无人认领的盾牌","犁尖翻出半面盾牌，边沿还刻着一个名字。","请人埋葬遗物","拓下铭文"]
+}
+
+
+func journal(p: Person) -> Dictionary:
+	if not journals.has(p.id):
+		journals[p.id]={"pages":{},"volumes":[]}
+	return journals[p.id]
+
+
+func observe(p: Person, at: String, day: int, events: Array) -> void:
+	if p.id!=w.player or not w.by_id.has(at):
+		return
+	var pages:Dictionary=journal(p).pages
+	if pages.has(at):
+		return
+	var flags:=sights(at)
+	var theme:String="field" if flags & FIELD else ("capital" if flags & CAPITAL else w.by_id[at].terrain)
+	pages[at]={"date":day,"theme":theme,"answer":-1,"volume":0}
+	events.append({"type":"ward_news","person":p.id,"text":w.by_id[at].name+"遇见「"+TALES[theme][0]+"」，可在漫游贵族中处理"})
+
+
+func respond(ev: Array,p: Person,at: String,n: int) -> Dictionary:
+	var page:Dictionary=journal(p).pages.get(at,{})
+	if page.get("answer",0)!=-1 or n not in [0,1] or not p.alive:
+		return {"ok":false,"text":"没有未决的见闻"}
+	if n==0:
+		if p.gold<4:
+			return {"ok":false,"text":"需要 4 金币"}
+		p.gold-=4
+		var c:Dictionary=w.by_id[at]
+		c.mood=minf(100,c.mood+8)
+		p.prestige+=12
+		var q:Person=w.living.get(c.lord)
+		if q!=null and q!=p:
+			q.remember(p.id,"沿途相助",10,w.today+2*GameDate.YEAR_DAYS,true)
+	else:
+		w.lifestyle.add_xp(p,"wander",60,w.today,ev)
+	page.answer=n
+	return {"ok":true,"text":w.by_id[at].name+"    "+TALES[page.theme][n+2]}
+
+
+func unbound(p: Person) -> Array:
+	var pages:Dictionary=journal(p).pages
+	return pages.keys().filter(func(id:String)->bool:return pages[id].answer>=0 and not pages[id].volume)
+
+
+func bind_book(p: Person) -> Dictionary:
+	var ids:=unbound(p)
+	if ids.size()<3 or not p.alive:
+		return {"ok":false,"text":"要处理三处见闻"}
+	var j:=journal(p)
+	var name:String="《"+w.by_id[ids[0]].name+"道中记》"
+	j.volumes.append({"name":name,"day":w.today,"places":ids})
+	for id in ids:
+		j.pages[id].volume=j.volumes.size()
+	p.prestige+=ids.size()*12
+	p.add_stress(-15)
+	return {"ok":true,"text":name+"写成了"}

@@ -138,7 +138,8 @@ func test_visit_once() -> void:
 	ac.roam.visit(k, at, w.today, ev)
 	eq(k.prestige, fame + 50)
 	eq(k.xp.wander, 100)
-	eq(ev.size(), 1)
+	eq(ev.filter(func(e:Dictionary)->bool:return e.type=="sight").size(), 1)
+	eq(ac.roam.journal(k).pages.size(),1)
 	has_text(ac.roam.describe(k, at), "去过了")
 	ac.roam.battles[at] = w.today
 	has_text(ac.roam.describe(k, at), "古战场")
@@ -146,7 +147,8 @@ func test_visit_once() -> void:
 	eq(k.xp.martial, 100)
 	eq(k.xp.wander, 100)
 	eq(k.prestige, fame + 100)
-	eq(ev.size(), 2)
+	eq(ev.filter(func(e:Dictionary)->bool:return e.type=="sight").size(), 2)
+	eq(ac.roam.journal(k).pages.size(),1)
 
 
 func test_travel_perks() -> void:

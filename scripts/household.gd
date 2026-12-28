@@ -344,6 +344,8 @@ func block_chance(t: Person) -> float:
 ## 这个孩子归谁的宫廷老师教 (没有就是 null)
 func tutor_for(child: Person) -> Person:
 	var owner: Person = w.me() if w.is_player_court(child) else null
+	if child.hostage_of != "" and w.realms.has(child.hostage_of):
+		owner = w.ruler(child.hostage_of)
 	if owner == null:
 		var rid := w.kin_realm(child)
 		owner = w.ruler(rid) if rid != "" and w.realms.has(rid) else null
@@ -375,8 +377,11 @@ func _look_after() -> void:
 		if doc == 0.0 and nurse == 0.0:
 			continue
 		for q in [owner] + w.wives_of(owner) + w.children_of(owner):
-			if q.alive and (q == owner or not w.is_landed(q)):
+			if q.alive and q.hostage_of == "" and (q == owner or not w.is_landed(q)):
 				q.care += doc + (nurse if q.age(w.today) < 10 else 0.0)
+		if owner.realm != "":
+			for guest in hostages(owner):
+				guest.care += doc + (nurse if guest.age(w.today) < 10 else 0.0)
 
 
 # ---- 客人 ----
@@ -462,6 +467,7 @@ func take_hostage(winner: Person, loser: Person, day: int, events: Array) -> voi
 		return
 	kid.hostage_of = winner.realm
 	kid.court = "r:" + winner.realm
+	w.wards.arrived(kid,winner)
 	w.dynasties.good(loser, winner, "%s去当人质" % kid.name, true)
 	events.append({"type": "hostage", "person": kid.id, "from": loser.id, "to": winner.id, "day": day})
 
@@ -481,6 +487,9 @@ func hostages(owner: Person) -> Array:
 
 
 func send_home(owner: Person, q: Person, day: int, events: Array, kind := false) -> Dictionary:
+	if q.hostage_of == "" or (owner != q and owner.realm != q.hostage_of):
+		return {"ok":false,"text":"这名孩子已不在这里"}
+	w.wards.returning(q,owner)
 	q.hostage_of = ""
 	q.court = ""
 	if kind:

@@ -18,7 +18,7 @@ func _ready() -> void:
 
 ## 开一局新游戏 (开局设置改了也是重新开: 同一个种子, 名字这些不变)
 func new_game(rules: Dictionary, seed: int) -> void:
-	var w := World.load_867(seed, rules)
+	var w := World.load_867(seed, rules, false, RegionAtlas.CURRENT)
 	_build(w, Clock.new(w.start_day))
 
 
@@ -54,6 +54,8 @@ func _build(w: World, c: Clock) -> void:
 
 
 func _process(delta: float) -> void:
+	if hud.finder.visible:
+		return
 	if world.finished():
 		clock.paused = true
 		return
@@ -65,9 +67,17 @@ func _process(delta: float) -> void:
 		days = clock.day - before
 	if days > 0:
 		world.player = hud.player_id
+		var before_ward: Dictionary = world.regency.current(hud.me())
+		var old_agent: String = before_ward.get("agent","")
+		var shared: bool = before_ward.get("delayed",false)
 		handle_events(world.advance(days, clock.day))
+		var after_ward: Dictionary = world.regency.current(hud.me())
+		if old_agent != after_ward.get("agent","") or shared != after_ward.get("delayed",false):
+			hud.refresh_wards()
 		if hud.window.get("kind") == "grand" and not world.activities.current(hud.me()).is_empty():
 			hud.refresh_grand()
+		if hud.window.get("book","")=="service" and not world.service.camp(hud.me()).is_empty():
+			hud.refresh_campaign()
 		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty():
 			map.overlay.queue_redraw()  # 军队在走
 		var ym: Array = GameDate.from_day(clock.day)
@@ -76,6 +86,8 @@ func _process(delta: float) -> void:
 			hud.refresh_frontier()
 			hud.refresh_bonds()
 			hud.refresh_grand()
+			hud.refresh_campaign()
+			hud.refresh_wards()
 		var half: int = int(ym[0]) * 2 + (1 if int(ym[1]) >= 7 else 0)
 		if half != _year:
 			var new_year: bool = int(ym[0]) != _year / 2
@@ -97,6 +109,34 @@ func handle_events(events: Array) -> void:
 			"end_of_era":
 				clock.paused = true
 				hud.show_ending()
+			"ward_choice":
+				_show_ward(e.item)
+			"county_lost":
+				if hud.player_id==e.person and not world.is_landed(hud.me()):
+					clock.paused=true
+					hud.show_popup({"kind":"info","icon":"banner","bad":true,"over":true,"at":e.at,"title":"最后一块领地易主","lines":["你失去了"+world.by_id[e.at].name+"。"]})
+			"merchant_end":
+				if hud.player_id==e.dead:
+					clock.paused=true
+					hud.show_popup({"kind":"info","over":true,"icon":"coins","title":"商号歇业","lines":["家中已无人接手商号。"]})
+			"office_heir":
+				if hud.player_id==e.dead:
+					clock.paused=true
+					hud.close_window()
+					hud.set_player(e.person)
+					world.lifestyle.hand_over(hud.me())
+					hud.show_popup({"kind":"info","icon":e.icon,"title":e.title,"lines":[world.people[e.dead].name+"去世了。",e.text]})
+			"camp_heir":
+				if hud.player_id==e.dead:
+					clock.paused=true
+					if e.person!="":
+						hud.set_player(e.person)
+						hud.show_popup({"kind":"info","icon":"banner","title":"接过行囊","lines":[world.people[e.dead].name+"去世了。",hud.me().name+"接手了家族的营地。"]})
+					else:
+						hud.show_popup({"kind":"info","icon":"banner","over":true,"title":"营火熄灭","lines":["家里已无人能接手营地。"]})
+			"ward_news":
+				if hud.player_id == e.person:
+					hud.notify(e.text)
 			"grand_news":
 				hud.notify(e.text)
 			"grand_choice":
@@ -396,7 +436,7 @@ func _on_war_event(e: Dictionary) -> bool:
 					text = "%s灭亡了" % e.name
 					if e.ruler == me:
 						clock.paused = true
-						hud.show_popup({"kind": "info", "icon": "banner", "bad": true, "over": true, "title": "你的国家灭亡了",
+						hud.show_popup({"kind": "info", "icon": "banner", "bad": true, "over": true, "at":e.get("at",""), "title": "你的国家灭亡了",
 								"lines": ["%s的最后一块地也丢了。" % e.name, "游戏结束。" + ("你可以换一个人接着玩。" if world.rules.ironman != "on" else "")]})
 				"independent":
 					text = "%s独立了, 成了%s" % [world.people[e.person].name, world.realm_name(e.realm) if world.realms.has(e.realm) else "国王"]
@@ -929,6 +969,13 @@ func save_game(label: String, file := "") -> String:
 	return path
 
 
+func _show_ward(item: Dictionary) -> void:
+	var st := world.wards.story(item)
+	if not st.is_empty():
+		clock.paused = true
+		hud.show_popup({"kind":"story","story":st})
+
+
 func _show_grand(a: Dictionary) -> void:
 	var st := world.grand.story(a)
 	if not st.is_empty():
@@ -963,6 +1010,8 @@ func load_game(path: String) -> void:
 		if d.world.counties.size() < w.by_id.faroe.index:
 			pos += w.mainland_offset
 		map.focus(pos, float(ex.get("zoom", 0.5)))
+	for entry in w.wards.pending:
+		_show_ward(entry)
 	for x in w.bonds.letters:
 		_show_letter(x)
 	for a in w.activities.list:
@@ -1033,9 +1082,18 @@ func _on_mode(mode: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if not k.pressed or k.echo:
+	if not k.pressed or k.echo or hud.finder.visible:
+		return
+	if k.keycode == KEY_F and k.ctrl_pressed:
+		hud.find_place()
+		get_viewport().set_input_as_handled()
 		return
 	if not hud.popup.is_empty():
+		if hud.popup.get("must_decide",false):
+			if k.keycode in [KEY_1,KEY_2]:
+				hud._answer(k.keycode==KEY_1)
+			get_viewport().set_input_as_handled()
+			return
 		if hud.popup.kind == "story":
 			# 随机事件: 一定要选一个办法, 数字键 1～4 选 (回车、Esc 不管用, 免得点错)
 			var n: int = k.keycode - KEY_1

@@ -142,12 +142,14 @@ static func ai_monthly(w: World, day: int, events: Array) -> void:
 			continue
 		if w.rng.randf() < 1.0 / 6.0:
 			for kind in ["empire", "kingdom", "duchy"]:
+				if k.gold < World.title_cost(k, kind) + 30:
+					continue
 				var done := false
 				for id in _title_ids(w, kind):
 					var holder := w.title_holder(kind, id)
 					if holder != "" and w.allies(k.realm).has(holder):
 						continue  # 电脑不篡夺盟友的头衔
-					if w.create_problem(k, kind, id) == "" and k.gold >= World.title_cost(k, kind) + 30:
+					if w.create_problem(k, kind, id) == "":
 						w.create_title(k, kind, id, day, events)
 						done = true
 						break

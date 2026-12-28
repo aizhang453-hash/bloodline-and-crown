@@ -23,7 +23,7 @@ const KINGDOM_COLORS := {"atlantic": "527d8a", "england": "a8433a", "scotland": 
 		"danelaw": "5a5f6b", "k_isles": "2f7f86", "k_cumbria": "7a5d9c"}   # 后三个是特别决议建立的王国 (第 8 块)
 const EMPIRE_COLOR := Color("7b5a8f")
 const ZOOM_MIN := 0.29
-const ZOOM_MAX := 4.0
+const ZOOM_MAX := 6.0
 const KEY_PAN_SPEED := 900.0  # 每秒多少屏幕像素
 const CLICK_SLOP := 6.0       # 按下去动了这么多像素以内算「点」, 再多就算「拖」
 const SEA_PAD := 3000.0       # 领地图外面再铺这么宽的海 (缩到最小也看不到边)
@@ -31,6 +31,7 @@ const ARMY_PX := Vector2(58, 24)  # 军队的小牌子在屏幕上多大 (上面
 
 var world: World
 var pmap: ProvinceMap
+var sheet := 0
 var mode := Mode.REALM
 var hovered := 0
 var selected := 0
@@ -76,16 +77,35 @@ func _ready() -> void:
 	_material.set_shader_parameter("lookup", _lookup_tex)
 	_material.set_shader_parameter("provinces", pmap.texture)
 	refresh_colors()
+	switch_sheet(0)
+
+
+func switch_sheet(index: int) -> void:
+	if index < 0 or index>=world.atlas.sheets.size():
+		return
+	sheet = index
+	clear_hover()
+	set_selected(0)
+	pmap.page(world.atlas,index)
+	_sprite.texture = pmap.texture
+	_sprite.region_rect = Rect2(-SEA_PAD,-SEA_PAD,pmap.size().x+2*SEA_PAD,pmap.size().y+2*SEA_PAD)
+	_sprite.position = pmap.origin - Vector2.ONE*SEA_PAD
+	_material.set_shader_parameter("provinces",pmap.texture)
+	_material.set_shader_parameter("first_id",pmap.after)
+	_material.set_shader_parameter("id_shift",pmap.shift)
 	show_all()
 
 
-## 整个群岛都放进画面
 func show_all() -> void:
-	camera.position = Vector2(world.map_size) / 2.0
-	set_zoom(get_viewport_rect().size.y / float(world.map_size.y) * 0.97)
+	camera.position = pmap.origin + Vector2(pmap.size()) / 2.0
+	var fit := get_viewport_rect().size / Vector2(pmap.size())
+	set_zoom(minf(fit.x * 0.90,fit.y * 0.97))
 
 
 func focus(p: Vector2, zoom := -1.0) -> void:
+	var turn := world.atlas.at(p)
+	if turn!=sheet:
+		switch_sheet(turn)
 	camera.position = p
 	if zoom > 0:
 		set_zoom(zoom)
@@ -111,6 +131,7 @@ func set_mode(m: int) -> void:
 func set_selected(index: int) -> void:
 	selected = index
 	_material.set_shader_parameter("selected", index)
+	overlay.queue_redraw()
 
 
 ## 选中一个人: 他直辖的地亮起来, 他下面的封臣照常, 别的暗下去 (空 = 不选)
@@ -161,7 +182,7 @@ func refresh_colors() -> void:
 			Mode.KINGDOM:
 				var k: String = world.duchy_of(c).kingdom
 				group = world.kingdoms.keys().find(k) + 1
-				col = Color(KINGDOM_COLORS[k])
+				col = Color(KINGDOM_COLORS.get(k,world.kingdoms[k].get("color","887360")))
 			Mode.HOUSE:
 				var r2: Dictionary = world.realm_of(c)
 				col = house_color(world.people[c.lord].house)
@@ -178,6 +199,9 @@ func refresh_colors() -> void:
 			_:
 				group = 2 if c.has("routes") else 1
 				col = Color(KINGDOM_COLORS.atlantic) if c.has("routes") else EMPIRE_COLOR
+				if c.has("sheet"):
+					group = 2+int(c.sheet)
+					col = Color("83745b")
 		# 同一个国家里不同主人之间画细线 (国家、家族模式才分)
 		var lord_code := group
 		if mode in [Mode.REALM, Mode.HOUSE]:
@@ -252,6 +276,8 @@ func map_to_screen(p: Vector2) -> Vector2:
 func _process(delta: float) -> void:
 	_time += delta
 	_material.set_shader_parameter("time_s", _time)
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
 	var pan := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		pan.x -= 1
@@ -339,14 +365,14 @@ func clear_hover() -> void:
 
 func _clamp_camera() -> void:
 	var half := get_viewport_rect().size / 2.0 / zoom()
-	var size := Vector2(world.map_size)
-	var p := camera.position
+	var size := Vector2(pmap.size())
+	var p := camera.position-pmap.origin
 	for axis in 2:
 		if half[axis] * 2.0 >= size[axis]:
 			p[axis] = size[axis] / 2.0
 		else:
 			p[axis] = clampf(p[axis], half[axis] - 80.0, size[axis] - half[axis] + 80.0)
-	camera.position = p
+	camera.position = p+pmap.origin
 	overlay.queue_redraw()
 
 
@@ -359,7 +385,14 @@ class MapOverlay:
 	func _draw() -> void:
 		var z := view.zoom()
 		var w := view.world
-		for ring in w.coastline:
+		for river in w.atlas.sheets[view.sheet].rivers:
+			if (z < 0.56 and river.rank >= 8) or (z < 1.1 and river.rank > 8):
+				continue
+			var line: PackedVector2Array = river.points
+			var size_px := clampf((10.0-river.rank)*0.19 + minf(z,1.6)*0.4,0.8,2.1)
+			draw_polyline(line,Color("364f53be"),(size_px+1.1)/z,true)
+			draw_polyline(line,Color("86a7a8"),size_px/z,true)
+		for ring in w.coastline if view.sheet==0 else []:
 			draw_polyline(ring, Color("b7cfb739"), 5.5 / z, false)
 			draw_polyline(ring, Color("2f2921dc"), 1.45 / z, true)
 		if view.mode == MapView.Mode.TERRAIN:  # 路画在地形地图上: 越好越粗 (第 15 块第二版)
@@ -387,12 +420,24 @@ class MapOverlay:
 		if z >= 1.0:
 			var detail := z >= MapView.DETAIL_ZOOM
 			var bounds := Rect2(view.screen_to_map(Vector2.ZERO), get_viewport_rect().size / z).grow(130)
+			var visible_towns := []
 			for c in w.counties:
-				if not bounds.has_point(c.seat):
+				if c.get("sheet",0)!=view.sheet or not bounds.has_point(c.seat):
 					continue
+				if c.index==view.selected:
+					visible_towns.push_front(c)
+				else:
+					visible_towns.append(c)
+			for c in visible_towns:
 				var label: Vector2 = c.seat + Vector2(0, 15 / z)
-				if detail:
-					var tile := _settlement_rect(c.seat, z)
+				var tile := _settlement_rect(c.seat, z)
+				var fits := detail and not _blocked(tile,occupied)
+				if fits and c.index!=view.selected:
+					for other in visible_towns:
+						if other.index!=c.index and tile.grow(3/z).has_point(other.seat):
+							fits=false
+							break
+				if fits:
 					occupied.append(tile)
 					label.y = tile.end.y + 14 / z
 					draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, w.today, w.cultures)), tile, false)
@@ -402,7 +447,9 @@ class MapOverlay:
 				names.append([label, c.name])
 		if z >= MapView.SHIELD_ZOOM and view.mode in [MapView.Mode.REALM, MapView.Mode.HOUSE]:
 			for sh in shields():
-				occupied.append(_shield(sh, z))
+				var crest := _shield(sh,z,occupied)
+				if crest.has_area():
+					occupied.append(crest)
 		if view.plan_county != "" and w.by_id.has(view.plan_county):
 			var target: Vector2 = w.by_id[view.plan_county].seat
 			var d := 0.55 * _settlement_rect(target, z).size.x
@@ -442,8 +489,15 @@ class MapOverlay:
 				var tex := MapView.Art.texture("land_" + String(c.terrain))
 				draw_texture_rect(tex, Rect2(p, size), false, Color(1, 1, 1, alpha))
 
+	func _blocked(r:Rect2,others:Array[Rect2]) -> bool:
+		for other in others:
+			if r.intersects(other):
+				return true
+		return false
+
 	func _settlement_rect(seat: Vector2, z: float) -> Rect2:
-		var size := Vector2(MapView.Art.SIZE) * clampf(z * 0.55, 1.0, 2.0) / z
+		var scale_px := clampf(z * 0.35, 0.8, 1.25) if view.world.atlas.revision>0 else clampf(z * 0.55,1.0,2.0)
+		var size := Vector2(MapView.Art.SIZE) * scale_px / z
 		return Rect2(seat - size * Vector2(0.5, 0.62), size)
 
 	## 打仗的东西: 围城 (塔和进度条)、打仗 (交叉的剑)、军队 (小旗子和人数; 选中的军队画出要走的路)
@@ -572,6 +626,8 @@ class MapOverlay:
 		var w := view.world
 		var by_lord := {}
 		for c in w.counties:
+			if c.get("sheet",0)!=view.sheet:
+				continue
 			if not by_lord.has(c.lord):
 				by_lord[c.lord] = {"sum": Vector2.ZERO, "area": 0.0, "seats":[]}
 			by_lord[c.lord].seats.append(c.seat)
@@ -590,7 +646,7 @@ class MapOverlay:
 		return out
 
 	## 一个纹章 (屏幕上大小不变): 国王画国家的纹章, 上面一顶小王冠; 封臣画家族的纹章
-	func _shield(sh: Dictionary, z: float) -> Rect2:
+	func _shield(sh: Dictionary, z: float, occupied:Array[Rect2]) -> Rect2:
 		var w := view.world
 		var s := MapView.SHIELD_PX / z
 		var p: Person = sh.person
@@ -602,6 +658,8 @@ class MapOverlay:
 			var tile := _settlement_rect(nearest, z)
 			center = Vector2(tile.position.x - s * 0.41, nearest.y - 3.0 / z)
 		var r := Rect2(center - Vector2(s * 0.42, s * 0.5), Vector2(s * 0.84, s))
+		if not sh.king and _blocked(r,occupied):
+			return Rect2()
 		var dim := view.focus_person != "" and view.focus_person != p.id and (w.liege_of(p) == null or w.liege_of(p).id != view.focus_person)
 		if sh.king and w.realms.has(p.realm):
 			Icons.realm_arms(self, r, w.realms[p.realm])
@@ -619,7 +677,7 @@ class MapOverlay:
 		var width := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var box_size := Vector2(width + 6, size + 6) / z
 		var placed := false
-		for offset in [Vector2.ZERO, Vector2(0, 0.52), Vector2(-0.31, 0.2), Vector2(0.31, 0.2), Vector2(0, 1.0)]:
+		for offset in [Vector2.ZERO, Vector2(0, 0.52), Vector2(-0.31, 0.2), Vector2(0.31, 0.2), Vector2(0, 1.0), Vector2(0,-2.6),Vector2(-1,0),Vector2(1,0)]:
 			var rect := Rect2(pos + (offset - Vector2(0.5, 0.5)) * box_size, box_size)
 			var overlaps := false
 			for other in occupied:
@@ -653,6 +711,8 @@ class MapOverlay:
 				rites[k + c[what]] = int(rites.get(k + c[what], 0)) + 1
 				rites[k] = int(rites.get(k, 0)) + 1
 		for c in w.counties:
+			if c.get("sheet",0)!=view.sheet:
+				continue
 			var key: String
 			var text: String
 			match view.mode:
@@ -676,7 +736,7 @@ class MapOverlay:
 					text = Rites.rite_name(c.rite) if what == "rite" else Cultures.culture_name(c.folk)
 				_:
 					key = "atlantic" if c.has("routes") else "empire"
-					text = w.kingdoms.atlantic.name if c.has("routes") else w.empire.name
+					text = w.kingdoms.atlantic.name if c.has("routes") else c.get("group",w.empire.name)
 			if not groups.has(key):
 				groups[key] = {"text": text, "area": 0.0, "sum": Vector2.ZERO, "spots": [], "min": Vector2(INF, INF), "max": -Vector2(INF, INF)}
 			var g: Dictionary = groups[key]

@@ -3,7 +3,7 @@ extends RefCounted
 ## 活动 (第 18 块 v1.13, 用户 2026-12-27 说「按推荐」): 宴会、打猎、朝圣、大祭、塔尔蒂大会, 客人和主人都要真的上路。
 ## 照三代 (官方百科 Activity / Travel, 1.21): 五年一次宴会、两年一次打猎、每个圣地五年一次朝圣; 一个客人都没来就取消、压力 +20;
 ## 办的时候每 7 天可能出一件事; 底价是三代部落的 10 / 20 / 30 / 40; 带着心思去 (散心、交朋友、勾引、暗杀); 走路跟军队一样快。
-## 我们定的: 排场的钱、降多少压力 (百科没写)、路上的危险、打仗时不能办、不做摄政。塔尔蒂大会是照史料加的 (乌伊尼尔的王七月在布雷加办)。
+## 我们定的: 排场的钱、降多少压力 (百科没写)、路上的危险、打仗时不能办。出境代政见 regencies.gd。塔尔蒂大会是照史料加的 (乌伊尼尔的王七月在布雷加办)。
 
 static var off := false          # 测试开关: 电脑不办活动
 
@@ -133,6 +133,12 @@ func place_name(a: Dictionary) -> String:
 
 ## 他家在哪块地
 func home(p: Person) -> String:
+	if w.merchants!=null and p.realm=="" and not w.merchants.shop(p).is_empty() and not w.is_landed(p) and w.service.camp(p).is_empty():
+		return w.merchants.shop(p).home
+	if w.synod!=null and w.synod.seat(p)!="":
+		return "canterbury"
+	if w.service!=null and w.service.s.camps.has(p.id):
+		return w.service.camp(p).at
 	if p.realm != "" and w.realms.has(p.realm):
 		return w.realms[p.realm].get("capital", "")
 	var lands := w.lands_of(p)
@@ -190,6 +196,8 @@ func free_problem(p: Person, kind := "") -> String:
 		return "是人质"
 	if p.has_trait("severely_injured") or p.has_trait("brutally_mauled"):
 		return "伤太重了"
+	if w.service!=null and not w.service.camp(p).get("job",{}).is_empty():
+		return "正在履行委托"
 	if not p.journey.is_empty():
 		return "在路上"
 	if not current(p).is_empty():
@@ -208,7 +216,7 @@ func problem(p: Person, kind: String, site := "") -> String:
 	if kind == "peers":
 		if home(p) == "":
 			return "没有落脚的地方"
-	elif not w.is_landed(p):
+	elif not w.is_landed(p) and not (kind=="sights" and w.service!=null and not w.service.camp(p).is_empty()):
 		return "没有领地"
 	var why := free_problem(p, kind)
 	if why != "":
@@ -1044,10 +1052,11 @@ func _ai_host(p: Person, kind: String, day: int, events: Array) -> void:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"battles": roam.battles, "welcome": roam.welcome, "list": list, "next_id": next_id, "fair_year": fair_year, "seed": str(rng.seed), "state": str(rng.state)}
+	return {"journals": roam.journals, "battles": roam.battles, "welcome": roam.welcome, "list": list, "next_id": next_id, "fair_year": fair_year, "seed": str(rng.seed), "state": str(rng.state)}
 
 
 func from_save(d: Dictionary) -> void:
+	roam.journals = d.get("journals", {})
 	roam.battles = d.get("battles", {})
 	roam.welcome = d.get("welcome", {})
 	list = d.get("list", [])

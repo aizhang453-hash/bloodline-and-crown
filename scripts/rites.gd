@@ -5,10 +5,17 @@ extends RefCounted
 ## 立出来的教派存在 made 里 (静态的, 因为人和地只记教派的 id); 每个世界自己有哪些在 Faith.list。
 
 const FAITHS := {
+	"buddhist":{"name":"佛教","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-15},"shrines":{"name":"神祇信仰","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-15},"hindu":{"name":"印度教","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-15},
+	"sky":{"name":"长生天信仰","virtues":["brave","generous","just"],"sins":["craven","greedy","deceitful"],"hostile":-15},
+	"islam":{"name":"伊斯兰教","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-25},
 	"christian": {"name": "基督教", "virtues": ["forgiving", "compassionate", "chaste"], "sins": ["sadistic", "vengeful", "lustful"], "hostile": -30},
 	"norse": {"name": "北欧旧神", "virtues": ["brave", "vengeful", "wrathful"], "sins": ["craven", "forgiving", "deceitful"], "hostile": -20},
 }
 const BASE := {
+	"mahayana":{"name":"汉地大乘","faith":"buddhist","region":"orient","color":"ac8350","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["mendicant","asceticism","communal"]},"kami":{"name":"神佛习合","faith":"shrines","region":"orient","color":"994b49","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["ancestors","communal","isolation"]},"shaiva":{"name":"湿婆派","faith":"hindu","region":"orient","color":"b07240","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["asceticism","ancestors","legalism"]},
+	"tengri":{"name":"敬天礼","faith":"sky","region":"steppe","color":"597f94","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["ancestors","communal","unrelenting"]},
+	"sunni":{"name":"逊尼派","faith":"islam","color":"578672","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"never"},"tenets":["legalism","communal","mendicant"]},
+	"zaydi":{"name":"栽德派","faith":"islam","color":"68899b","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"never"},"tenets":["legalism","unrelenting","asceticism"]},
 	"roman": {"name": "罗马教派", "faith": "christian", "color": "c9a24a",
 		"doctrines": {"kin": "church", "gender": "male", "marriage": "mono", "divorce": "cause", "bastard": "legit"},
 		"tenets": ["communion", "armed", "communal"]},
@@ -19,7 +26,7 @@ const BASE := {
 		"doctrines": {"kin": "cousin", "gender": "male", "marriage": "concubine", "divorce": "free", "bastard": "legit"},
 		"tenets": ["warmonger", "ancestors", "sacrifice"]},
 }
-const CULTURE_RITE := {"anglo_saxon": "roman", "norse": "norse", "norse_gael": "norse"}   # 别的都是海岛教派
+const CULTURE_RITE := {"han":"mahayana","yamato":"kami","sillan":"mahayana","dali":"mahayana","khmer":"shaiva","bohai":"mahayana","oghuz":"tengri","qarluq":"tengri","kimek_folk":"tengri","yenisei":"tengri","shiwei_folk":"tengri","arabic":"sunni","persian":"sunni","tabari":"zaydi","anglo_saxon": "roman", "norse": "norse", "norse_gael": "norse"}   # 别的都是海岛教派
 
 ## 教义: options 从严到宽排; cost、div 是隔几档要多少虔诚、偏离多少 (照三代; 近亲第一档是九世纪教会的七代, 三代没有, 当它是「同族不行」)
 const DOCTRINES := {
@@ -88,7 +95,7 @@ static func color(id: String) -> Color:
 
 
 static func icon(id: String) -> String:
-	return "hammer" if faith_of(id) == "norse" else "cross"
+	return {"norse":"hammer","christian":"cross"}.get(faith_of(id),"book")
 
 
 static func rule(id: String, doctrine: String) -> String:

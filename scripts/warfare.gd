@@ -54,6 +54,12 @@ func build_graph() -> void:
 				var days := float(c.routes[to]) / War.SEA_KM + War.EMBARK_DAYS
 				_graph[c.id].append([to, days, true])
 				_graph[to].append([c.id, days, true])
+	for link in w.atlas.routes:
+		var a: String = link[0]
+		var b: String = link[1]
+		if _graph.has(a) and _graph.has(b):
+			_graph[a].append([b,float(link[2]),link[3]])
+			_graph[b].append([a,float(link[2]),link[3]])
 	_paths = {}
 
 
@@ -63,7 +69,9 @@ func rebuild_graph() -> void:
 
 
 func _km(a: Dictionary, b: Dictionary) -> float:
-	return (a.seat as Vector2).distance_to(b.seat) * w.km_per_px
+	if a.get("sheet",0)!=b.get("sheet",0):
+		return INF
+	return (a.seat as Vector2).distance_to(b.seat) * w.atlas.sheets[a.get("sheet",0)].km
 
 
 ## 从 from 出发到每块地最少几天: [天数, 上一步] (算过的存起来, 地图不会变)

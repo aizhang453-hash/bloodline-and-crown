@@ -44,8 +44,8 @@ static func style(culture: String) -> String:
 static func random_dna(rng: RandomNumberGenerator, culture: String) -> Dictionary:
 	culture = style(culture)
 	return {
-		"skin": rng.randi_range(0, 3) if culture != "gaelic" else rng.randi_range(0, 2),
-		"hair": _pick(rng, HAIR_ODDS.get(culture, HAIR_ODDS.anglo_saxon)),
+		"skin": rng.randi_range(1,5) if culture in ["persian","arabic","tabari"] else (rng.randi_range(0, 3) if culture != "gaelic" else rng.randi_range(0, 2)),
+		"hair": _pick(rng, {"black":6,"dark_brown":4,"brown":2} if culture in ["persian","arabic","tabari","oghuz","qarluq","kimek_folk","yenisei","shiwei_folk","han","yamato","sillan","dali","khmer","bohai"] else HAIR_ODDS.get(culture, HAIR_ODDS.anglo_saxon)),
 		"eyes": _pick(rng, EYE_ODDS),
 		"face_w": rng.randf(),          # 脸宽窄
 		"jaw": rng.randi_range(0, 2),   # 下巴: 0 圆 1 方 2 尖
@@ -744,7 +744,44 @@ class Painter:
 
 	func _headwear() -> void:
 		var line := int(top + (chin - top) * 0.15)
-		if female and culture in ["anglo_saxon", "welsh"] and age >= 14:
+		if not female and culture in ["han","yamato","sillan","dali","khmer","bohai"] and age>=14:
+			var shade:=Color("333337") if culture!="khmer" else Color("977541")
+			var tall:=culture=="yamato" or culture=="khmer"
+			for x in range(-25,26):
+				var bottom:=36-x*x/145
+				var roof:=11+x*x/43
+				if tall and abs(x)<12:
+					roof=2+absi(x)/3
+				for y in range(roof,bottom):
+					var cloth:=shade.lightened(0.10) if x<0 else shade
+					if y==bottom-3 and rank=="king":
+						cloth=Color("bb965c")
+					px(60+x,y,cloth if y>roof else Color("211e1d"))
+			return
+		if culture in ["oghuz","qarluq","kimek_folk","yenisei","shiwei_folk"] and age>=14:
+			for x in range(-30,31):
+				var lower := 37-absi(x)/6
+				var upper := 5+int(pow(absf(x)*0.18,1.9))
+				for y in range(upper,lower):
+					var cloth:=Color("684137") if rank=="king" else Color("4b5355")
+					if y>=lower-7:
+						cloth=Color("b7a080") if (x*x+y*3)%5<2 else Color("8f7a5d")
+					px(60+x,y,Color("392f29") if y==upper or y==lower-1 else cloth.darkened(maxf(0,x*0.012)))
+			return
+		if not female and culture in ["persian","arabic","tabari"] and age>=14:
+			var wrap := Color("444447") if culture=="arabic" and rank=="king" else Color("c8b898")
+			for x in range(-29,30):
+				var lower := 32+absi(x)/6+int(sin(x*0.09)*2)
+				var upper := 10+x*x/52
+				for y in range(upper,lower):
+					var fold := (y+int(x*0.29) if y<lower-9 else y-int(x*0.17))%7
+					var shade := 0.08*float(fold)+maxf(0.0,x/130.0)
+					var cloth := wrap.darkened(shade) if fold!=0 else wrap.lightened(0.2)
+					if rank=="king" and y==lower-3:
+						cloth=Color("ad8b58")
+					px(x+60,y,Color("392f29") if y==upper or y==lower-1 else cloth)
+			return
+		if female and culture in ["anglo_saxon", "welsh","persian","arabic","tabari"] and age >= 14:
 			# 头巾: 把头发包起来, 从头顶垂到肩膀, 有几道褶子
 			var base := Color(Portrait.LINEN) if int(dna.cloth) % 2 == 0 else Color(Portrait.CLOTH[int(dna.cloth)]).lightened(0.35)
 			var v := Portrait.tones(base)

@@ -127,6 +127,8 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 			mine = c
 		if item.kind not in ["opening", "settlement"]:
 			_apply(w, c, gain)
+		if item.kind=="plague":
+			w.memory.strike(id,2,true)
 		if affected.has(c.lord):
 			continue
 		affected[c.lord] = true
