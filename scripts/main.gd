@@ -66,12 +66,16 @@ func _process(delta: float) -> void:
 	if days > 0:
 		world.player = hud.player_id
 		handle_events(world.advance(days, clock.day))
+		if hud.window.get("kind") == "grand" and not world.activities.current(hud.me()).is_empty():
+			hud.refresh_grand()
 		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty():
 			map.overlay.queue_redraw()  # 军队在走
 		var ym: Array = GameDate.from_day(clock.day)
 		if int(ym[2]) <= days:
 			hud.refresh_hall()
 			hud.refresh_frontier()
+			hud.refresh_bonds()
+			hud.refresh_grand()
 		var half: int = int(ym[0]) * 2 + (1 if int(ym[1]) >= 7 else 0)
 		if half != _year:
 			var new_year: bool = int(ym[0]) != _year / 2
@@ -93,6 +97,12 @@ func handle_events(events: Array) -> void:
 			"end_of_era":
 				clock.paused = true
 				hud.show_ending()
+			"grand_news":
+				hud.notify(e.text)
+			"grand_choice":
+				_show_grand(world.activities.by_id(e.id))
+			"bond_letter":
+				_show_letter(e.letter)
 			"frontier":
 				hud.notify("英格兰之争    %s" % e.text)
 				hud.refresh_frontier()
@@ -919,6 +929,20 @@ func save_game(label: String, file := "") -> String:
 	return path
 
 
+func _show_grand(a: Dictionary) -> void:
+	var st := world.grand.story(a)
+	if not st.is_empty():
+		clock.paused = true
+		hud.show_popup({"kind": "story", "story": st})
+
+
+func _show_letter(x: Dictionary) -> void:
+	var st := world.bonds.story(x)
+	if not st.is_empty():
+		clock.paused = true
+		hud.show_popup({"kind": "story", "story": st})
+
+
 ## 读档: 换掉现在的世界 (读完是暂停的)
 func load_game(path: String) -> void:
 	var d := SaveGame.read(path)
@@ -939,6 +963,11 @@ func load_game(path: String) -> void:
 		if d.world.counties.size() < w.by_id.faroe.index:
 			pos += w.mainland_offset
 		map.focus(pos, float(ex.get("zoom", 0.5)))
+	for x in w.bonds.letters:
+		_show_letter(x)
+	for a in w.activities.list:
+		if a.has("prompt"):
+			_show_grand(a)
 	if w.finished():
 		hud.show_ending()
 	hud.toast("读了存档: %s (%s)" % [d.get("label", ""), GameDate.text(c.day)])

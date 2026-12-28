@@ -610,14 +610,8 @@ func friends_of(p: Person) -> Array:
 	return p.friends.filter(func(id: String) -> bool: return w.people.has(id) and w.people[id].alive).map(func(id: String) -> Person: return w.people[id])
 
 
-func befriend(a: Person, b: Person) -> void:
-	if a.friends.has(b.id):
-		return
-	a.friends.append(b.id)
-	b.friends.append(a.id)
-	w.dynasties.good(a, b, "%s和%s交了朋友" % [a.name, b.name])
-	refresh(a)
-	refresh(b)
+func befriend(a: Person, b: Person, why := "来往渐密") -> void:
+	w.bonds.make_friends(a, b, why)
 
 
 ## 能不能交朋友、造把柄、绑架 (空 = 能; 别的条件在 Intrigue.start_problem)
@@ -628,6 +622,8 @@ func scheme_problem(p: Person, t: Person, kind: String) -> String:
 				return "要先学「交朋友」"
 			if p.friends.has(t.id):
 				return "已经是朋友了"
+			if p.rivals.has(t.id):
+				return "须先化解旧怨"
 			if not t.adult(w.today):
 				return "他还没成年"
 			if p.scheme_blocked.has("friend:" + t.id):
@@ -703,8 +699,10 @@ static func is_kin(a: Person, b: Person) -> bool:
 ## 交朋友、造把柄见分晓
 func finish(p: Person, t: Person, kind: String, day: int, events: Array) -> void:
 	var ok: bool = rng.randf() * 100.0 < float(scheme_chance(p, t, kind).total)
+	if kind == "friend" and p.rivals.has(t.id):
+		ok = false
 	if ok and kind == "friend":
-		befriend(p, t)
+		befriend(p, t, "经常通信，终于交心")
 	elif ok:
 		p.hooks[t.id] = {"strong": false, "used": -100000, "secret": ["", "", 0], "until": day + Love.WEAK_HOOK_YEARS * GameDate.YEAR_DAYS}
 	else:

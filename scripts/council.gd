@@ -115,6 +115,12 @@ func member(p: Person, seat: String) -> Person:
 	return w.people.get(s.get("who", "")) if not s.is_empty() else null
 
 
+## 公务只调整任职期间的办事本领，不改变人物原本技能。
+func work_skill(owner: Person, q: Person, seat: String) -> int:
+	var skill := q.skill(SEAT_INFO[seat].skill, w.today)
+	return roundi(skill * (1.0 + Bonds.EFFICIENCY.get(owner.bond(q.id), 0) * 0.01))
+
+
 ## 干这件活的大臣的本事 (没人干这件活是 0)。owner 可以是 null
 func task_skill(owner: Person, task: String) -> int:
 	if owner == null or off:
@@ -125,7 +131,7 @@ func task_skill(owner: Person, task: String) -> int:
 	for seat in SEATS:
 		var s: Dictionary = c.get(seat, {})
 		if s.get("task", "") == task and s.get("who", "") != "" and w.people.has(s.who):
-			var v: int = w.people[s.who].skill(SEAT_INFO[seat].skill, w.today)
+			var v := work_skill(owner, w.people[s.who], seat)
 			return roundi(v * (1.0 + owner.mod("task_" + task) + owner.mod("task_all"))) if not owner.mods.is_empty() else v
 	return 0
 
@@ -511,7 +517,7 @@ func _work(owner: Person, c: Dictionary, day: int, events: Array) -> void:
 		if s.is_empty() or s.get("who", "") == "" or not w.people.has(s.who):
 			continue
 		var q: Person = w.people[s.who]
-		var sk := q.skill(SEAT_INFO[seat].skill, day)
+		var sk := work_skill(owner, q, seat)
 		match s.task:
 			"foreign":
 				if owner.realm != "":

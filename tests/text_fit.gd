@@ -49,6 +49,10 @@ func _run() -> void:
 		k.stress = 150.0
 		hud.show_person(k.id)
 		await _frame()
+		for tab in Hud.BOND_TABS.size():
+			hud._open_window("bonds", tab)
+			await _frame()
+		hud.close_window()
 		for v in w.vassals_of(k).slice(0, 5):  # 派系: 让几个封臣拉一个
 			v.contract = 1
 			if w.factions.faction_of(v.id).is_empty():
@@ -154,6 +158,15 @@ func _run() -> void:
 		k.gold = 900.0
 		hud._open_acts()
 		await _frame()
+		for tab in GrandPanel.TABS.size():
+			hud._open_window("grand",tab)
+			await _frame()
+			for view in [["route"],["games","sites","entry"],[],["history"]][tab]:
+				hud._open_window("grand",tab,{"view":view})
+				await _frame()
+				for page in hud._win_pages() - 1:
+					hud._turn_page(1)
+					await _frame()
 		for kind in w.activities.kinds(k):
 			hud._plan_act(kind)
 			hud.act_draft.style = randi() % 3

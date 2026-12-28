@@ -104,6 +104,11 @@ var perks: Array = []         # 学会的技能 ("树的 id + 第几项")
 var perks_reset := false      # 洗掉重学过了
 var life_begun := false       # 按年纪补过技能了
 var friends: Array = []       # 朋友的 id (两边都记)
+var rivals: Array = []
+var best_friend := ""
+var nemesis := ""
+var origins := {}             # 交情的由来，不随往事翻页或好感到期而消失
+var past := []                # 本人公开经历。与会过期的好感修正 memories 分开
 var celibate := false         # 守贞
 var doom := 0                 # 寿数到了的那天 (技能「知天命」提前一年知道; 0 = 不知道)
 var dark := {}                # 用刑学来的本事: {intrigue / prowess: 加过几次}
@@ -286,7 +291,7 @@ const SAVE_FIELDS := ["id", "name", "female", "birth_day", "birth_estimated", "c
 	"death_day", "prestige", "liege_realm", "contract", "gold", "tyranny", "prisoner_of", "dungeon", "crimes", "memories",
 	"claims", "weak_claims", "levy_ratio", "secrets", "hooks", "scheme_blocked", "break_level", "last_break", "conditions", "decision_used", "boons", "court", "clergy", "dread", "matrilineal",
 	"lovers", "avoid", "real_father", "acknowledged", "fresh", "rite", "piety", "concubines", "concubine_of", "tenet", "peace", "journey", "visited", "feats", "hostage_of", "guest_until",
-	"way", "way_day", "xp", "points", "perks", "perks_reset", "life_begun", "friends", "celibate", "doom", "dark", "tongues", "learning"]
+	"way", "way_day", "xp", "points", "perks", "perks_reset", "life_begun", "friends", "rivals", "best_friend", "nemesis", "origins", "past", "celibate", "doom", "dark", "tongues", "learning"]
 
 
 func to_save() -> Dictionary:
@@ -313,7 +318,21 @@ static func from_save(d: Dictionary) -> Person:
 			TYPE_STRING:
 				v = str(v)
 		p.set(f, v)
+	for item in p.past + p.origins.values():
+		item.day = int(item.day)
 	return p
+
+
+func bond(id_of_other: String) -> String:
+	if id_of_other == "":
+		return ""
+	if best_friend == id_of_other:
+		return "挚友"
+	if nemesis == id_of_other:
+		return "死敌"
+	if friends.has(id_of_other):
+		return "朋友"
+	return "仇敌" if rivals.has(id_of_other) else ""
 
 
 ## 过了几天: 压力慢慢降 (冷静的人两倍; 每个排解压力的毛病快 20%)
@@ -441,7 +460,9 @@ func opinion_of(other: Person) -> Dictionary:
 	if lovers.has(other.id):
 		parts.append(["情人", Love.OPINION])
 	if friends.has(other.id):
-		parts.append(["朋友", Lifestyle.FRIEND_OPINION])
+		parts.append(["挚友", 120] if best_friend == other.id else ["朋友", Lifestyle.FRIEND_OPINION])
+	elif rivals.has(other.id):
+		parts.append(["死敌", -120] if nemesis == other.id else ["仇敌", -60])
 	if not other.mods.is_empty():
 		_charmed(other, parts)
 	if other.id == spouse and not other.concubines.is_empty() and Rites.rule(own_rite(), "marriage") != "concubine":

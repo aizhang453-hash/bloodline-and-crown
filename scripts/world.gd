@@ -36,6 +36,8 @@ var story: StoryEvents             # 随机事件和压力崩溃 (第 8 块)
 var council: Councils              # 议会 (第 9 块)
 var love: Love                     # 勾引、情人、私生子、避孕 (第 12 块的一部分)
 var faith: Faith                   # 宗教 (第 13 块)
+var grand: GrandGatherings        # 巡游、比武、婚礼与骑士称号
+var bonds: Bonds                 # 敌与友、公开往事与待答复的书信
 var frontier: Frontier              # 英格兰之争
 var hall: GreatHall                 # 王室宫廷、朝会、工匠和宝物
 var household: Household           # 宫廷: 职位、客人、人质 (第 10 块)
@@ -278,6 +280,8 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	story = StoryEvents.new(self)
 	council = Councils.new(self)
 	hall = GreatHall.new(self)
+	bonds = Bonds.new(self)
+	grand = GrandGatherings.new(self)
 	frontier = Frontier.new(self)
 	household = Household.new(self)
 	household.rng.seed = name_seed * 149 + 11
@@ -411,7 +415,7 @@ func to_save() -> Dictionary:
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
 	return {"chronicle": chronicle.entries, "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
-			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "frontier": frontier.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
+			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "frontier": frontier.to_save(), "grand": grand.to_save(), "letters": bonds.letters, "vows": bonds.vows, "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
 
@@ -498,6 +502,7 @@ static func from_save(s: Dictionary) -> World:
 	w.dynasties.from_save(s.get("dynasties", {}))
 	w.troops.from_save(s.get("troops", {}))
 	w.activities.from_save(s.get("activities", {}))
+	w.grand.from_save(s.get("grand", {}))
 	w.lifestyle.from_save(s.get("lifestyle", {}))
 	w.trade.from_save(s.get("trade", {}))
 	w.land.from_save(s.get("land", {}))
@@ -505,6 +510,8 @@ static func from_save(s: Dictionary) -> World:
 	w._settle_islands(w.today, [])  # 扩图前的旧档补上该年代已有的聚落
 	w.household._look_after()
 	w.frontier.from_save(s.get("frontier", {}))
+	w.bonds.restore(s.get("letters", []))
+	w.bonds.vows = s.get("vows", []).duplicate(true)
 	return w
 
 
@@ -949,6 +956,7 @@ func _monthly(month: int, events: Array) -> void:
 				kill(p, day, events)
 		if p.alive and p.female and p.pregnant.is_empty():
 			_try_conceive(p, day)
+	grand.check_promises(events)
 	_betrothals_due(day, events)
 	_history_marriages(day, events)
 	if month % 3 == 0:
@@ -964,6 +972,7 @@ func _monthly(month: int, events: Array) -> void:
 	council.monthly(day, events)
 	household.monthly(day, events)
 	activities.monthly(day, events)
+	grand.monthly(day, events)
 	troops.monthly(day, events)
 	factions.monthly(day, events)
 	trade.monthly(day, events)
@@ -975,6 +984,7 @@ func _monthly(month: int, events: Array) -> void:
 	lifestyle.monthly(day, events)
 	Decisions.ai_monthly(self, day, events)
 	frontier.monthly(day, events)
+	bonds.monthly(day, events)
 	story.monthly(day, events)
 
 
@@ -1011,6 +1021,7 @@ func prestige_gain(p: Person) -> Dictionary:
 
 ## 一个人死了 (国王死了就照继承法换人)。cause: 怎么死的 (空 = 生病老死这些)
 func kill(p: Person, day: int, events: Array, cause := "") -> void:
+	var was_head: bool = houses.has(p.house) and houses[p.house].get("head", "") == p.id
 	p.alive = false
 	p.death_day = day
 	living.erase(p.id)
@@ -1067,6 +1078,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 			if not child.claims.has(t) and not child.weak_claims.has(t):
 				child.weak_claims.append(t)
 	dynasties.on_death(p, heir, day, events)
+	bonds.on_death(p, heir, was_head, day, events)
 	_grieve(p)
 	love.on_death(p)
 	faith.on_death(p)
@@ -1074,6 +1086,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	household.on_death(p)
 	lifestyle.on_death(p)
 	activities.on_death(p, day, events)
+	grand.on_death(p, heir, events)
 	warfare.on_death(p, heir, day, events)
 	factions.on_death(p, heir)
 	intrigue.on_death(p)
@@ -1388,6 +1401,10 @@ func _give_birth(mother: Person, day: int, events: Array) -> void:
 		kids.append((love.child_born(mother, father, husband, day, events) if affair else _new_child(father, mother, day)).id)
 	if affair:
 		father = people.get(people[kids[0]].father)  # 消息里写的是大家以为的父亲
+	for id in kids:
+		bonds.note(mother, people[id], "birth", "孩子降生", day)
+		if father != null and father.alive:
+			bonds.note(father, people[id], "birth", "孩子降生", day)
 	var died := rng.randf() < mother.childbirth_death_chance(day)
 	events.append({"type": "birth", "children": kids, "mother": mother.id, "father": father.id if father else "",
 			"mother_died": died, "day": day})
@@ -1508,6 +1525,8 @@ func marry(a: Person, b: Person, day: int, events: Array, note := "", matri := f
 	if wife.concubine_of != "":
 		faith.free_woman(wife)
 	love.on_marry(a, b)
+	if bonds != null:
+		bonds.pair(a, b, "wedding", "结为夫妻", day)
 	_kin_dirty = true
 	var alliance := []
 	if before_a != "" and before_b != "" and before_a != before_b:
@@ -1565,7 +1584,7 @@ func _betrothals_due(day: int, events: Array) -> void:
 		if not p.alive or p.female or p.betrothed == "":
 			continue
 		var other: Person = people[p.betrothed]
-		if not (p.adult(day) and other.adult(day)):
+		if not (p.adult(day) and other.adult(day)) or grand.reserved(p, other):
 			continue
 		if Marriage.problem(self, p, other, day) == "":
 			marry(p, other, day, events, "", other.matrilineal)  # 订婚时说好的随母婚
@@ -1576,7 +1595,11 @@ func _betrothals_due(day: int, events: Array) -> void:
 
 
 ## 玩家给自家的人说亲: 对方答应就结婚 (有一个不满 16 岁就订婚)。返回 {ok, text}
-func propose(mine: Person, theirs: Person, day: int, events: Array, matri := false) -> Dictionary:
+func propose(mine: Person, theirs: Person, day: int, events: Array, matri := false, promise := false) -> Dictionary:
+	if mine.betrothed == theirs.id and grand.reserved(mine, theirs):
+		return {"ok": false, "text": "已许诺盛大婚礼，请在活动中筹办或改办普通婚事"}
+	if promise and (me() == null or grand.promises.has(player) or mine.betrothed != "" or theirs.betrothed != ""):
+		return {"ok": false, "text": "已有婚约或婚礼承诺"}
 	var betrothal := not (mine.adult(day) and theirs.adult(day))
 	var why := Marriage.problem(self, mine, theirs, day, betrothal)
 	if why != "":
@@ -1591,9 +1614,12 @@ func propose(mine: Person, theirs: Person, day: int, events: Array, matri := fal
 		if theirs.homeland == "":
 			theirs.homeland = mine.homeland  # 本地贵族家的
 		_register(theirs)
-	if betrothal:
+	if betrothal or promise:
 		betroth(mine, theirs, day, events)
 		mine.matrilineal = matri
+		if promise:
+			grand.pledge(me(), mine, theirs)
+			return {"ok": true, "text": "已许诺盛大婚礼，双方成年后三年内在活动中举办"}
 		return {"ok": true, "text": "%s和%s订婚了, 两个人都满 16 岁就成亲%s" % [mine.name, theirs.name, " (随母婚)" if matri else ""]}
 	marry(mine, theirs, day, events, "", matri)
 	return {"ok": true, "text": "%s和%s结婚了%s" % [mine.name, theirs.name, " (随母婚: 孩子算%s家的)" % house_name(mine.house) if matri else ""]}
@@ -2244,6 +2270,8 @@ func revoke(liege: Person, target: Person, day: int, events: Array) -> Dictionar
 	target.remember(liege.id, "收回了我的领地", -30 if k == "郡长" else -40, years)
 	for f in _close_family(target):
 		f.remember(liege.id, "收回了家里人的领地", -15, day + 10 * GameDate.YEAR_DAYS)
+	if tyr > 0.0:
+		bonds.offend(liege, target, "无故收地", day)
 	events.append({"type": "revoke", "liege": liege.id, "target": target.id, "tyranny": tyr, "day": day})
 	var note := "撤换郡长不算暴政" if k == "郡长" and tyr == 0.0 else ("有正当理由, 不算暴政" if tyr == 0.0 else "暴政 +%d" % int(tyr))
 	return {"ok": true, "text": "收回了%s的领地 (%s)" % [target.name, note]}
@@ -2276,6 +2304,7 @@ func arrest(jailer: Person, target: Person, day: int, events: Array) -> Dictiona
 		f.remember(jailer.id, "关了我的家人", -20, day + 10 * GameDate.YEAR_DAYS)
 	events.append({"type": "arrest", "jailer": jailer.id, "target": target.id, "day": day})
 	if not just:
+		bonds.offend(jailer, target, "无故下狱", day)
 		factions.on_unjust_arrest(jailer, day, events)
 	return {"ok": true, "text": "把%s关起来了 (软禁; %s)" % [target.name, "他有罪, 不算暴政" if just else "没理由, 暴政 +%d" % int(Feudal.TYRANNY)]}
 
@@ -2301,6 +2330,8 @@ func release(jailer: Person, prisoner: Person, day: int) -> Dictionary:
 	prisoner.prisoner_of = ""
 	prisoner.dungeon = false
 	prisoner.remember(jailer.id, "放了我", 20, day + 10 * GameDate.YEAR_DAYS)
+	bonds.note(prisoner, jailer, "freed", "重获自由", day)
+	bonds.note(jailer, prisoner, "mercy", "免赎放人", day)
 	strain(jailer, "release")
 	dynasties.good(jailer, prisoner, "放了%s" % prisoner.name, true)
 	return {"ok": true, "text": "放了%s" % prisoner.name}
@@ -2400,6 +2431,8 @@ func gift(giver: Person, target: Person, day: int) -> Dictionary:
 	if not target.memories.any(func(m: Dictionary) -> bool: return m.who == giver.id and m.text == "收了礼") and dynasties.house_head(giver.house) == giver and dynasties.house_head(target.house) == target:
 		dynasties.good(giver, target, "给%s送礼" % target.name, true)  # 两边都是家长才算, 五年一次
 	target.remember(giver.id, "收了礼", gift_opinion(giver), day + 5 * GameDate.YEAR_DAYS, true)
+	bonds.note(target, giver, "gift", "收到赠礼", day)
+	bonds.note(giver, target, "gave", "送出赠礼", day)
 	return {"ok": true, "text": "给%s送了 %d 金币的礼" % [target.name, int(cost)]}
 
 

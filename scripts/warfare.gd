@@ -846,6 +846,10 @@ func _end_battle(b: Dictionary, a_won: bool, day: int, events: Array) -> void:
 		a.battle = -1
 	var winner := _owner_of(W)
 	var loser := _owner_of(L)
+	if w.living.has(winner) and w.living.has(loser) and w.by_id.has(b.loc):
+		var where: String = w.by_id[b.loc].name
+		w.bonds.note(w.people[winner], w.people[loser], "battle", "在%s获胜" % where, day)
+		w.bonds.note(w.people[loser], w.people[winner], "battle", "在%s战败" % where, day)
 	# 战争分数: 输的一方这仗死的兵, 占他们一共能征的兵的几成 (照三代: 打仗最多算 50 分)
 	if not war.is_empty() and loser != "":
 		var lside := side(war, loser)

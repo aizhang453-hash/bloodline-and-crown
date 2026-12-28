@@ -763,7 +763,12 @@ func after_battle(a: Dictionary, lost: bool, wiped: bool, winner: String, day: i
 	if off:
 		return out
 	for q in knights_in(a):
+		var patron := w.grand.bearer(q) if not w.grand.honours.is_empty() else ""
+		if not lost and patron != "":
+			w.grand.glory(q, 60)
 		var k: float = maxf(0.1, (30.0 - q.skill("prowess", day)) / 30.0) * (1.0 - q.mod("safe")) * (2.0 if lost and wiped else 1.0)
+		if patron != "":
+			k *= 1.0 - 0.05 * w.grand.rank(w.grand.honours[patron])
 		var r := rng.randf()
 		if lost and winner != "" and r < KNIGHT_CAPTURE * k:
 			out.captured.append(q.id)

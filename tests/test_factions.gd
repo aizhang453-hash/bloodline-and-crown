@@ -202,6 +202,19 @@ func test_white_peace_is_crime() -> void:
 		eq(v.contract, 1)
 
 
+func test_rebel_prisoner_freed_when_war_ends() -> void:
+	var r := revolt("independence")
+	var k: Person = r[0]
+	var war: Dictionary = r[2]
+	k.prisoner_of = war.attacker
+	k.dungeon = true
+	check(w.warfare.hostile(k.id, k.prisoner_of))
+	eq(w.realm_of_person(w.people[k.prisoner_of]), k.realm)
+	w.warfare.end_war(war, "white", w.today, [])
+	eq(k.prisoner_of, "")
+	check(not k.dungeon)
+
+
 func test_rebels_win() -> void:
 	var r := revolt("independence")
 	var n := w.realms.size()

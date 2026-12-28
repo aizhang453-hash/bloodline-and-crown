@@ -360,13 +360,19 @@ func test_long_run_feudal_consistency() -> void:
 	for m in 60 * 12:
 		day += 30
 		w.advance(30, day)
+		# 内战期间叛军仍挂原来的国号。每月核对所有国王，战后不得由本国封臣扣留。
+		for rid in w.realm_order:
+			var k := w.ruler(rid)
+			if k.prisoner_of != "" and w.realm_of_person(w.people[k.prisoner_of]) == rid:
+				var war := w.warfare.war_between(k.id, k.prisoner_of)
+				check(not war.is_empty() and (war.has("f") or war.cb == "independence") and
+						war.attackers.has(k.prisoner_of) and war.defenders.has(k.id), "%s只能被交战中的叛军俘虏" % k.name)
 		if m % 24 == 0:
 			for c in w.counties:
 				var l: Person = w.people[c.lord]
 				check(l.alive, "%s 的主人活着" % c.name)
 				check(w.realm_of_person(l) == c.holder, "%s 的主人属于这个国家 (%s)" % [c.name, l.name])
-				# 第 6 块起国王打仗会被别国抓, 但不会关在自己国家的大牢里
-				check(l.prisoner_of == "" or l.realm == "" or w.realm_of_person(w.people[l.prisoner_of]) != l.realm, "国王不在自己国家的大牢里")
+
 			for p in w.living.values():
 				check(not is_nan(p.gold), "钱是个数")  # 第 6 块起养兵、打输了赔钱会欠钱 (照三代)
 				check(p.tyranny >= 0.0)

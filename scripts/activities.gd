@@ -9,6 +9,9 @@ static var off := false          # 测试开关: 电脑不办活动
 
 ## years 几年一次; days 办几天; host / guest 降多少压力; likes 合性格的乘多少
 const KINDS := {
+	"progress": {"name": "大巡游", "icon": "crown", "years": 10, "days": 5, "host": 10.0, "guest": 0.0, "thanks": "", "likes": {}},
+	"tourney": {"name": "比武大会", "icon": "helmet", "years": 10, "days": 7, "host": 10.0, "guest": 0.0, "thanks": "", "likes": {}},
+	"wedding": {"name": "盛大婚礼", "icon": "rings", "years": 0, "days": 7, "host": 10.0, "guest": 0.0, "thanks": "", "likes": {}},
 	"feast": {"name": "宴会", "icon": "chalice", "years": 5, "days": 14, "host": 40.0, "guest": 20.0, "thanks": "请我赴宴",
 		"likes": {"gregarious": 1.5, "gluttonous": 1.5, "drunkard": 1.25, "comfort_eater": 1.25, "generous": 1.25, "greedy": 0.7, "temperate": 0.8, "shy": 0.3, "reclusive": 0.3}},
 	"hunt": {"name": "打猎", "icon": "t_bow", "years": 2, "days": 10, "host": 30.0, "guest": 15.0, "thanks": "一起打过猎",
@@ -26,6 +29,9 @@ const KINDS := {
 const BASE := [10, 20, 30, 40]   # 底价: 小国王和封臣、公国、王国、帝国 (照三代部落的价)
 ## 排场三档: [名字, 多花多少, 客人好感, 威望, 最多几个客人]
 const STYLES := {
+	"progress": [["随从", 0, 0, 25, 0], ["仪仗", 20, 0, 50, 0], ["王家车队", 40, 0, 80, 0]],
+	"tourney": [["乡间赛场", 10, 5, 25, 6], ["领主看台", 30, 10, 45, 10], ["锦旗高台", 60, 15, 75, 16]],
+	"wedding": [["家族典礼", 25, 10, 45, 6], ["盛装典礼", 50, 20, 70, 12], ["华盖庆典", 90, 30, 110, 18]],
 	"feast": [["家常便饭", 0, 10, 10, 5], ["像样的席面", 15, 15, 20, 9], ["大摆宴席", 40, 20, 40, 14]],
 	"hunt": [["带几个人", 0, 5, 8, 3], ["带上猎犬和鹰", 10, 8, 15, 6], ["围着林子赶", 25, 12, 25, 10]],
 	"pilgrim": [["走着去", 0, 0, 0, 0], ["骑马去", 10, 0, 8, 0], ["带着大队人马", 25, 0, 25, 0]],
@@ -147,6 +153,8 @@ func kinds(p: Person) -> Array:
 	if not p.adult(w.today):
 		return ["peers"] if Roaming.peer(p, w.today) else []
 	return KINDS.keys().filter(func(k: String) -> bool:
+		if k in GrandGatherings.KINDS:
+			return false  # 三种大型活动有各自的筹备页
 		match k:
 			"peers":
 				return false
@@ -195,6 +203,8 @@ func free_problem(p: Person, kind := "") -> String:
 
 
 func problem(p: Person, kind: String, site := "") -> String:
+	if kind in GrandGatherings.KINDS:
+		return w.grand.available(p, kind)
 	if kind == "peers":
 		if home(p) == "":
 			return "没有落脚的地方"
@@ -378,6 +388,8 @@ func pick_guests(p: Person, kind: String, place: String, style: int) -> Array:
 
 ## 办一个: site 是圣地 (朝圣), 不然 place 是领地
 func host(p: Person, kind: String, place: String, style: int, kit: Array, guests: Array, day: int, events: Array) -> Dictionary:
+	if kind in GrandGatherings.KINDS:
+		return GrandGatherings.fail("请从盛会中筹备")
 	var site := place if kind == "pilgrim" else ""
 	var why := problem(p, kind, site)
 	if why != "":
@@ -472,6 +484,8 @@ func intent_problem(p: Person, a: Dictionary, intent: String, target: String) ->
 		"friend":
 			if p.friends.has(target):
 				return "已经是朋友了"
+			if p.rivals.has(target):
+				return "须先化解旧怨"
 			if p.house == t.house and w.relation(p, t) != "":
 				return "本来就是一家人"
 		"seduce":
@@ -524,6 +538,8 @@ func _path(from: String, to: String) -> Array:
 
 func _set_out(p: Person, a: Dictionary, kit: Array) -> void:
 	var from := home(p)
+	if from == "" and a.kind == "wedding":
+		from = home(w.people[a.host])
 	p.journey = {"act": a.id, "away": from != a.place, "to": a.site if a.site != "" else a.place, "path": _path(from, a.place), "leg": 0.0, "at": from, "back": false, "kit": kit.duplicate(), "kind": a.kind}
 	roads[p.id] = true
 	w.troops.dirty()
@@ -707,6 +723,9 @@ func _step(a: Dictionary, day: int, events: Array) -> void:
 				a.guests.erase(g)
 				if q != null and q.alive:
 					go_home(q)
+	if a.kind in GrandGatherings.KINDS:
+		w.grand.step(a, day, events)
+		return
 	if a.phase == "coming":
 		if not a.host_here:
 			return
@@ -921,7 +940,7 @@ func _intent(p: Person, g: Dictionary, a: Dictionary, day: int, events: Array, l
 	match g.intent:
 		"friend":
 			if rng.randf() * 100.0 < friend_chance(p, t):
-				w.lifestyle.befriend(p, t)
+				w.lifestyle.befriend(p, t, "儿时相伴" if a.kind == "peers" else "在%s时结识" % KINDS[a.kind].name)
 				if mine or t.id == w.player:
 					lines.append("你和%s成了朋友" % (t.name if mine else p.name))
 			elif mine:

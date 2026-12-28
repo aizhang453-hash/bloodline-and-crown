@@ -413,6 +413,14 @@ func succession(p: Person, heir: Person, events: Array) -> void:
 		_notice(heir.id, "继承了%s的 %d 件宝物" % [p.name, owned.size()], events)
 
 
+## 赛场奖品与宫廷藏品共用保养、佩戴、赠送及继承规则。记录获奖人以便追溯。
+func tournament_prize(owner: Person, winner: Person, kind: String, quality: int) -> void:
+	serial += 1
+	var id := "piece_%d" % serial
+	items[id] = {"id": id, "kind": kind, "maker": winner.id, "won": true, "year": w.today / YEAR,
+		"owner": owner.id, "quality": quality, "history": [owner.id], "life": 60, "wear_day": w.today + YEAR, "place": ""}
+
+
 func _finish(events: Array) -> void:
 	for pid in orders.keys():
 		var p: Person = w.people[pid]

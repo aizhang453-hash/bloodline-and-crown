@@ -62,6 +62,8 @@ const WINDOW := Rect2(580, 60, 820, 960)              # 右边到 1400 为止, �
 const WIN_ROW_Y := 244.0
 const WIN_ROW_H := 78.0
 const WIN_ROWS := 9
+const MATCH_GRAND := Rect2(1020, 84, 155, 42)
+const MATCH_LINEAGE := Rect2(1185, 84, 135, 42)
 const MATCH_MATRI := Rect2(1070, 74, 250, 36)        # 说亲窗口: 随母婚 (自家是女的时)
 const MATCH_TABS := ["最肯答应的在前", "身份最高的在前", "本事最好的在前"]   # 说亲名单的排法 (人不变, 只换先后)
 const NAME_BUTTON := Vector2(230, 46)                 # 起名窗口里一个名字的按钮
@@ -158,6 +160,7 @@ var draft := {}                  # 正在立的新教派: {doctrines, tenets}
 var window := {}                 # 右边的窗口: {kind: "match" 说亲 / "teacher" 教育, person, tab, page, rows}; 空 = 没开
 var _window_spots: Array = []
 var _window_faces: Array = []
+var grand_panel: GrandPanel
 var act_draft := {}                  # 正在安排的活动: {kind, place, style, kit, guests}
 var _popup_queue: Array = []     # 等着跳出来的窗口 (一次只开一个)
 var name_edit: LineEdit          # 起名窗口里自己写名字的框 (开着起名窗口时才有)
@@ -312,6 +315,10 @@ func close_popup() -> void:
 		toast("在地图上点一块领地, 换一个人接着玩")
 	if not _popup_queue.is_empty():
 		show_popup(_popup_queue.pop_front())
+	elif window.get("kind") == "grand":
+		refresh_grand()
+	elif window.get("kind") == "acts" and player_id != "":
+		_open_acts()
 	redraw()
 
 
@@ -588,6 +595,9 @@ func face(p: Person) -> Texture2D:
 ## 头像跟着玩家、开着的窗口换 (左边窗口开着时盖住左下角的头像, 跟三代一样)
 func _sync_faces() -> void:
 	sync_player()
+	# 名单头像是独立节点，绘制顺序在弹窗之后。弹窗打开时让出位置。
+	for portrait in _window_faces:
+		portrait.visible = popup.is_empty()
 	if _rules_spot:
 		_rules_spot.visible = player_id == ""
 	_player_face.visible = player_id != "" and county == 0 and person_id == ""
@@ -959,6 +969,7 @@ func _person_buttons(p: Person) -> Array:
 		list.append(["纳妾", "rose", _open_window.bind("match", 0, {"concubine": true}), "最多 %d 个" % Faith.CONCUBINES])
 	if _can_teach(p):
 		list.append(["教育", "book", _open_teacher, "给%s选学什么、请老师" % p.name])
+	list.append(["往事", "quill", _open_window.bind("bonds"), "生平、敌与友和书信"])
 	if player_id == "" and p.alive and world.is_landed(p):
 		list.append(["玩这个人", "crown", play_requested.emit.bind(p.id), "选%s来玩 (%s)" % [p.name, world.title_of(p)]])
 	elif not _actions_for(p).is_empty():
@@ -994,7 +1005,7 @@ func _journey_line(p: Person) -> String:
 	if j.back:
 		return "在回家的路上, 还要 %d 天" % days
 	var where: String = Church.PLACES[j.to].name if j.kind == "pilgrim" else world.by_id[j.to].name
-	var what: String = {"feast": "赴宴", "hunt": "打猎", "pilgrim": "朝圣", "blot": "办大祭", "fair": "参加大会", "inspect": "巡查", "sights": "看名胜", "peers": "见小伙伴"}[j.kind]
+	var what: String = {"progress": "巡游", "tourney": "参加比武", "wedding": "赴婚礼", "feast": "赴宴", "hunt": "打猎", "pilgrim": "朝圣", "blot": "办大祭", "fair": "参加大会", "inspect": "巡查", "sights": "看名胜", "peers": "见小伙伴"}[j.kind]
 	return "在去%s%s的路上, 还要 %d 天" % [where, what, days] if not j.path.is_empty() else "在%s%s" % [where, what]
 
 
@@ -1086,7 +1097,7 @@ func _plain_friends(p: Person) -> Array:
 
 func _tie(p: Person, q: Person) -> String:
 	var r := world.relation(p, q)
-	return "朋友" if r == "" and p.friends.has(q.id) else r
+	return p.bond(q.id) if r == "" else r
 
 
 ## 他的情人里你知道的: 你自己的、传出去的、有人告诉你的
@@ -1218,7 +1229,7 @@ func _open_teacher() -> void:
 ## 右边的窗口: match 说亲、teacher 教育、actions 互动 (跟着人物窗口里的人); realm 你的国家、grant 封地 (跟着玩家)
 func _open_window(kind: String, tab := 0, extra := {}) -> void:
 	close_window()
-	var pid := person_id if kind in ["match", "teacher", "actions", "declare"] else player_id
+	var pid := person_id if kind in ["match", "teacher", "actions", "declare", "bonds"] else player_id
 	if pid == "" and kind == "land" and world.by_id.has(extra.get("county", "")):
 		pid = world.by_id[extra.county].lord  # 还没选人也能看
 	if pid == "" or not world.people.has(pid):
@@ -1317,6 +1328,12 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 			window.rows = _rite_rows(p)
 		"faction":
 			window.rows = _faction_rows(p, int(extra.get("faction", -1)))
+		"grand":
+			if grand_panel == null:
+				grand_panel = GrandPanel.new(self)
+			window.rows = grand_panel.rows(p)
+		"bonds":
+			window.rows = _bond_rows(p)
 		"frontier":
 			window.rows = _frontier_rows(p)
 		"decisions":
@@ -1461,6 +1478,8 @@ func _win_row_rect(i: int) -> Rect2:
 
 ## 名单从哪里开始: 说亲、教育上面有一排按钮, 别的窗口往上挪
 func _row_top() -> float:
+	if window.get("kind", "") in ["grand", "bonds"]:
+		return 452.0
 	if window.get("kind", "") == "frontier":
 		return 260.0 if window.tab != 0 else (536.0 if world.frontier._active() else 452.0)
 	if window.get("kind", "") == "war":
@@ -1485,7 +1504,7 @@ func _row_top() -> float:
 
 
 ## 简单名册按实际行数收底。多页尽量均分，保持翻页按钮位置不变。
-const COMPACT_LISTS := ["frontier", "army", "reg", "recruit", "decisions", "acts", "actions", "culture", "realm",
+const COMPACT_LISTS := ["grand", "bonds", "frontier", "army", "reg", "recruit", "decisions", "acts", "actions", "culture", "realm",
 		"schemes", "factions", "commander", "court_pick", "courtiers", "declare", "look", "markets", "market_link"]
 
 
@@ -1532,8 +1551,10 @@ func _make_window_spots() -> void:
 	if window.kind == "match":
 		for i in MATCH_TABS.size():
 			_spot(_win_tab_rect(i, MATCH_TABS.size()), "", _set_window_tab.bind(i), _window_spots)
+		if not window.get("concubine", false):
+			_spot(MATCH_GRAND, "先订婚，双方成年后三年内从活动中筹办。逾期威望 -40，改办普通婚事", _toggle_wedding, _window_spots)
 		if p.female:
-			_spot(MATCH_MATRI, "孩子算你家的, 男方不太肯 (%d)" % Marriage.MATRI_ACCEPT, _toggle_matri, _window_spots)
+			_spot(MATCH_LINEAGE, "孩子算你家的, 男方不太肯 (%d)" % Marriage.MATRI_ACCEPT, _toggle_matri, _window_spots)
 	elif window.kind == "land":
 		_make_land_spots()
 		_spot(MATCH_MATRI, "看这里的市场", _open_market.bind(world.by_id[window.county].duchy), _window_spots)
@@ -1555,6 +1576,14 @@ func _make_window_spots() -> void:
 			_make_legacy_spots(p)
 	elif window.kind == "decisions":
 		_spot(MATCH_MATRI, "英格兰之争    " + world.frontier.heading(), _open_window.bind("frontier"), _window_spots)
+	elif window.kind == "grand":
+		for i in GrandPanel.TABS.size():
+			_spot(_win_tab_rect(i, GrandPanel.TABS.size()), "", _open_window.bind("grand", i), _window_spots)
+		var target := "history" if window.get("view", "") == "" else ""
+		_spot(MATCH_MATRI, window.extra_label, _open_window.bind("grand", window.tab, {"view": target}), _window_spots)
+	elif window.kind == "bonds":
+		for i in BOND_TABS.size():
+			_spot(_win_tab_rect(i, BOND_TABS.size()), "", _open_window.bind("bonds", i), _window_spots)
 	elif window.kind == "frontier":
 		_spot(MATCH_MATRI, "返回决议", _open_decisions, _window_spots)
 		for i in FRONTIER_TABS.size():
@@ -1618,7 +1647,7 @@ func _row_tip(p: Person, r: Dictionary) -> String:
 			return _teacher_tip(p, r)
 		"council_pick":
 			return _council_pick_tip(p, r)
-		"actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+		"actions", "army", "war", "declare", "schemes", "scheme", "grand", "bonds", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 			return "%s\n%s%s" % [r.name, r.get("tip", r.desc), ("\n做不了: %s" % r.why) if not r.ok else ("\n要点两次" if r.harsh else "")]
 		"agents":
 			var q: Person = r.person
@@ -2131,7 +2160,8 @@ func _treasure_rows(p: Person) -> Array:
 	if g.items.has(id) and g.items[id].owner == p.id:
 		var a: Dictionary = g.items[id]
 		var info: Array = GreatHall.WORKS[a.kind]
-		window.detail = "%s    %d 年由%s制作    品质 %d    耐久 %d / 60" % [info[0], a.year, world.people[a.maker].name, a.quality, a.life]
+		var source := "由%s赢得" if a.get("won", false) else "由%s制作"
+		window.detail = "%s    %d 年%s    品质 %d    耐久 %d / 60" % [info[0], a.year, source % world.people[a.maker].name, a.quality, a.life]
 		if window.has("gift"):
 			var people := world.household.at_court(p) + world.children_of(p) + world.vassals_of(p)
 			if world.living.has(p.spouse):
@@ -3534,6 +3564,9 @@ func _knight_rows(m: Person) -> Array:
 			bits.append("你的" + rel)
 		if world.title_of(q) != "":
 			bits.append(world.title_of(q))
+		var honour: Dictionary = world.grand.honours.get(m.id,{})
+		if honour.get("who") == q.id:
+			bits.append("%s %d 级" % [honour.name, world.grand.rank(honour)])
 		if q.has_trait("wounded"):
 			bits.append("有伤")
 		rows.append({"name": "%s (武力 %d)" % [q.name, q.skill("prowess", clock.day)], "person": q, "icon": "helmet", "desc": ", ".join(bits),
@@ -3801,7 +3834,10 @@ func _council_task_tip(m: Person, row: Dictionary) -> String:
 	if q == null:
 		lines.append("位子空着, 没人干")
 	else:
-		lines.append("现在: " + council_effect(row.task, q.skill(Councils.SEAT_INFO[row.seat].skill, clock.day)))
+		var tie := m.bond(q.id)
+		if tie != "":
+			lines.append("%s，办事本领 %+d%%" % [tie, Bonds.EFFICIENCY[tie]])
+		lines.append("现在: " + council_effect(row.task, world.council.work_skill(m, q, row.seat)))
 	if row.target != "":
 		lines.append("目标: %s, 进度 %d%%" % [world.council.target_name(row.task, row.target), int(row.progress)])
 	return "\n".join(lines)
@@ -3871,6 +3907,8 @@ func _council_pick_tip(m: Person, r: Dictionary) -> String:
 	var lines := ["%s (%d 岁), %s" % [q.name, q.age(clock.day), r.how], "%s %d" % [Traits.skill_info(sk).name, int(r.skill)]]
 	if r.powerful:
 		lines.append("他是有实力的封臣: 不让他进议会, 他对你好感 %d" % Councils.POWERFUL_OPINION)
+	if m.bond(q.id) != "":
+		lines.append("%s，办事本领 %+d%%，任职后为 %d" % [m.bond(q.id), Bonds.EFFICIENCY[m.bond(q.id)], world.council.work_skill(m, q, seat)])
 	var cur := world.council.member(m, seat)
 	if cur != null:
 		lines.append("换掉现在的%s: 他对你好感 %d (记 %d 年)" % [cur.name, Councils.FIRED_OPINION, Councils.FIRED_YEARS])
@@ -3882,7 +3920,7 @@ func _council_task_rows(m: Person, seat: String) -> Array:
 	var rows := []
 	var st: Dictionary = world.council.council_of(m).get(seat, {})
 	var q := world.council.member(m, seat)
-	var sk := q.skill(Councils.SEAT_INFO[seat].skill, clock.day) if q != null else 0
+	var sk := world.council.work_skill(m, q, seat) if q != null else 0
 	for t in Councils.TASKS[seat]:
 		var info: Dictionary = Councils.TASK_INFO[t]
 		var why := world.council.task_problem(m, t)
@@ -3945,6 +3983,13 @@ func _open_acts() -> void:
 func _act_line(m: Person, a: Dictionary) -> String:
 	var ac := world.activities
 	var name: String = Activities.KINDS[a.kind].name
+	if a.kind in GrandGatherings.KINDS and a.phase == "on":
+		var when := "等待决定" if a.prompt != "" else "还有 %d 天" % maxi(0,int(a.next) - clock.day)
+		if a.kind == "progress":
+			return "第 %d 站    %s    %s" % [int(a.cursor)+1,ac.place_name(a),when]
+		if a.kind == "tourney":
+			return "第 %d 场    %s    %s" % [int(a.cursor)+1,GrandGatherings.GAMES[a.plan.games[a.cursor]],when]
+		return "典礼    %s    %s" % [ac.place_name(a),when]
 	if a.phase == "on":
 		return "%s办到第 %d 天, 一共 %d 天" % [name, clock.day - int(a.begin) + 1, int(a.end) - int(a.begin)]
 	if not m.journey.is_empty() and not m.journey.path.is_empty():
@@ -3963,6 +4008,8 @@ func _acts_rows(m: Person) -> Array:
 		var g: Dictionary = a if a.host == m.id else Activities._guest(a, m.id)
 		rows.append({"name": "%s的%s" % [ac.place_name(a), Activities.KINDS[a.kind].name], "icon": Activities.KINDS[a.kind].icon, "desc": _act_line(m, a), "ok": true, "why": "", "harsh": false, "nav": true,
 				"do": func(_ev: Array) -> Dictionary: return {"ok": true, "text": ""}})
+		if a.kind in GrandGatherings.KINDS:
+			rows.append(_go_row("查看盛会", "banner", "赛程、沿途进展与往届记录", GrandGatherings.KINDS.find(a.kind), {}, "grand"))
 		if Activities.social(a.kind):
 			rows.append({"name": "心思: %s%s" % [Activities.INTENTS[g.intent], (", " + world.people[g.target].name) if g.target != "" and world.people.has(g.target) else ""], "icon": "bust",
 					"desc": "散场的时候见分晓", "ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
@@ -3996,6 +4043,16 @@ func _acts_rows(m: Person) -> Array:
 		rows.append({"name": info.name, "icon": info.icon, "desc": says if k == "peers" else "%s, %d 金币起" % [says, ac.cost(m, k, "", 0)], "ok": why == "", "why": why, "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_plan_act(k)
 					return {"ok": true, "text": ""}})
+	if m.adult(day):
+		rows.append(_go_row("巡游与比武", "banner", "大巡游、比武大会、盛大婚礼和骑士荣誉", 2 if world.grand.promises.has(m.id) else 0, {}, "grand"))
+		for host_event in ac.list:
+			if not world.grand.can_visit(m, host_event):
+				continue
+			var ref: int = host_event.id
+			for only_watch: bool in [false, true]:
+				rows.append(_choice(("观赛    " if only_watch else "参赛    ") + world.people[host_event.host].name + "的比武大会", "helmet",
+					"在%s，途中约 %d 天" % [ac.place_name(host_event), ceili(ac.trip_days(m,host_event.place))], "",
+					func(_ev: Array) -> Dictionary: return world.grand.visit(m,ref,only_watch)))
 	return rows
 
 
@@ -4179,6 +4236,120 @@ func _act_target_rows(m: Person) -> Array:
 
 # ---- 英格兰之争 ----
 const FRONTIER_TABS := ["局势", "诸侯", "纪事"]
+const BondArt := preload("res://scripts/bond_art.gd")
+const BOND_TABS := ["生平", "敌与友", "写信"]
+var _desk := {}
+
+
+func _bond_link(q: Person, title: String, description: String) -> Dictionary:
+	var row := _look_row(title, "book", description)
+	row.person = q
+	row.do = func(_ev: Array) -> Dictionary:
+		show_person(q.id)
+		return {"ok": true}
+	return row
+
+
+func _bond_contacts(p: Person) -> Array:
+	var ids := []
+	for id in [p.best_friend, p.nemesis] + p.friends + p.rivals + [p.spouse, p.father, p.mother]:
+		if _living_contact(p, id) and not ids.has(id):
+			ids.append(id)
+	for q in world.siblings_of(p) + world.children_of(p) + world.vassals_of(p) + world.household.at_court(p):
+		if _living_contact(p, q.id) and not ids.has(q.id):
+			ids.append(q.id)
+	for rid in world.realm_order:
+		var q := world.ruler(rid)
+		if q != null and _living_contact(p, q.id) and not ids.has(q.id):
+			ids.append(q.id)
+	return ids
+
+
+func _living_contact(p: Person, id: String) -> bool:
+	return p.id != id and world.living.has(id) and world.people[id].adult(clock.day)
+
+
+func _letter_row(m: Person, q: Person) -> Dictionary:
+	var g := world.bonds
+	var rel := _tie(m, q)
+	var name := q.name + ("    " + rel if rel != "" else "")
+	var title: String = Bonds.TITLES[g.topic(m, q)]
+	var rank := world.title_of(q)
+	var desc := title if rank == "" else rank + "    " + title
+	var row := _choice(name, "quill", desc, g.problem(m, q),
+		func(ev: Array) -> Dictionary:
+			var result := g.write_to(m, q, ev)
+			if result.ok:
+				close_window()
+			return result)
+	row.nav = true
+	row.person = q
+	row.tip = title + "\n每两年可主动写一封。回信时再决定如何应对"
+	return row
+
+
+func _bond_rows(p: Person) -> Array:
+	var rows := []
+	var tab: int = window.tab
+	if not _desk.has(tab):
+		_desk[tab] = BondArt.new().paint(tab)
+	window.art = _desk[tab]
+	window.summary = "%s    朋友 %d 人    仇敌 %d 人" % [p.name, p.friends.size(), p.rivals.size()]
+	match tab:
+		0:
+			window.summary = "生平记事    %d 件" % p.past.size()
+			if not p.alive:
+				window.summary += "    卒于" + GameDate.text(p.death_day)
+			for item in p.past:
+				var q: Person = world.people.get(item.who)
+				var title: String = GameDate.text(int(item.day)) + "    " + item.text
+				if q != null:
+					var tie := p.bond(q.id)
+					rows.append(_bond_link(q, title, q.name + ("    已故" if not q.alive else ("    " + tie if tie != "" else ""))))
+				else:
+					rows.append(_look_row(title, "quill", "往事"))
+		1:
+			var listed := []
+			for id in [p.best_friend, p.nemesis] + p.friends + p.rivals:
+				if not world.living.has(id) or listed.has(id):
+					continue
+				listed.append(id)
+				var q: Person = world.people[id]
+				var tie := p.bond(id)
+				var origin: Dictionary = p.origins.get(id, {})
+				var desc: String = "相识已久，未记下年月" if origin.is_empty() else GameDate.text(int(origin.day)) + "    " + origin.text
+				var row := _bond_link(q, "%s    %s    好感 %+d" % [tie, q.name, Bonds.OPINION[tie]], desc)
+				var history := desc if origin.is_empty() else world.bonds.cause_of(p, id)
+				row.tip = history + "\n担任对方的大臣时，办事本领 %+d%%" % Bonds.EFFICIENCY[tie]
+				rows.append(row)
+		2:
+			window.summary = "书信往来    每两年可主动写一封"
+			if me() == null or not me().alive:
+				window.summary = "选好领主后可写信"
+			elif not p.alive:
+				window.summary = "故人已逝"
+			elif p.id == player_id:
+				for id in _bond_contacts(p):
+					rows.append(_letter_row(p, world.people[id]))
+			else:
+				rows.append(_letter_row(me(), p))
+	if rows.is_empty():
+		if window.tab < 2 and p.alive and me() != null:
+			rows.append(_go_row("给人写信" if p.id == player_id else "给%s写信" % p.name, "quill", "书信可结交新友，也可调解旧怨", 2, {}, "bonds"))
+		else:
+			rows.append(_look_row(["尚无记事", "没有在世的故交或仇敌", "暂无可通信的人"][tab], "book", ""))
+	return rows
+
+
+func refresh_bonds() -> void:
+	if window.get("kind", "") != "bonds" or person_id == "" or not popup.is_empty():
+		return
+	var page: int = window.page
+	_open_window("bonds", int(window.tab))
+	if page > 0:
+		_turn_page(page)
+
+
 const FrontierArt := preload("res://scripts/frontier_art.gd")
 
 
@@ -4296,6 +4467,12 @@ func _pick_story(i: int) -> void:
 		events_happened.emit(ev)
 	_dec_day = -1
 	refresh_person()
+	if st.ctx.has("letter"):
+		refresh_bonds()
+	if st.ctx.has("activity"):
+		refresh_grand()
+		if window.get("kind") == "acts":
+			_open_acts()
 	redraw()
 
 
@@ -4589,7 +4766,9 @@ func _match_tip(p: Person, r: Dictionary) -> String:
 	var lines := ["%s (%d 岁, %s)" % [c.name, c.age(clock.day), c.culture_name()]]
 	var kin := world.ruler_kin(c)
 	lines.append(kin if kin != "" else (("本地贵族家的" + ("女儿" if c.female else "儿子")) if r.new else world.house_name(c.house)))
-	if not (p.adult(clock.day) and c.adult(clock.day)):
+	if window.get("promise", false):
+		lines.append("许诺盛大婚礼，双方成年后三年内须举办")
+	elif not (p.adult(clock.day) and c.adult(clock.day)):
 		lines.append("先订婚, 都满 16 岁再成亲")
 	lines.append(_parts_text("%s家%s: %+d" % [c.name, "答应" if r.acc.total > 0 else "不答应", r.acc.total], r.acc.parts, false))
 	return "\n".join(lines)
@@ -4612,6 +4791,22 @@ func _set_window_tab(i: int) -> void:
 	_sort_match_rows(window.rows, i)
 	_make_window_spots()
 	redraw()
+
+
+func _toggle_wedding() -> void:
+	if window.get("kind") != "match" or window.get("concubine", false):
+		return
+	if world.grand.promises.has(player_id):
+		toast("先办妥已承诺的婚礼")
+		return
+	window.promise = not window.get("promise",false)
+	window.armed = -1
+	redraw()
+
+
+func refresh_grand() -> void:
+	if window.get("kind") == "grand" and player_id != "" and popup.is_empty():
+		grand_panel._show(int(window.tab), window.get("view",""), int(window.page))
 
 
 func _toggle_matri() -> void:
@@ -4645,7 +4840,7 @@ func _choose_row(i: int) -> void:
 	var p: Person = world.people[window.person]
 	var row: Dictionary = window.rows[i]
 	match window.kind:
-		"actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+		"actions", "army", "war", "declare", "schemes", "scheme", "grand", "bonds", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 			_do_action(i)
 			return
 		"council_pick":
@@ -4680,7 +4875,7 @@ func _choose_row(i: int) -> void:
 		_make_person_spots_again()
 		return
 	var events := []
-	var r := world.faith.take_concubine(p, c, clock.day, events) if window.get("concubine", false) else world.propose(p, c, clock.day, events, window.get("matri", false))
+	var r := world.faith.take_concubine(p, c, clock.day, events) if window.get("concubine", false) else world.propose(p, c, clock.day, events, window.get("matri", false), window.get("promise", false))
 	toast(r.text)
 	if r.ok:
 		close_window()
@@ -5460,6 +5655,9 @@ class Root:
 		Look.plate(self, r, lit, main)
 		var f := Look.font()
 		var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		if tw + 40 > r.size.x:
+			Look.text_center(self, r, label, 18, Look.TEXT)
+			return
 		var x0 := r.get_center().x - (tw + 34) / 2.0
 		Icons.draw(self, icon, Vector2(x0 + 14, r.get_center().y), 30, Look.GOLD)
 		Look.text(self, Vector2(x0 + 34, r.get_center().y + 8), label, 20, Look.TEXT)
@@ -5675,6 +5873,12 @@ class Root:
 				var fa := w.factions.by_id(int(win.get("faction", -1)))
 				title = "派系: " + w.factions.label(fa) if not fa.is_empty() else "派系散了"
 				icon = "torch"
+			"grand":
+				title = "巡游与比武"
+				icon = "banner"
+			"bonds":
+				title = p.name + "的往事"
+				icon = "quill"
 			"frontier":
 				title = "英格兰之争"
 				icon = "banner"
@@ -5690,7 +5894,8 @@ class Root:
 		draw_line(r.position + Vector2(22, 84), r.position + Vector2(r.size.x - 22, 84), Color("645b49"), 1.0)
 		draw_rect(Rect2(r.position + Vector2(24, 82), Vector2(40, 4)), Look.GOLD_DIM)
 		Icons.draw(self, icon, r.position + Vector2(44, 46), 40, Look.GOLD)
-		Look.text(self, r.position + Vector2(80, 56), title, 30, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 140)
+		var title_width: float = MATCH_GRAND.position.x - r.position.x - 95 if kind == "match" else r.size.x - 140
+		Look.text(self, r.position + Vector2(80, 56), title, 30, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, title_width)
 		if kind == "life":
 			_life_window(p)
 			return
@@ -5699,15 +5904,19 @@ class Root:
 			if not left_out.is_empty():
 				Look.text(self, Vector2(r.position.x + 24, r.end.y - 34), "没进议会的有实力封臣 (好感 %d): %s" % [Councils.POWERFUL_OPINION, hud._names(left_out)], 17, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
 		# 上面一排: 说亲是排法, 教育是学什么
+		if kind == "match" and not win.get("concubine",false):
+			_wide_button(MATCH_GRAND, ("✓ " if win.get("promise",false) else "") + "盛大婚礼",win.get("promise",false))
 		if kind == "match" and p.female:
-			var on: bool = win.get("matri", false)
-			draw_rect(MATCH_MATRI, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
-			draw_rect(MATCH_MATRI, Look.GOLD if on or hot(MATCH_MATRI) else Look.GOLD_DIM, false, 2.0)
-			Look.text_center(self, MATCH_MATRI, ("✓ " if on else "") + "随母婚", 16, Look.TEXT if on else Look.TEXT_DIM, "sans")
+			_wide_button(MATCH_LINEAGE, ("✓ " if win.get("matri",false) else "") + "随母婚",win.get("matri",false))
 		if kind == "land":
 			_wide_button(MATCH_MATRI, "市场", false)
 		if kind == "decisions":
 			_wide_button(MATCH_MATRI, "英格兰之争    " + w.frontier.heading(), false)
+		if kind == "grand":
+			_wide_button(MATCH_MATRI,win.extra_label,false)
+			_bond_header(win, GrandPanel.TABS)
+		if kind == "bonds":
+			_bond_header(win)
 		if kind == "frontier":
 			_frontier_header(win)
 		if kind == "court":
@@ -5777,7 +5986,7 @@ class Root:
 					"court": "没有宝物", "decisions": "现在没有能做的决议", "army": "没有能打的人", "act_guests": "没有能请的人"}
 			Look.text_center(self, Rect2(r.position.x, hud._row_top() + 60, r.size.x, 40), none.get(kind, ""), 20, Look.TEXT_DIM, "sans")
 		var start: int = win.page * hud._win_rows()
-		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target"]
+		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "grand", "bonds", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target"]
 		for i in range(start, mini(start + hud._win_rows(), win.rows.size())):
 			var row: Dictionary = win.rows[i]
 			var rr := hud._win_row_rect(i - start)
@@ -5792,7 +6001,7 @@ class Root:
 			match kind:
 				"council":
 					_council_row(rr, row, p, i)
-				"actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+				"actions", "army", "war", "declare", "schemes", "scheme", "grand", "bonds", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 					if row.has("person") and kind != "actions":
 						draw_rect(Rect2(rr.position + Vector2(8, 4), Vector2(56, 65)), Color(0.12, 0.12, 0.13), false, 1.0)
 					else:
@@ -5802,8 +6011,8 @@ class Root:
 						else:
 							Icons.draw(self, row.icon, rr.position + Vector2(38, 36), 34, Look.TEXT_DIM if off else Look.GOLD)
 					Look.text(self, rr.position + Vector2(76, 30), row.name + ("  (再点一次确定)" if armed else ""), 20, Look.RED if armed else (Look.TEXT_DIM if off else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
-					if off and kind in ["land_new", "land_district", "land", "recruit", "act_guests", "act_place", "frontier"] and row.desc != "":  # 盖不了也要看得到有什么用
-						var reason_x := 385 if kind == "frontier" else 330
+					if off and kind in ["land_new", "land_district", "land", "recruit", "act_guests", "act_place", "frontier", "bonds", "grand"] and row.desc != "":  # 盖不了也要看得到有什么用
+						var reason_x := 385 if kind in ["frontier", "bonds", "grand"] else 330
 						Look.text(self, rr.position + Vector2(reason_x, 30), row.why, 16, Look.RED, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - reason_x - 20, "sans")
 						Look.text(self, rr.position + Vector2(76, 58), row.desc, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
 					else:
@@ -5937,6 +6146,17 @@ class Root:
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(row.progress) * 0.01, 0, 1), 9)), ink)
 			Look.text(self, side + Vector2(151, 55), "%d%%" % int(row.progress), 16, ink, HORIZONTAL_ALIGNMENT_RIGHT, 52, "sans")
 		Look.text(self, side + Vector2(0, 29 if row.has("progress") else 43), row.estimate, 17, ink, HORIZONTAL_ALIGNMENT_RIGHT, 203, "sans")
+
+	func _bond_header(win: Dictionary, labels := BOND_TABS) -> void:
+		for i in labels.size():
+			var box := hud._win_tab_rect(i, labels.size())
+			Look.tab(self, box, win.tab == i, hot(box))
+			Look.text_center(self, box, labels[i], 19, Look.TEXT if win.tab == i else Look.TEXT_DIM, "sans")
+		var art := Rect2(600, 218, 780, 180)
+		draw_texture_rect(win.art, art, false)
+		draw_rect(art, Look.GOLD_DIM, false, 2)
+		Look.text(self, Vector2(606, 433), win.summary, 20, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 768, "sans")
+
 
 	func _frontier_header(win: Dictionary) -> void:
 		var g := hud.world.frontier

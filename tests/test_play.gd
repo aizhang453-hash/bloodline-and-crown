@@ -1789,7 +1789,7 @@ func test_acts_window() -> void:
 	check(click_hud(Hud.BOTTOM_ROW[4][0]), "左下角最右边的「活动」")
 	eq(hud.window.get("kind", ""), "acts")
 	no_meta("活动")
-	eq(row_names(), ["宴会", "打猎", "朝圣", "巡查", "看名胜"])
+	eq(row_names(), ["宴会", "打猎", "朝圣", "巡查", "看名胜", "巡游与比武"])
 	click_row("打猎")
 	eq(hud.window.kind, "act_plan")
 	no_meta("安排打猎")
@@ -2641,6 +2641,197 @@ func test_north_atlantic_map() -> void:
 	click_map(map.map_to_screen(seat))
 	eq(hud.county, world.by_id.iceland.index)
 	eq(map.selected, hud.county)
+
+
+func _grand_game() -> void:
+	main.new_game({"wars":"off"},7)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("wessex")
+	hud.me().gold = 400
+	hud.me().prestige = 300
+
+
+func test_grand_route_buttons() -> void:
+	_grand_game()
+	hud._open_acts()
+	check(click_row("巡游与比武"))
+	eq(hud.window.kind,"grand")
+	check(tap("巡游目的"))
+	check(tap("选择路线"))
+	for i in [1,2,3]:
+		check(click_hud(hud._win_row_rect(i).get_center()))
+	eq(hud.grand_panel.plans.progress.route.size(),3)
+	check(not hud._window_faces.is_empty())
+	hud.show_popup({"kind":"info", "title":"出行", "lines":["确认出行顺序"]})
+	check(hud._window_faces.all(func(f: Control) -> bool: return not f.visible))
+	hud.close_popup()
+	check(not hud._window_faces.is_empty() and hud._window_faces.all(func(f: Control) -> bool: return f.visible))
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	check(tap("启程"))
+	var a := world.activities.current(hud.me())
+	eq(a.kind,"progress")
+	eq(a.plan.mode,1)
+	eq(a.plan.route.size(),3)
+	no_meta("巡游")
+	check(tap("行程与宾客"))
+	eq(hud.window.kind,"acts")
+	check(tap("查看盛会"))
+	eq(hud.window.tab,0)
+
+
+func test_grand_tournament_popup_load() -> void:
+	_grand_game()
+	hud._open_window("grand")
+	check(click_hud(hud._win_tab_rect(1,4).get_center()))
+	check(tap("选择项目"))
+	check(tap("步战"))
+	check(not hud.window.rows[row_named("马上长枪")].ok)
+	check(tap("返回筹备"))
+	check(tap("出场"))
+	check(tap("派"))
+	check(tap("举办大会"))
+	var a := world.activities.current(hud.me())
+	check(a.plan.entry != hud.me().id)
+	eq(a.plan.games,["archery","foot"])
+	var ev := []
+	for i in 100:
+		world.today += 1
+		world.activities.daily(world.today,ev)
+		if a.prompt != "":
+			break
+	main.clock.day = world.today
+	main.handle_events(ev.filter(func(e: Dictionary) -> bool: return e.type == "grand_choice"))
+	eq(hud.popup.story.id,"grand_tourney")
+	var path: String = main.save_game("决赛前")
+	main.load_game(path)
+	hud = main.hud
+	eq(hud.popup.story.id,"grand_tourney")
+	check(click_hud(hud.story_option_rect(2,3).get_center()))
+	eq(main.world.activities.current(hud.me()).cursor,1)
+	check(hud.popup.is_empty())
+
+
+func test_grand_honour_button() -> void:
+	_grand_game()
+	hud._open_window("grand")
+	check(click_hud(hud._win_tab_rect(3,4).get_center()))
+	check(tap("称号"))
+	check(tap("授予称号"))
+	check(not world.grand.honours.has(hud.me().id))
+	check(tap("授予称号"))
+	eq(world.grand.honours[hud.me().id].name,"守桥骑士")
+	check(tap("指定接任"))
+	check(world.grand.honours[hud.me().id].next != "")
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	eq(hud.window.view,"history")
+	no_meta("骑士荣誉")
+
+
+func test_grand_marriage_promise_button() -> void:
+	_grand_game()
+	hud.show_person("alfred")
+	hud._open_match()
+	check(click_hud(Hud.MATCH_GRAND.get_center()))
+	check(hud.window.promise)
+	var i: int = hud.window.rows.find_custom(func(r: Dictionary) -> bool: return r.new and r.acc.total>0 and r.person.adult(world.today))
+	check(i >= 0)
+	if i < 0:
+		return
+	hud.window.page = i / hud._win_rows()
+	hud._make_window_spots()
+	check(click_hud(hud._win_row_rect(i % hud._win_rows()).get_center()))
+	check(world.grand.promises.has(hud.me().id))
+	hud._open_acts()
+	check(click_row("巡游与比武"))
+	eq(hud.window.tab,2)
+	no_meta("盛大婚礼")
+	check(tap("发出请帖"))
+	eq(world.activities.current(hud.me()).kind,"wedding")
+
+
+func test_bonds_panel_and_letter() -> void:
+	main.play_as("wessex")
+	var a := hud.me()
+	var b := world.ruler("mercia")
+	a.gold = 60.0
+	hud.show_person(b.id)
+	check(click_hud(person_button("往事")))
+	eq(hud.window.kind,"bonds")
+	check(click_hud(hud._win_tab_rect(2,3).get_center()))
+	eq(hud.window.rows.size(),1)
+	check(hud.window.rows[0].ok)
+	check(click_hud(hud._win_row_rect(0).get_center()))
+	eq(hud.popup.kind,"story")
+	eq(hud.popup.story.id,"bonds_bridge")
+	eq(hud.popup.story.face,b.id)
+	check(click_hud(hud.story_option_rect(1,3).get_center()))
+	eq(a.gold,50.0)
+	check(hud.popup.is_empty())
+	check(click_hud(person_button("往事")))
+	check(click_hud(hud._win_tab_rect(2,3).get_center()))
+	check(not hud.window.rows[0].ok)
+	hud.show_person(a.id)
+	check(click_hud(person_button("往事")))
+	has_text(hud.window.rows[0].name, "修复断桥")
+	no_meta("往事")
+	check(click_hud(hud._win_row_rect(0).get_center()))
+	eq(hud.person_id,b.id)
+
+
+func test_bonds_list_and_dead() -> void:
+	main.play_as("wessex")
+	var a := hud.me()
+	var b := world.ruler("mercia")
+	world.lifestyle.befriend(a,b,"漫步林间")
+	world.bonds.deepen(a,b,"见证盟约")
+	hud.show_person(a.id)
+	check(click_hud(person_button("往事")))
+	check(click_hud(hud._win_tab_rect(1,3).get_center()))
+	has_text(hud.window.rows[0].name,"挚友")
+	has_text(hud.window.rows[0].desc,"见证盟约")
+	check(click_hud(hud._win_row_rect(0).get_center()))
+	eq(hud.person_id,b.id)
+	world.kill(b, world.today, [])
+	hud.show_person(b.id)
+	check(click_hud(person_button("往事")))
+	has_text(hud.window.summary,"卒于")
+	check(click_hud(hud._win_tab_rect(2,3).get_center()))
+	has_text(hud.window.summary,"故人已逝")
+
+
+func test_bonds_inherit_popup_and_load() -> void:
+	main.play_as("wessex")
+	var g := world.bonds
+	var a := hud.me()
+	var b := world.ruler("mercia")
+	g.offend(a,b,"席间争执",world.today)
+	g.deepen(a,b,"折断的箭")
+	var ev := []
+	world.kill(a,world.today,ev)
+	main.handle_events(ev)
+	eq(hud.popup.kind,"succession")
+	hud.close_popup()
+	eq(hud.popup.story.id,"bonds_inherit")
+	eq(hud.popup.story.options.size(),3)
+	key(KEY_ESCAPE)
+	key(KEY_ENTER)
+	key(KEY_SPACE)
+	eq(hud.popup.story.id,"bonds_inherit")
+	has_text(hud.popup.story.text, "席间争执")
+	has_text(hud.popup.story.text, "折断的箭")
+	eq(g.letters.size(), 1)
+	var file: String = main.save_game("未回的信")
+	main.load_game(file)
+	hud = main.hud
+	eq(hud.popup.story.id,"bonds_inherit")
+	eq(hud.player_id,"alfred")
+	var n: int = main.world.warfare.wars.size()
+	check(click_hud(hud.story_option_rect(1,3).get_center()))
+	check(hud.me().rivals.has(b.id))
+	eq(main.world.warfare.wars.size(),n)
+	check(main.world.bonds.letters.is_empty() and hud.popup.is_empty())
 
 
 func test_frontier_window() -> void:
