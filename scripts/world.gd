@@ -36,6 +36,7 @@ var story: StoryEvents             # 随机事件和压力崩溃 (第 8 块)
 var council: Councils              # 议会 (第 9 块)
 var love: Love                     # 勾引、情人、私生子、避孕 (第 12 块的一部分)
 var faith: Faith                   # 宗教 (第 13 块)
+var frontier: Frontier              # 英格兰之争
 var hall: GreatHall                 # 王室宫廷、朝会、工匠和宝物
 var household: Household           # 宫廷: 职位、客人、人质 (第 10 块)
 var church: Church                 # 立新教派、逐出教会、朝圣、信条 (第 13 块第二版)
@@ -95,12 +96,12 @@ static func load_867(name_seed: int = 867, p_rules: Dictionary = {}, restoring :
 	var w := World.new()
 	w.name_seed = name_seed
 	w.rules.merge(p_rules, true)
-	if w.rules.timeline == "free":
-		w.rules.wars = "off"
-		w.rules.history = "off"
 	Person.child_health = Rules.CHILD_HEALTH.get(w.rules.child_death, Rules.CHILD_HEALTH.normal)
 	w._load(_read_json(WORLD_FILE), _read_json(MAP_FILE), _read_json(NAMES_FILE), name_seed)
 	if not restoring:
+		# 读档时按存档恢复战事，不能把开局的宣战再计入旧档局势。
+		w.frontier.setup(w.start_day)
+		w.warfare.monthly_history_only(w.start_day)
 		w._settle_islands(w.start_day, [])
 		w.chronicle.on_day(w,w.start_day,[])
 	return w
@@ -207,9 +208,11 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	var history: Dictionary = data.get("history", {}) if rules.history == "on" else {}
 	history_marriages = history.get("marriages", [])
 	history_children = history.get("children", [])
-	history_wars = data.get("history", {}).get("wars", []) if rules.get("wars", "on") == "on" else []
+	history_wars = data.get("history", {}).get("wars", []) if rules.wars != "off" else []
+	if rules.wars == "opening":
+		history_wars = history_wars.filter(func(e: Dictionary) -> bool: return GameDate.to_day(int(e.year), int(e.month), 1) == start_day)
 	history_reinforcements = data.get("history", {}).get("reinforcements", []) if rules.get("wars", "on") == "on" else []
-	history_schemes = data.get("history", {}).get("schemes", []) if rules.get("wars", "on") == "on" else []
+	history_schemes = data.get("history", {}).get("schemes", []) if rules.timeline == "historical" and rules.wars != "off" else []
 	_setup_children(setup)
 
 	map_size = Vector2i(int(map.width), int(map.height))
@@ -275,6 +278,7 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	story = StoryEvents.new(self)
 	council = Councils.new(self)
 	hall = GreatHall.new(self)
+	frontier = Frontier.new(self)
 	household = Household.new(self)
 	household.rng.seed = name_seed * 149 + 11
 	var council_rng := RandomNumberGenerator.new()
@@ -285,7 +289,6 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	troops.setup()
 	for c in counties:
 		c.garrison = warfare.max_garrison(c)
-	warfare.monthly_history_only(start_day)  # 开局就在打的仗 (867 年 1 月)
 
 
 ## 领地图中的编号是固定的。尚未出现的诺斯聚落不参与征税、继承或寻路。
@@ -408,7 +411,7 @@ func to_save() -> Dictionary:
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
 	return {"chronicle": chronicle.entries, "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
-			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
+			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "frontier": frontier.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
 
@@ -418,6 +421,13 @@ static func from_save(s: Dictionary) -> World:
 	var saved_rules: Dictionary = s.get("rules", {}).duplicate()
 	if not saved_rules.has("timeline") and (int(s.today) > Chronicle.END or (saved_rules.get("wars") == "off" and saved_rules.get("history") == "off")):
 		saved_rules.timeline = "free"
+	if not saved_rules.has("wars"):
+		saved_rules.wars = "off" if saved_rules.get("timeline") == "free" else "on"
+	# 旧版结束年份由模式决定。只在缺字段时沿用旧规则，已过 1453 年的局始终能继续。
+	if not saved_rules.has("end_date"):
+		saved_rules.end_date = "none" if saved_rules.get("timeline") == "free" else "1453"
+	if int(s.today) > Chronicle.END:
+		saved_rules.end_date = "none"
 	var w := World.load_867(int(s.name_seed), saved_rules, true)
 	w.chronicle.restore(s.get("chronicle", []), int(s.today))
 	while w.counties.size() < s.counties.size() and not w.islands.is_empty():
@@ -494,6 +504,7 @@ static func from_save(s: Dictionary) -> World:
 	w.household.refresh()  # 技能算好了, 大臣、宫廷的人的好感和照顾再算一遍
 	w._settle_islands(w.today, [])  # 扩图前的旧档补上该年代已有的聚落
 	w.household._look_after()
+	w.frontier.from_save(s.get("frontier", {}))
 	return w
 
 
@@ -846,13 +857,14 @@ func heir(realm_id: String, day: int) -> Person:
 
 ## 过了几天 (today 是走完以后的那天)。返回这段时间出的事: [{type: "death" / "succession" / "extinct", ...}]
 func finished() -> bool:
-	return rules.timeline == "historical" and today >= Chronicle.END
+	return rules.end_date == "1453" and today >= Chronicle.END
 
 
 func advance(days: int, now: int) -> Array:
 	if finished() or days <= 0:
 		return []
-	if rules.timeline == "historical" and now > Chronicle.END:
+	var milestone := today < Chronicle.END and now >= Chronicle.END
+	if rules.end_date == "1453" and now > Chronicle.END:
 		days -= now - Chronicle.END
 		now = Chronicle.END
 		if days <= 0:
@@ -864,19 +876,20 @@ func advance(days: int, now: int) -> Array:
 		p.pass_days(days)
 	var month := _month_index(now - days)
 	for d in range(now - days + 1, now + 1):
+		today = d
+		frontier.daily(d, events)
 		var m := _month_index(d)
 		if m != month:
 			month = m
 			_monthly(m, events)
-		today = d
 		chronicle.on_day(self, d, events)
 		warfare.daily(d, events)  # 打仗每天走 (行军、打仗、围城)
 		intrigue.daily(d, events)  # 阴谋每天攒机会
 		activities.daily(d, events)  # 出门的人走路, 活动里的事 (第 18 块)
 	today = now
 	story.watch(events)
-	if finished():
-		events.append({"type":"end_of_era", "day":today})
+	if milestone:
+		events.append({"type":"end_of_era", "day":Chronicle.END})
 	return events
 
 
@@ -961,6 +974,7 @@ func _monthly(month: int, events: Array) -> void:
 	dynasties.monthly(day, events)
 	lifestyle.monthly(day, events)
 	Decisions.ai_monthly(self, day, events)
+	frontier.monthly(day, events)
 	story.monthly(day, events)
 
 
@@ -2626,6 +2640,8 @@ func special_problem(p: Person, id: String) -> String:
 		return "%s已经有了" % title_name("kingdom", id)
 	match id:
 		"danelaw":
+			if not frontier.treaty.is_empty():
+				return "已有划界和约"
 			if not _norse(p):
 				return "只有维京人的国王能做"
 			var n: int = title_control("kingdom", "england", rid)[0]
@@ -2694,6 +2710,12 @@ func special_decision(p: Person, id: String, day: int, events: Array) -> Diction
 
 ## 丹麦法区谈成了: 你在英格兰有地的公国 (他都城那个公国除外) 归丹麦法区; 他没有英格兰王国头衔的话给他; 停战 25 年, 互相好感 +50
 func danelaw_apply(p: Person, partner: Person, day: int, events: Array) -> Dictionary:
+	if not hall.independent(p) or not hall.independent(partner) or p == partner:
+		return {"ok": false, "text": "划界条件已改变"}
+	if (title_holder("kingdom", "danelaw") != "" or warfare.is_at_war(p.id) or p.prestige < DANELAW_PRESTIGE
+			or not p.adult(day) or not _norse(p) or p.prisoner_of != "" or danelaw_partner(p) != partner
+			or not frontier.treaty.is_empty() or title_control("kingdom", "england", p.realm)[0] < 3):
+		return {"ok": false, "text": "划界条件已改变"}
 	p.prestige -= DANELAW_PRESTIGE
 	var cap_duchy := ""
 	if partner.realm != "" and realms.has(partner.realm) and realms[partner.realm].capital != "":
@@ -2706,7 +2728,8 @@ func danelaw_apply(p: Person, partner: Person, day: int, events: Array) -> Dicti
 			realms[partner.realm].kingdoms = []
 		realms[partner.realm].kingdoms.append("england")
 		_update_title(partner.realm)
-	warfare.truces[warfare._truce_key(p.realm, partner.realm)] = day + 25 * GameDate.YEAR_DAYS
+	warfare.set_truce(p.realm, partner.realm, day + Frontier.TERMS)
+	frontier.sign(p.realm, partner.realm, day, events)
 	p.remember(partner.id, "跟我划界讲和", 50, day + 25 * GameDate.YEAR_DAYS)
 	partner.remember(p.id, "跟我划界讲和", 50, day + 25 * GameDate.YEAR_DAYS)
 	return _grant_kingdom(p, "danelaw", 0.0, day, events)

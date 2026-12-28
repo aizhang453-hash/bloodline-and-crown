@@ -59,7 +59,8 @@ func _process(delta: float) -> void:
 		return
 	var before := clock.day
 	var days := clock.advance(delta)
-	if world.rules.timeline == "historical" and clock.day > World.Chronicle.END:
+	# 高速时也停在总结当天。不限年份的局从次日继续。
+	if before < World.Chronicle.END and clock.day > World.Chronicle.END:
 		clock.day = World.Chronicle.END
 		days = clock.day - before
 	if days > 0:
@@ -70,6 +71,7 @@ func _process(delta: float) -> void:
 		var ym: Array = GameDate.from_day(clock.day)
 		if int(ym[2]) <= days:
 			hud.refresh_hall()
+			hud.refresh_frontier()
 		var half: int = int(ym[0]) * 2 + (1 if int(ym[1]) >= 7 else 0)
 		if half != _year:
 			var new_year: bool = int(ym[0]) != _year / 2
@@ -91,6 +93,9 @@ func handle_events(events: Array) -> void:
 			"end_of_era":
 				clock.paused = true
 				hud.show_ending()
+			"frontier":
+				hud.notify("英格兰之争    %s" % e.text)
+				hud.refresh_frontier()
 			"chronicle":
 				var entry: Dictionary = World.Chronicle.by_id[e.entry.id]
 				if e.local != "" and entry.kind not in World.Chronicle.QUIET and world.me() != null and world.me().alive:

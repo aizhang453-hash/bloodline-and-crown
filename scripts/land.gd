@@ -376,7 +376,7 @@ func prosper_gain(c: Dictionary) -> Dictionary:
 		var slow := 1.0 - 0.875 * clampf(c.prosper / STEWARD_CAP, 0.0, 1.0)
 		parts.append(["管家在兴旺这里", (STEWARD_BASE + STEWARD_PER * help) * slow])
 	var out := _add_up(parts, -INF, INF)
-	var k: float = terrain(c).prosper
+	var k: float = terrain(c).prosper * w.frontier.prosperity(c.id)
 	if w.today < int(c.scar_until):
 		k *= 0.5
 	if w.today < int(c.get("raid_until", 0)):

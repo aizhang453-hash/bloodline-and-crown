@@ -59,13 +59,19 @@ func restore(saved: Array, day: int) -> void:
 
 ## 各地进度取决于当天实际掌权者。旧档、调试跳年和同日重复调用都不会补发过去的事。
 func on_day(w: World, day: int, events: Array) -> void:
-	if w.rules.timeline != "historical":
+	if w.rules.timeline != "historical" and w.rules.wars != "on":
 		return
 	while cursor < data.events.size() and data.events[cursor].at <= day:
 		var item: Dictionary = data.events[cursor]
 		cursor += 1
-		if item.at == day:
+		if item.at != day:
+			continue
+		if w.rules.timeline == "historical":
 			_fire(w, item, day, events)
+		elif item.kind in ["landing", "march"]:
+			# 单独开历史战争时，不开启其他史实、地方影响或剧情选择。
+			var leader := _actor(w, item, w.by_id[item.places[0]], day) if item.kind == "landing" else null
+			_conflict(w, item, leader, day, {}, events)
 
 
 ## 当事人只创建一次。已在 867 年开局或家谱中出现者优先沿用，去世者不再出场。
@@ -93,7 +99,7 @@ func _actor(w: World, item: Dictionary, local: Dictionary, day: int) -> Person:
 	p.homeland = w.kingdom_of(local).id
 	w.houses[p.house].name = p.name + "家族"
 	w._register(p)
-	if item.kind != "landing" or w.rules.wars == "off":
+	if item.kind != "landing" or w.rules.wars != "on":
 		p.court = w.council.key_of(w.ruler(local.holder))
 		p.guest_until = day + Household.GUEST_YEARS * GameDate.YEAR_DAYS
 	return p
@@ -113,7 +119,8 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 	var mine: Dictionary = {}
 	var me := w.me()
 	var rid := w.realm_of_person(me) if me != null and me.alive else ""
-	var gain: Array = EFFECTS[item.kind]
+	var report_only: bool = item.kind in ["march", "landing"] and w.rules.wars != "on"
+	var gain: Array = [0, 0, 0, 0] if report_only else EFFECTS[item.kind]
 	for id in item.places:
 		var c: Dictionary = w.by_id[id]
 		if c.holder == rid and (mine.is_empty() or c.lord == w.player):
@@ -133,7 +140,9 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 	var record := {"id":item.id, "who":actor.id if actor != null else "", "realm":w.realm_name(local.holder),
 			"result":_effect_text(item.kind, gain), "choice":"", "war":-1, "peace":""}
 	entries.append(record)
-	if w.rules.wars == "on":
+	if report_only:
+		record.result = "边地传来军情，守军戒备"
+	elif w.rules.wars == "on":
 		_conflict(w, item, actor, day, record, events)
 	if item.kind != "opening":
 		events.append({"type":"chronicle", "day":day, "entry":record, "local":mine.get("id","")})
@@ -167,6 +176,12 @@ func _conflict(w: World, item: Dictionary, actor: Person, day: int, record: Dict
 		var attacker := w.ruler(other.holder)
 		if attacker == defender:
 			record.result = "两地同属一国，地方领主争执，掌控下降"
+			return
+		if attacker.id == w.player:
+			record.result = "边关告急，出兵由你定夺"
+			return
+		if w.frontier.partners(attacker.realm, defender.realm):
+			record.result = "两国仍守划界和约"
 			return
 		if w.warfare.friendly(attacker.id, defender.id) or w.warfare.hostile(attacker.id, defender.id) or attacker.prisoner_of != "":
 			record.result = "双方受战局牵制，边境动荡"

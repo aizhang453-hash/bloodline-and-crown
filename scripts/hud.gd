@@ -1317,6 +1317,8 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 			window.rows = _rite_rows(p)
 		"faction":
 			window.rows = _faction_rows(p, int(extra.get("faction", -1)))
+		"frontier":
+			window.rows = _frontier_rows(p)
 		"decisions":
 			window.rows = Decisions.list_for(world, p)
 		"council":
@@ -1459,6 +1461,8 @@ func _win_row_rect(i: int) -> Rect2:
 
 ## 名单从哪里开始: 说亲、教育上面有一排按钮, 别的窗口往上挪
 func _row_top() -> float:
+	if window.get("kind", "") == "frontier":
+		return 260.0 if window.tab != 0 else (536.0 if world.frontier._active() else 452.0)
 	if window.get("kind", "") == "war":
 		return WINDOW.position.y + 440  # 上面是战争分数和两边
 	if window.get("kind", "") == "scheme":
@@ -1481,7 +1485,7 @@ func _row_top() -> float:
 
 
 ## 简单名册按实际行数收底。多页尽量均分，保持翻页按钮位置不变。
-const COMPACT_LISTS := ["army", "reg", "recruit", "decisions", "acts", "actions", "culture", "realm",
+const COMPACT_LISTS := ["frontier", "army", "reg", "recruit", "decisions", "acts", "actions", "culture", "realm",
 		"schemes", "factions", "commander", "court_pick", "courtiers", "declare", "look", "markets", "market_link"]
 
 
@@ -1549,6 +1553,12 @@ func _make_window_spots() -> void:
 			_spot(_win_tab_rect(i, DYNASTY_TABS.size()), "", _open_dynasty.bind(window.house, i), _window_spots)
 		if int(window.tab) == 1:
 			_make_legacy_spots(p)
+	elif window.kind == "decisions":
+		_spot(MATCH_MATRI, "英格兰之争    " + world.frontier.heading(), _open_window.bind("frontier"), _window_spots)
+	elif window.kind == "frontier":
+		_spot(MATCH_MATRI, "返回决议", _open_decisions, _window_spots)
+		for i in FRONTIER_TABS.size():
+			_spot(_win_tab_rect(i, FRONTIER_TABS.size()), "", _open_window.bind("frontier", i), _window_spots)
 	elif window.kind == "court":
 		for i in COURT_TABS.size():
 			var allowed := i >= 2 or world.hall.independent(p)
@@ -1608,7 +1618,7 @@ func _row_tip(p: Person, r: Dictionary) -> String:
 			return _teacher_tip(p, r)
 		"council_pick":
 			return _council_pick_tip(p, r)
-		"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+		"actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 			return "%s\n%s%s" % [r.name, r.get("tip", r.desc), ("\n做不了: %s" % r.why) if not r.ok else ("\n要点两次" if r.harsh else "")]
 		"agents":
 			var q: Person = r.person
@@ -1931,6 +1941,9 @@ func _do_action(i: int) -> void:
 				_open_scheme(int(keep.scheme))
 			else:
 				_open_schemes_window()
+		"frontier":
+			_dec_day = -1
+			_open_window("frontier", int(keep.tab))
 		"decisions":
 			_open_window("decisions")
 			_dec_day = -1
@@ -4163,6 +4176,84 @@ func _act_target_rows(m: Person) -> Array:
 
 # ---- 决议 (第 8 块; 左下角的圆按钮) ----
 
+
+# ---- 英格兰之争 ----
+const FRONTIER_TABS := ["局势", "诸侯", "纪事"]
+const FrontierArt := preload("res://scripts/frontier_art.gd")
+
+
+func refresh_frontier() -> void:
+	if window.get("kind", "") != "frontier" or player_id == "" or not popup.is_empty():
+		return
+	var page := int(window.page)
+	_open_window("frontier", int(window.tab))
+	if page > 0:
+		window.page = mini(page, _win_pages() - 1)
+		_make_window_spots()
+
+
+func _frontier_rows(p: Person) -> Array:
+	var g := world.frontier
+	var rows := []
+	var n := g.counts()
+	var rid := world.realm_of_person(p)
+	window.role = "%s    本国 %d 郡    全境 %d 郡" % [g.status(rid), n.get(rid, 0), g.region.size()]
+	if window.tab == 1:
+		var order := n.keys()
+		order.sort_custom(func(a: String, b: String) -> bool: return n[a] > n[b])
+		for country in order:
+			var q := world.ruler(country)
+			var signatory: bool = not g.treaty.is_empty() and country in [g.treaty.a, g.treaty.b]
+			var note := "    划界缔约国" if signatory else ("    盟书署名国" if g.pledges.has(country) else "")
+			var row := _look_row("%s    %s" % [world.realm_name(country), q.name], "banner",
+					"%s    占有 %d 郡    %s%s" % [g.status(country), n[country], "交战中" if world.warfare.is_at_war(q.id) else "和平", note])
+			row.person = q
+			row.do = func(_ev: Array) -> Dictionary:
+				show_person(q.id)
+				return {"ok": true}
+			rows.append(row)
+		return rows
+	if window.tab == 2:
+		for entry in g.journal:
+			rows.append(_look_row("%s    %s" % [GameDate.text(entry.day), entry.title], "book", entry.detail))
+		if rows.is_empty():
+			rows.append(_look_row("尚无记载", "book", "各国尚未卷入争斗"))
+		return rows
+	window.art = FrontierArt.new().panorama(world)
+	if g.ending != "":
+		rows.append(_look_row(GameDate.text(g.ended), "crown", g.journal.front().detail))
+		rows.append(_go_row("回顾争端", "book", "查看改变局势的大事", 2, {}, "frontier"))
+		return rows
+	if g.start == 0:
+		return [_go_row("英格兰诸侯", "banner", "战事、劫掠或划界会掀起争端", 1, {}, "frontier")]
+	if not g.treaty.is_empty():
+		var left := maxi(0, int(g.treaty.until) - world.today)
+		rows.append(_look_row("划界和约    还需 %d 年 %d 天" % [left / 365, left % 365], "decree",
+				"守至%s。换君不重算，缔约双方交战或一方失国则失效" % GameDate.text(g.treaty.until)))
+	for key in Frontier.POLICIES:
+		var action: String = key
+		var info: Array = Frontier.POLICIES[key]
+		var row := _choice(info[0], info[1], info[2], g.problem(p, key), func(ev: Array) -> Dictionary: return g.act(p, action, ev))
+		row.tip = info[2] + "\n作用于首府，两项合计每五年一次，推动下一阶段 24 点"
+		rows.append(row)
+	if g.treaty.is_empty():
+		var why := world.special_problem(p, "danelaw")
+		var boundary := _choice("划出丹麦法区", "decree", "双方守约二十五年，各获 100 威望", why,
+				func(ev: Array) -> Dictionary: return world.special_decision(p, "danelaw", world.today, ev), true)
+		boundary.tip = "维京领主占有至少三郡，花 %d 威望议定边界\n守约二十五年，双方各获 100 威望" % World.DANELAW_PRESTIGE
+		rows.append(boundary)
+		var unification := _choice("一统英格兰    %d / %d 郡" % [n.get(rid, 0), ceili(g.region.size() * 0.8)], "crown",
+				"控制约克和全境八成郡县，获 250 威望", g.problem(p, "united"), func(ev: Array) -> Dictionary: return g.act(p, "united", ev), true)
+		unification.tip = "争端满十年，控制约克及全境八成郡县\n和平时宣告一统，获 250 威望"
+		rows.append(unification)
+		var pledge := _choice("共治盟书    %d 国署名    共 %d 郡" % [g.pledges.size(), g.pledged_land(n)], "quill",
+				"三国以上署名，共占过半郡县，各获 100 威望并停战十年", g.problem(p, "pledge"),
+				func(ev: Array) -> Dictionary: return g.act(p, "pledge", ev), true)
+		pledge.tip = "争端满十年，当地连续太平五年，无一国独占过半\n通商或休整时，至少三国署名，共占过半郡县\n各获 100 威望并停战十年。开战或劫掠将撤销署名"
+		rows.append(pledge)
+	return rows
+
+
 func _open_decisions() -> void:
 	if player_id == "":
 		toast("先选一个人来玩")
@@ -4554,7 +4645,7 @@ func _choose_row(i: int) -> void:
 	var p: Person = world.people[window.person]
 	var row: Dictionary = window.rows[i]
 	match window.kind:
-		"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+		"actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 			_do_action(i)
 			return
 		"council_pick":
@@ -4685,13 +4776,22 @@ func _return_from_menu() -> void:
 func show_ending() -> void:
 	clock.paused = true
 	var m := me()
-	var lines := ["1453 年 12 月 31 日", "本局编年史收录了 %d 件大事与地方见闻。" % world.chronicle.entries.size()]
+	var lines := ["1453 年 12 月 31 日"]
+	if not world.chronicle.entries.is_empty():
+		lines.append("本局编年史收录了 %d 件大事与地方见闻。" % world.chronicle.entries.size())
 	if m != null:
 		lines.append("%s  %s" % [world.house_name(m.house), m.name])
 		lines.append("直辖 %d 块地，威望 %d，虔诚 %d" % [world.lands_of(m).size(), int(m.prestige), int(m.piety)])
 		lines.append("家族在世成员 %d 人" % world.house_members(m.house).filter(func(p: Person) -> bool: return p.alive).size())
+	if not world.finished():
+		lines.append("往后的岁月，家族的故事仍将继续。")
+		show_popup({"kind":"ask", "title":"家族纪事", "icon":"book", "lines":lines,
+				"yes":"继续游戏", "no":"回看编年史" if not world.chronicle.entries.is_empty() else "返回地图",
+				"on_yes":_toggle_pause, "on_no":_ending_book if not world.chronicle.entries.is_empty() else Callable()})
+		return
 	show_popup({"kind":"ask", "title":"中世纪的落幕", "icon":"book", "lines":lines,
-			"yes":"回看编年史", "no":"另开新局", "on_yes":_ending_book, "on_no":func() -> void: new_game_requested.emit()})
+			"yes":"回看编年史" if not world.chronicle.entries.is_empty() else "返回菜单", "no":"另开新局",
+			"on_yes":_ending_book if not world.chronicle.entries.is_empty() else _menu, "on_no":func() -> void: new_game_requested.emit()})
 
 
 func _ending_book() -> void:
@@ -4835,23 +4935,17 @@ func _reset_rules() -> void:
 
 
 func _rule_option(i: int, j: int) -> Rect2:
-	return Rect2(MENU_BOX.position.x + 30 + j * 215, MENU_BOX.position.y + 130 + i * 101, 205, 44)
+	return Rect2(MENU_BOX.position.x + 30 + j * 215, MENU_BOX.position.y + 119 + i * 91, 205, 44)
 
 
 func _pick_rule(id: String, value: String) -> void:
 	if player_id != "":
 		toast("游戏开始以后不能改开局设置")
 		return
-	if world.rules.timeline == "free" and id in ["history","wars"]:
-		toast("自由模式下不安排历史进程")
-		return
 	if world.rules[id] == value:
 		return
 	var r: Dictionary = world.rules.duplicate()
 	r[id] = value
-	if id == "timeline":
-		r.history = "on" if value == "historical" else "off"
-		r.wars = r.history
 	close_popup()
 	rules_changed.emit(r)
 
@@ -5581,6 +5675,9 @@ class Root:
 				var fa := w.factions.by_id(int(win.get("faction", -1)))
 				title = "派系: " + w.factions.label(fa) if not fa.is_empty() else "派系散了"
 				icon = "torch"
+			"frontier":
+				title = "英格兰之争"
+				icon = "banner"
 			"decisions":
 				title = "决议"
 				icon = "decree"
@@ -5609,6 +5706,10 @@ class Root:
 			Look.text_center(self, MATCH_MATRI, ("✓ " if on else "") + "随母婚", 16, Look.TEXT if on else Look.TEXT_DIM, "sans")
 		if kind == "land":
 			_wide_button(MATCH_MATRI, "市场", false)
+		if kind == "decisions":
+			_wide_button(MATCH_MATRI, "英格兰之争    " + w.frontier.heading(), false)
+		if kind == "frontier":
+			_frontier_header(win)
 		if kind == "court":
 			_hall_header(win)
 			_wide_button(MATCH_MATRI, "住在这里的人 (%d)" % w.household.at_court(p).size(), false)
@@ -5676,7 +5777,7 @@ class Root:
 					"court": "没有宝物", "decisions": "现在没有能做的决议", "army": "没有能打的人", "act_guests": "没有能请的人"}
 			Look.text_center(self, Rect2(r.position.x, hud._row_top() + 60, r.size.x, 40), none.get(kind, ""), 20, Look.TEXT_DIM, "sans")
 		var start: int = win.page * hud._win_rows()
-		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target"]
+		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target"]
 		for i in range(start, mini(start + hud._win_rows(), win.rows.size())):
 			var row: Dictionary = win.rows[i]
 			var rr := hud._win_row_rect(i - start)
@@ -5691,7 +5792,7 @@ class Root:
 			match kind:
 				"council":
 					_council_row(rr, row, p, i)
-				"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+				"actions", "army", "war", "declare", "schemes", "scheme", "frontier", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 					if row.has("person") and kind != "actions":
 						draw_rect(Rect2(rr.position + Vector2(8, 4), Vector2(56, 65)), Color(0.12, 0.12, 0.13), false, 1.0)
 					else:
@@ -5701,8 +5802,9 @@ class Root:
 						else:
 							Icons.draw(self, row.icon, rr.position + Vector2(38, 36), 34, Look.TEXT_DIM if off else Look.GOLD)
 					Look.text(self, rr.position + Vector2(76, 30), row.name + ("  (再点一次确定)" if armed else ""), 20, Look.RED if armed else (Look.TEXT_DIM if off else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
-					if off and kind in ["land_new", "land_district", "land", "recruit", "act_guests", "act_place"] and row.desc != "":  # 盖不了也要看得到有什么用
-						Look.text(self, rr.position + Vector2(330, 30), row.why, 16, Look.RED, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 350, "sans")
+					if off and kind in ["land_new", "land_district", "land", "recruit", "act_guests", "act_place", "frontier"] and row.desc != "":  # 盖不了也要看得到有什么用
+						var reason_x := 385 if kind == "frontier" else 330
+						Look.text(self, rr.position + Vector2(reason_x, 30), row.why, 16, Look.RED, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - reason_x - 20, "sans")
 						Look.text(self, rr.position + Vector2(76, 58), row.desc, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
 					else:
 						Look.text(self, rr.position + Vector2(76, 58), row.desc if row.ok or row.get("hint", false) else "做不了: " + row.why, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
@@ -5835,6 +5937,42 @@ class Root:
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(row.progress) * 0.01, 0, 1), 9)), ink)
 			Look.text(self, side + Vector2(151, 55), "%d%%" % int(row.progress), 16, ink, HORIZONTAL_ALIGNMENT_RIGHT, 52, "sans")
 		Look.text(self, side + Vector2(0, 29 if row.has("progress") else 43), row.estimate, 17, ink, HORIZONTAL_ALIGNMENT_RIGHT, 203, "sans")
+
+	func _frontier_header(win: Dictionary) -> void:
+		var g := hud.world.frontier
+		_wide_button(MATCH_MATRI, "返回决议", false)
+		for i in FRONTIER_TABS.size():
+			var box := hud._win_tab_rect(i, FRONTIER_TABS.size())
+			var active: bool = win.tab == i
+			Look.tab(self, box, active, hot(box))
+			Look.text_center(self, box, FRONTIER_TABS[i], 19, Look.TEXT if active else Look.TEXT_DIM, "sans")
+		if win.tab != 0:
+			Look.text(self, Vector2(606, 242), win.role, 19, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 764, "sans")
+			return
+		var art := Rect2(600, 218, 780, 180)
+		draw_texture_rect(win.art, art, false)
+		draw_rect(art, Look.GOLD_DIM, false, 2)
+		var status: String = Frontier.PHASES[g.phase] if g._active() else g.heading()
+		Look.text(self, Vector2(606, 431), status, 24, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 250)
+		Look.text(self, Vector2(864, 430), win.role, 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 508, "sans")
+		if not g._active():
+			return
+		var targets: Array = Frontier.NEXT[g.phase]
+		for i in targets.size():
+			var dest: String = targets[i]
+			var x := 606 + 396 * i
+			var size := 370 if targets.size() == 2 else 766
+			var amount := int(g.points[dest])
+			var hue := Color("b5806b") if dest == "war" else Color("99aa92")
+			Look.text(self, Vector2(x, 464), Frontier.PHASES[dest], 18, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
+			Look.text(self, Vector2(x, 464), "%d / %d" % [amount, Frontier.LIMIT], 17, hue, HORIZONTAL_ALIGNMENT_RIGHT, size, "sans")
+			draw_rect(Rect2(x, 475, size, 8), Color("383a36"))
+			draw_rect(Rect2(x, 475, size * amount / float(Frontier.LIMIT), 8), hue)
+		var line: String = Frontier.EFFECTS[g.phase]
+		if g.pending != "":
+			line = "%s将进入%s" % [GameDate.text(g.due), Frontier.PHASES[g.pending]]
+		Look.text(self, Vector2(606, 516), line, 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 768, "sans")
+
 
 	func _hall_header(win: Dictionary) -> void:
 		for i in COURT_TABS.size():
@@ -6595,15 +6733,14 @@ class Root:
 		Look.text_center(self, Rect2(r.position.x, r.position.y + 20, r.size.x, 56), "开局设置", 34, Look.GOLD)
 		for i in Rules.LIST.size():
 			var rule: Array = Rules.LIST[i]
-			var y: float = r.position.y + 92 + i * 101
+			var y: float = r.position.y + 86 + i * 91
 			Look.text(self, Vector2(r.position.x + 30, y + 22), rule[1], 22, Look.GOLD)
 			for j in rule[3].size():
 				var br := hud._rule_option(i, j)
 				var on: bool = w.rules[rule[0]] == rule[3][j][0]
-				var locked: bool = w.rules.timeline == "free" and rule[0] in ["history", "wars"]
 				draw_rect(br, Color(0.3, 0.24, 0.12) if on else Color(0.11, 0.115, 0.13))
-				draw_rect(br, Look.GOLD if (on or (hot(br) and editable)) and not locked else Color(Look.GOLD_DIM, 0.6), false, 3.0 if on else 1.5)
-				Look.text_center(self, br, ("✓ " if on else "") + rule[3][j][1] + (" (默认)" if j == 0 else ""), 17, Look.TEXT if on and not locked else Look.TEXT_DIM, "sans")
+				draw_rect(br, Look.GOLD if on or (hot(br) and editable) else Color(Look.GOLD_DIM, 0.6), false, 3.0 if on else 1.5)
+				Look.text_center(self, br, ("✓ " if on else "") + rule[3][j][1] + (" (默认)" if j == 0 else ""), 17, Look.TEXT if on else Look.TEXT_DIM, "sans")
 		_wide_button(hud._menu_back(), "开始选人" if editable else "返回", true)
 		if editable:
 			_wide_button(hud._rules_reset(), "恢复默认", false)

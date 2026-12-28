@@ -1,7 +1,7 @@
 268125 family 11
 179590 marriage 32
 176828 vassals 23
-258094 play 135
+258094 play 137
 261837 war 22
 89053 schemes 13
 80000 love 22
@@ -30,8 +30,9 @@
 20000 roaming 9
 15000 government 5
 12000 atlantic 4
-14500 chronicle 6
+24000 chronicle 10
 5000 portrait 5
 16000 raids 13
 18085 late 10
 45000 hall 15
+30000 frontier 15

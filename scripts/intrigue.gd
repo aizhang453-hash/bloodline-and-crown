@@ -514,7 +514,7 @@ func monthly(day: int, events: Array) -> void:
 
 ## 史料里的阴谋 (872 年康斯坦丁让人杀了斯特拉斯克莱德国王阿特加尔): 到了那年那月, 两个人都还在位, 电脑开始这个阴谋, 成不成看真的
 func _history_schemes(day: int, events: Array) -> void:
-	if w.rules.get("wars", "on") != "on":
+	if w.history_schemes.is_empty():
 		return
 	var d := GameDate.from_day(day)
 	for i in w.history_schemes.size():

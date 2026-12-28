@@ -2643,17 +2643,63 @@ func test_north_atlantic_map() -> void:
 	eq(map.selected, hud.county)
 
 
+func test_frontier_window() -> void:
+	main.play_as("wessex")
+	hud.me().gold = 140.0
+	hud._open_decisions()
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	eq(hud.window.kind, "frontier")
+	eq(hud.window.rows[1].name, "开设边市")
+	check(click_hud(hud._win_row_rect(1).get_center()))
+	eq(hud.me().gold, 115.0)
+	eq(world.frontier.points.trade, 24)
+	check(not hud.window.rows[0].ok)
+	check(click_hud(hud._win_tab_rect(2, 3).get_center()))
+	has_text(hud.window.rows[0].name, "开设边市")
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	eq(hud.window.kind, "decisions")
+	check(click_hud(Hud.MATCH_MATRI.get_center()))
+	check(click_hud(hud._win_tab_rect(1, 3).get_center()))
+	eq(hud.window.rows.size(), 6)
+	var person: Person = hud.window.rows[0].person
+	check(click_hud(hud._win_row_rect(0).get_center()))
+	eq(hud.person_id, person.id)
+
+
+func test_timeline_unlimited() -> void:
+	main.new_game({"end_date":"none"}, 7)
+	world = main.world
+	hud = main.hud
+	main.play_as("wessex")
+	world.today = World.Chronicle.END - 1
+	main.clock.day = world.today
+	main.clock.set_speed(5)
+	main.clock.paused = false
+	main._process(1.0)
+	eq(main.clock.day, World.Chronicle.END)
+	eq(hud.popup.get("title", ""), "家族纪事")
+	check(click_hud(Hud.ASK_BUTTONS[0].get_center()))
+	check(not main.clock.paused)
+	main._process(0.05)
+	check(world.today > World.Chronicle.END and not world.finished())
+	check(hud.popup.get("title", "") != "家族纪事")
+
+
 func test_timeline_switch() -> void:
 	hud.open_rules()
 	check(click_hud(hud._rule_option(5, 1).get_center()))
 	hud = main.hud
 	eq(main.world.rules.timeline, "free")
-	check(click_hud(hud._rule_option(4, 0).get_center()))
-	eq(main.world.rules.wars, "off")
-	check(click_hud(hud._rule_option(5, 0).get_center()))
+	eq(main.world.rules.wars, "opening")
+	check(click_hud(hud._rule_option(4, 1).get_center()))
+	for pos in [[3, 1], [6, 1], [5, 0]]:
+		hud = main.hud
+		check(click_hud(hud._rule_option(pos[0], pos[1]).get_center()))
+	hud = main.hud
 	eq(main.world.rules.timeline, "historical")
-	eq(main.world.rules.history, "on")
+	eq(main.world.rules.history, "off")
 	eq(main.world.rules.wars, "on")
+	eq(main.world.rules.end_date, "none")
 
 
 func test_timeline_ending() -> void:
@@ -2675,6 +2721,9 @@ func test_timeline_ending() -> void:
 
 
 func test_timeline_landing() -> void:
+	main.new_game({"wars":"on"}, 7)
+	world = main.world
+	hud = main.hud
 	main.play_as(world.by_id.lewes.holder)
 	world.player = hud.player_id
 	var when := GameDate.to_day(1066, 9, 28)

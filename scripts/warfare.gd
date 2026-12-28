@@ -215,7 +215,7 @@ func truce_until(ra: String, rb: String) -> int:
 
 
 func set_truce(ra: String, rb: String, until: int) -> void:
-	truces[_truce_key(ra, rb)] = until
+	truces[_truce_key(ra, rb)] = maxi(until, truce_until(ra, rb))
 
 
 ## 重点和技能 (第 12 块): 军队主人的, 带兵的人是别人就再加他的
@@ -1200,6 +1200,7 @@ func _reachable(mine: Array, c: Dictionary, by_sea: bool) -> bool:
 
 
 func _opt(att: Person, def: Person, cb: String, target: String, targets: Array, claimant: String, cost: float, label: String) -> Dictionary:
+	cost *= w.frontier.cost_rate(att.realm, def.realm, targets, cb)
 	cost *= 1.0 - att.mod("cb_cut")
 	if cb != "holy" and w.dynasties.tie_level(att.house, def.house) == -3:
 		cost *= 1.0 - Dynasties.TIE_WAR_CUT  # 死仇
@@ -1242,6 +1243,7 @@ func declare(att: Person, opt: Dictionary, day: int, events: Array, forced := fa
 	var def: Person = w.people[opt.defender]
 	if not forced and not opt.ok:
 		return {"ok": false, "text": opt.why}
+	w.frontier.declared(att, def, opt, day, events)
 	w.cultures.bump(att.culture, def.culture, -0.5)
 	if not forced:
 		att.prestige -= opt.cost
@@ -1305,6 +1307,7 @@ func join(war: Dictionary, q: Person, s: int) -> void:
 	if side(war, q.id) != 0:
 		return
 	(war.attackers if s == 1 else war.defenders).append(q.id)
+	w.frontier.check_allies(w.today, [])
 	w.strain(q, "join_war")
 
 
@@ -1342,6 +1345,7 @@ func end_war(war: Dictionary, result: String, day: int, events: Array, price := 
 	var def: Person = w.people.get(war.defender)
 	var ra := w.realm_of_person(att) if att != null else ""
 	var rd := w.realm_of_person(def) if def != null else ""
+	var years := War.TRUCE_YEARS + w.frontier.settlement(war, ra, rd, result, day)
 	var gained := []
 	if war.has("f"):
 		if def != null:
@@ -1370,8 +1374,8 @@ func end_war(war: Dictionary, result: String, day: int, events: Array, price := 
 			w.household.take_hostage(winner, def if winner == att else att, day, events)
 	var truce := 0
 	if ra != "" and rd != "" and ra != rd and not war.has("f"):
-		truce = roundi(War.TRUCE_YEARS * (1.0 - maxf(att.mod("truce_short"), def.mod("truce_short"))))
-		truces[_truce_key(ra, rd)] = day + truce * GameDate.YEAR_DAYS
+		truce = roundi(years * (1.0 - maxf(att.mod("truce_short"), def.mod("truce_short"))))
+		set_truce(ra, rd, day + truce * GameDate.YEAR_DAYS)
 	if war.has("f") or war.cb == "independence":
 		# 造反的人抓了国王 (或者来帮国王的人), 打完就放
 		for id in war.defenders:
@@ -1672,7 +1676,7 @@ func _war_month(war: Dictionary, day: int, events: Array) -> void:
 
 ## 史料里的仗: 到了那年那月, 两个国家都还在、电脑那一方去宣战 (玩家是进攻方就不管; 开局设置「历史上的仗」能关)
 func _history_wars(day: int, events: Array) -> void:
-	if w.rules.get("wars", "on") != "on":
+	if w.rules.wars == "off" or (day != w.start_day and w.rules.wars == "opening"):
 		return
 	var d := GameDate.from_day(day)
 	for i in w.history_wars.size():
@@ -1686,7 +1690,9 @@ func _history_wars(day: int, events: Array) -> void:
 			continue
 		var att := w.ruler(hw.attacker)
 		var def := w.ruler(hw.defender)
-		if (att.id == w.player and day > w.start_day) or hostile(att.id, def.id) or not att.alive or not def.alive:
+		if day > w.start_day and (att.id == w.player or w.frontier.partners(att.realm, def.realm)):
+			continue
+		if hostile(att.id, def.id) or not att.alive or not def.alive:
 			continue
 		var targets := []
 		var t: String = hw.target

@@ -439,7 +439,7 @@ func test_long_run_with_wars() -> void:
 
 
 func test_history_wars_on_schedule() -> void:
-	var w2 := World.load_867(7)
+	var w2 := World.load_867(7, {"wars":"on"})
 	var day := w2.start_day
 	var found := false
 	while day < GameDate.to_day(868, 1, 1):
@@ -453,7 +453,7 @@ func test_history_wars_on_schedule() -> void:
 
 func test_summer_army_871() -> void:
 	# 史料: 871 年梅雷顿之战以后一支很大的夏季大军来到雷丁。维京大军还在就多 1000 个不用养的兵
-	var w2 := World.load_867(7)
+	var w2 := World.load_867(7, {"wars":"on"})
 	var f := w2.warfare
 	var day := GameDate.to_day(871, 3, 1)
 	w2.today = day

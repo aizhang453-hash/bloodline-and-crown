@@ -227,6 +227,9 @@ func _run() -> void:
 			if randf() < 0.7:
 				w.household.appoint(k, pos, w.household.stranger(k, pos, randf() < 0.5, w.household.rng), main.clock.day)
 		w.household._arrive(k, main.clock.day, [])
+		for tab in Hud.FRONTIER_TABS.size():
+			hud._open_window("frontier", tab)
+			await _frame()
 		for tab in Hud.COURT_TABS.size():
 			hud._open_window("court", tab)
 			await _frame()

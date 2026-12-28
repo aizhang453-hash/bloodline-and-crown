@@ -273,6 +273,7 @@ func progress(a: Dictionary, day: int, events: Array) -> void:
 	c.prosper_xp = maxf(0.0, c.prosper_xp - 3.0)
 	w.land.refresh(c)
 	w.ruler(c.holder).remember(p.id, "劫掠领地", -15, day + 10 * GameDate.YEAR_DAYS)
+	w.frontier.raid(p.realm, c.id, day)
 	events.append(_event(a, "taken", day, take))
 	if a.owner != w.player:
 		return_home(a)
