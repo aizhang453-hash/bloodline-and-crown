@@ -34,11 +34,26 @@ var warfare: Warfare               # 打仗 (第 6 块)
 var intrigue: Intrigue             # 阴谋 (第 7 块)
 var story: StoryEvents             # 随机事件和压力崩溃 (第 8 块)
 var council: Councils              # 议会 (第 9 块)
+var love: Love                     # 勾引、情人、私生子、避孕 (第 12 块的一部分)
+var faith: Faith                   # 宗教 (第 13 块)
+var household: Household           # 宫廷: 职位、客人、人质 (第 10 块)
+var church: Church                 # 立新教派、逐出教会、朝圣、信条 (第 13 块第二版)
+var land: Land                     # 领地建设: 聚落、繁荣、掌控、区和楼 (第 15 块)
+var trade: Trade                   # 市场、货物、调货、路 (第 15 块第二版)
+var cultures: Cultures             # 文化、传统、发明 (第 14 块)
+var lifestyle: Lifestyle           # 重点和技能树、朋友 (第 12 块)
+var dynasties: Dynasties           # 王朝、名望、传承、家族恩怨 (第 16 块)
+var troops: Troops                 # 常备兵、骑士、雇佣兵 (第 17 块)
+var activities: Activities         # 宴会、打猎、朝圣、出门 (第 18 块)
+var factions: Factions             # 派系、最后通牒、民心、农民起义 (第 11 块)
 var history_schemes: Array = []    # 史料里的阴谋 [{year, month, schemer, target, kind, note}] (872 年阿特加尔被杀)
 var rules := Rules.defaults()  # 开局设置 (照三代的游戏规则; 开局前选好)
 var generated_by := {}         # 开局生成的家人: 一家之主的 id -> [妻子、孩子的 id] (「只给电脑」时玩家选的人要拿掉)
 var player := ""         # 玩家这个人的 id (电脑不替玩家家里的人说亲, 不收回玩家的地); main 每一帧同步
-var today := 0           # 现在是哪天 (advance 时更新; 算直辖上限、收入要用)
+var today := 0:          # 现在是哪天 (advance 时更新; 算直辖上限、收入要用)
+	set(v):
+		today = v
+		Person.now = v
 var houses := {}         # 家族 id -> {id, name, desc, color, design}
 var map_size: Vector2i
 var km_per_px: float
@@ -56,6 +71,9 @@ var _vice := {}          # 副王的 id -> [国家, 公国]
 var _vassals := {}       # 人的 id -> [他直接的封臣]
 var _feudal_dirty := true
 var _house_dirty := true
+
+## 当地人的文化 (民心要看; 第 11 块): 一般跟开局的国王一样; 维京人刚占下的两个地方不一样: 约克是英格兰人, 都柏林是爱尔兰人
+const LOCAL_FOLK := {"great_army": "anglo_saxon", "dublin": "gaelic"}
 
 const CONCEPTION := 0.042     # 夫妻每个月怀上的机会 (再乘两个人的系数, 见 Person.fertility)
 const PREGNANCY_DAYS := 270
@@ -85,6 +103,26 @@ static func _read_json(path: String) -> Dictionary:
 
 func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: int) -> void:
 	names = p_names
+	love = Love.new(self)  # 开局生成家人就要结婚, 所以最先建
+	love.rng.seed = name_seed * 613 + 5
+	factions = Factions.new(self)
+	land = Land.new(self)
+	land.rng.seed = name_seed * 157 + 17
+	trade = Trade.new(self)
+	cultures = Cultures.new(self)
+	cultures.rng.seed = name_seed * 163 + 19
+	lifestyle = Lifestyle.new(self)
+	lifestyle.rng.seed = name_seed * 151 + 13
+	dynasties = Dynasties.new(self)
+	troops = Troops.new(self)
+	troops.rng.seed = name_seed * 173 + 5
+	activities = Activities.new(self)
+	activities.rng.seed = name_seed * 191 + 7
+	dynasties.rng.seed = name_seed * 167 + 23
+	factions.rng.seed = name_seed * 409 + 3
+	faith = Faith.new(self)
+	faith.rng.seed = name_seed * 257 + 7
+	church = Church.new(self)
 	var d: Array = data.start_date
 	start_day = GameDate.to_day(int(d[0]), int(d[1]), int(d[2]))
 	empire = data.empire
@@ -142,6 +180,7 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 		houses[ruler.house].color = realm.color  # 统治家族的纹章跟国家一样
 		houses[ruler.house].design = realm.index
 		ruler.prestige = War.START_PRESTIGE_KING
+		ruler.piety = Faith.START_KING
 		_register(ruler)
 		realm.special = int(r.get("special_troops", 0))  # 不用养、死了不补的兵 (维京大军)
 		if realm.titles.is_empty() and duchies.has(r.id):
@@ -176,7 +215,9 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 			"seat": Vector2(s.seat[0], s.seat[1]), "center": Vector2(s.center[0], s.center[1]),
 			"area_km2": int(s.area_km2), "rect": Rect2i(rect[0], rect[1], rect[2], rect[3]),
 			"neighbors": s.neighbors, "coastal": s.coastal,
+			"folk": "", "rite": "", "mood": Factions.MOOD_BASE, "mood_bonus": 0.0, "mood_until": 0, "relief_until": 0,
 			"occupier": "", "garrison": 0.0, "fort_bonus": int(data.get("forts", {}).get(c.id, 0)),
+			"terrain": "plains", "prosper": 0.0, "prosper_xp": 0.0, "control": 50.0, "places": [], "founding": {}, "scar_until": 0, "lodes": {}, "trade": {"sales": 0.0, "toll": 0.0, "food": 0.0, "supplied": 1.0, "road": 0}, "out": {"gold": 1.0, "levy": 200, "control": 0.0, "prosper": 0.0},
 		})
 		by_id[c.id] = counties[i]
 	for ring in map.coastline:
@@ -185,21 +226,36 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 			pts.append(Vector2(ring[k], ring[k + 1]))
 		coastline.append(pts)
 	_setup_homelands()
+	for c in counties:
+		c.folk = LOCAL_FOLK.get(c.holder, realms[c.holder].culture)
+		c.rite = Rites.default_rite(c.folk)
 	today = start_day
+	cultures.setup()
 	_setup_vassals(setup, data.get("vassals", []))
+	land.setup(data.get("land", {}))
+	trade.setup(data.get("land", {}))
+	cultures._wealth()
+	for c in counties:
+		land.refresh(c)
 	_link_spouses()  # 封臣在家人后面读, 家人里有封臣的妻子 (埃德伯)
 	_generate_families(setup)
 	for p in living.values():
 		if p.realm == "" and is_landed(p):
 			p.prestige = War.START_PRESTIGE_VASSAL
+			p.piety = Faith.START_VASSAL
 	warfare = Warfare.new(self)
 	warfare.build_graph()
 	intrigue = Intrigue.new(self)
 	story = StoryEvents.new(self)
 	council = Councils.new(self)
+	household = Household.new(self)
+	household.rng.seed = name_seed * 149 + 11
 	var council_rng := RandomNumberGenerator.new()
 	council_rng.seed = name_seed * 31 + 9
 	council.setup(council_rng)
+	dynasties.setup()
+	lifestyle.setup()
+	troops.setup()
 	for c in counties:
 		c.garrison = warfare.max_garrison(c)
 	warfare.monthly_history_only(start_day)  # 开局就在打的仗 (867 年 1 月)
@@ -226,9 +282,9 @@ func to_save() -> Dictionary:
 		hs[hid] = h
 	var cs := []
 	for c in counties:
-		cs.append([c.holder, c.lord, c.occupier, c.garrison])
+		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
 	return {"name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
-			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(),
+			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
 
@@ -262,6 +318,17 @@ static func from_save(s: Dictionary) -> World:
 		w.counties[i].lord = cs[1]
 		w.counties[i].occupier = cs[2] if cs.size() > 2 else ""
 		w.counties[i].garrison = float(cs[3]) if cs.size() > 3 else w.warfare.max_garrison(w.counties[i])
+		if cs.size() > 7:
+			w.counties[i].mood = float(cs[4])
+			w.counties[i].mood_bonus = float(cs[5])
+			w.counties[i].mood_until = int(cs[6])
+			w.counties[i].relief_until = int(cs[7])
+		if cs.size() > 8:
+			w.counties[i].rite = cs[8]
+		if cs.size() > 9:
+			w.land.load_into(w.counties[i], cs[9])
+		if cs.size() > 10:
+			w.counties[i].folk = cs[10]
 	w.today = int(s.today)
 	w.player = s.player
 	w.generated_by = {}
@@ -278,6 +345,20 @@ static func from_save(s: Dictionary) -> World:
 		w._set_dejure(d, s.dejure[d])
 	w.story.from_save(s.get("story", {}))
 	w.council.from_save(s.get("council", {}))
+	w.household.from_save(s.get("household", {}))
+	w.love.from_save(s.get("love", {}))
+	w.factions.from_save(s.get("factions", {}))
+	w.faith.from_save(s.get("faith", {}))
+	w.church.from_save(s.get("church", {}))
+	w.cultures.from_save(s.get("cultures", {}))
+	w.dynasties.from_save(s.get("dynasties", {}))
+	w.troops.from_save(s.get("troops", {}))
+	w.activities.from_save(s.get("activities", {}))
+	w.lifestyle.from_save(s.get("lifestyle", {}))
+	w.trade.from_save(s.get("trade", {}))
+	w.land.from_save(s.get("land", {}))
+	w.household.refresh()  # 技能算好了, 大臣、宫廷的人的好感和照顾再算一遍
+	w.household._look_after()
 	return w
 
 
@@ -412,7 +493,7 @@ func _generate_families(setup: RandomNumberGenerator) -> void:
 		if a < Person.ADULT:
 			continue
 		var wife_age := clampi(a - setup.randi_range(0, 10), 16, 45) if a <= 55 else setup.randi_range(30, 45)
-		var wife := make_noble(p.culture, true, wife_age, start_day)
+		var wife := make_noble(p.culture, true, wife_age, start_day, p.own_rite())
 		wife.homeland = p.homeland
 		_register(wife)
 		marry(p, wife, start_day, [])
@@ -434,22 +515,30 @@ func _generate_families(setup: RandomNumberGenerator) -> void:
 
 func _register(p: Person) -> void:
 	people[p.id] = p
+	if p.rite == "":
+		p.rite = Rites.default_rite(p.culture)
 	if p.alive:
 		living[p.id] = p
 	_house_dirty = true
 	for pid in [p.father, p.mother]:
 		if pid != "":
-			if not kids_of.has(pid):
-				kids_of[pid] = []
-			kids_of[pid].append(p.id)
-			kids_of[pid].sort_custom(func(a: String, b: String) -> bool: return people[a].birth_day < people[b].birth_day)
+			_link_child(pid, p.id)
 	_kin_dirty = true
+
+
+## 把孩子记到父亲或者母亲名下 (按出生先后)
+func _link_child(parent: String, child: String) -> void:
+	if not kids_of.has(parent):
+		kids_of[parent] = []
+	kids_of[parent].append(child)
+	kids_of[parent].sort_custom(func(a: String, b: String) -> bool: return people[a].birth_day < people[b].birth_day)
 
 
 ## 孩子的长相: 爸爸妈妈有记载的, 每样从爸爸或妈妈那里拿一个 (不知道的那边随机)
 func _child_dna(setup: RandomNumberGenerator, p: Person) -> Dictionary:
 	var dna := Portrait.random_dna(setup, p.culture)
-	var dad: Dictionary = people[p.father].dna if people.has(p.father) else {}
+	var dad_id := p.real_father if p.real_father != "" else p.father  # 长相随亲生父亲
+	var dad: Dictionary = people[dad_id].dna if people.has(dad_id) else {}
 	var mum: Dictionary = people[p.mother].dna if people.has(p.mother) else {}
 	if dad.is_empty() and mum.is_empty():
 		return dna
@@ -475,7 +564,7 @@ func _new_house(founder: Person, desc: String) -> String:
 	var id := "house_%d" % _next_id
 	_next_id += 1
 	houses[id] = {"id": id, "name": founder.name + "家族", "desc": desc,
-			"color": Color.from_hsv(rng.randf(), 0.45, 0.6), "design": rng.randi_range(0, 40)}
+			"color": Color(Color.from_hsv(rng.randf(), 0.45, 0.6).to_html()), "design": rng.randi_range(0, 40)}
 	return id
 
 
@@ -592,7 +681,25 @@ func relation(p: Person, other: Person) -> String:
 		if other.female:
 			return "姐姐" if older else "妹妹"
 		return "哥哥" if older else "弟弟"
+	if p.concubines.has(other.id):
+		return "妾"
+	if p.concubine_of == other.id:
+		return "夫主"
+	if p.lovers.has(other.id):
+		return "情人"
 	return ""
+
+
+## 这个女人是谁的妾 (他活着才算)
+func master_of(p: Person) -> Person:
+	var m: Person = people.get(p.concubine_of) if p.concubine_of != "" else null
+	return m if m != null and m.alive else null
+
+
+## 跟她过日子的男人: 丈夫, 或者纳她为妾的人
+func partner_of(p: Person) -> Person:
+	var h := p.living_spouse()
+	return h if h != null else master_of(p)
 
 
 ## 继承人 (照这个国家的继承法, 现在国王死了会是谁)
@@ -605,6 +712,8 @@ func heir(realm_id: String, day: int) -> Person:
 ## 过了几天 (today 是走完以后的那天)。返回这段时间出的事: [{type: "death" / "succession" / "extinct", ...}]
 func advance(days: int, now: int) -> Array:
 	var events := []
+	Cultures.now = cultures
+	Dynasties.now = dynasties
 	for p in living.values():
 		p.pass_days(days)
 	var month := _month_index(now - days)
@@ -616,6 +725,7 @@ func advance(days: int, now: int) -> Array:
 		today = d
 		warfare.daily(d, events)  # 打仗每天走 (行军、打仗、围城)
 		intrigue.daily(d, events)  # 阴谋每天攒机会
+		activities.daily(d, events)  # 出门的人走路, 活动里的事 (第 18 块)
 	today = now
 	story.watch(events)
 	return events
@@ -639,17 +749,19 @@ func _monthly(month: int, events: Array) -> void:
 		if not p.boons.is_empty():
 			p.boons = p.boons.filter(func(c: Dictionary) -> bool: return int(c.until) > day)
 		var nd: float = p.natural_dread()
-		if p.dread != nd:
-			p.dread = move_toward(p.dread, nd, DREAD_DRIFT)
+		if p.dread < nd or (p.dread > nd and p.mod("dread_keep") == 0.0):
+			p.dread = move_toward(p.dread, nd, DREAD_DRIFT * (1.0 - p.mod("dread_slow") if p.dread > nd else 1.0))
 		for t in p.physical():
 			var rec: float = Traits.get_trait(t).get("recover", 0.0)
-			if rec > 0.0 and rng.randf() < rec / 12.0:
+			if rec > 0.0 and rng.randf() < rec / 12.0 * (1.0 + minf(0.5, Household.HEAL * p.care / Household.HEALTH) + p.mod("heal")):
 				p.traits.erase(t)
 				var down: String = WOUNDS[maxi(0, WOUNDS.find(t) - 1)] if WOUNDS.find(t) > 0 else ""
 				if down != "":
 					p.traits.append(down)  # 好了一档
+		if p.fresh > 0.0:
+			p.fresh = maxf(0.0, p.fresh - Factions.FRESH / Factions.FRESH_MONTHS * (1.0 + p.mod("fresh_short")))
 		if p.tyranny > 0.0:
-			p.tyranny = maxf(0.0, p.tyranny - Feudal.TYRANNY_DECAY * (1.0 + Councils.DOMESTIC_TYRANNY * council.task_skill(p, "domestic")))
+			p.tyranny = maxf(0.0, p.tyranny - Feudal.TYRANNY_DECAY * (1.0 + Councils.DOMESTIC_TYRANNY * council.task_skill(p, "domestic")) - p.mod("tyranny_decay"))
 		if p.prisoner_of != "" and rng.randf() < Feudal.escape_chance(p, day):
 			events.append({"type": "escape", "person": p.id, "jailer": p.prisoner_of, "day": day})
 			p.prisoner_of = ""
@@ -658,13 +770,20 @@ func _monthly(month: int, events: Array) -> void:
 			_grow(p, day, events)
 		elif p.education.is_empty() and p.personality().is_empty():
 			_come_of_age(p, day, events)
-		if p.realm != "":
-			p.prestige += 1.0 + 0.5 * rank_bonus(p)  # 大国王、皇帝多涨一些 (第 8 块)
+		if p.realm != "" or is_landed(p):
+			p.prestige += prestige_gain(p).total
 		if not p.pregnant.is_empty() and day >= int(p.pregnant.due):
 			_give_birth(p, day, events)
 		var monthly := 1.0 - pow(1.0 - p.yearly_death_chance(day), 1.0 / 12.0)
-		if p.alive and rng.randf() < monthly:
-			kill(p, day, events)
+		if p.alive and p.doom > 0:
+			if day >= p.doom:
+				kill(p, day, events)
+		elif p.alive and rng.randf() < monthly:
+			if p.mod("foretold") != 0.0:
+				p.doom = day + Lifestyle.FORETOLD_DAYS  # 技能「知天命」: 提前一年知道
+				events.append({"type": "foretold", "person": p.id, "day": day})
+			else:
+				kill(p, day, events)
 		if p.alive and p.female and p.pregnant.is_empty():
 			_try_conceive(p, day)
 	_betrothals_due(day, events)
@@ -675,9 +794,44 @@ func _monthly(month: int, events: Array) -> void:
 	_ai_grants(day, events)
 	warfare.monthly(day, events)
 	intrigue.monthly(day, events)
+	love.monthly(day, events)
+	faith.monthly(day, events)
+	church.monthly(day, events)
 	council.monthly(day, events)
+	household.monthly(day, events)
+	activities.monthly(day, events)
+	troops.monthly(day, events)
+	factions.monthly(day, events)
+	trade.monthly(day, events)
+	land.monthly(day, events)
+	cultures.monthly(day, events)
+	dynasties.monthly(day, events)
+	lifestyle.monthly(day, events)
 	Decisions.ai_monthly(self, day, events)
 	story.monthly(day, events)
+
+
+## 每月涨多少威望: {total, parts}。国王 1 (大国王、皇帝多一些, 第 8 块), 封臣 0.5, 再加重点和技能
+func prestige_gain(p: Person) -> Dictionary:
+	var parts := [["国王" if p.realm != "" else "有领地", 1.0 + 0.5 * rank_bonus(p) if p.realm != "" else 0.5]]
+	if p.mods.has("prestige"):
+		parts.append(["技能和文化", p.mod("prestige")])
+	parts.append_array(dynasties.head_prestige(p))
+	if p.traits.has(Dynasties.BLAMED):
+		parts.append(["被族里谴责", -0.25])
+	var books := land.total(p, "prestige")
+	if books > 0.0:
+		parts.append(["抄书房", books])
+	var rate := p.mod("prestige_rate") + p.mod("dread_fame") * p.dread
+	if p.mods.has("council_fame"):
+		rate += p.mod("council_fame") * council.powerful_vassals(p).filter(func(v: Person) -> bool: return council.seat_of(p, v) != "").size()
+	var total := 0.0
+	for x in parts:
+		total += float(x[1])
+	if rate != 0.0:
+		parts.append(["涨得快 %d%%" % roundi(rate * 100.0), total * rate])
+		total *= 1.0 + rate
+	return {"total": total, "parts": parts}
 
 
 ## 一个人死了 (国王死了就照继承法换人)。cause: 怎么死的 (空 = 生病老死这些)
@@ -728,8 +882,8 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 		for c in lands:
 			titles.append("county:" + c.id)
 	for child in children_of(p):
-		if not child.alive:
-			continue
+		if not child.alive or not child.can_inherit():
+			continue  # 修士、阉人、没立为合法的私生子没有宣称
 		for t: String in titles:
 			var holder: String = ruler(t.substr(6)).id if t.begins_with("realm:") and realms.has(t.substr(6)) else (by_id[t.substr(7)].lord if t.begins_with("county:") else "")
 			if child.id != holder and not child.claims.has(t):
@@ -737,8 +891,15 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 		for t in p.claims:
 			if not child.claims.has(t) and not child.weak_claims.has(t):
 				child.weak_claims.append(t)
+	dynasties.on_death(p, heir, day, events)
 	_grieve(p)
+	love.on_death(p)
+	faith.on_death(p)
+	household.on_death(p)
+	lifestyle.on_death(p)
+	activities.on_death(p, day, events)
 	warfare.on_death(p, heir, day, events)
+	factions.on_death(p, heir)
 	intrigue.on_death(p)
 
 
@@ -775,6 +936,7 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
 	if heirs.is_empty():
 		# 家族绝后: 当地贵族推举一个新国王 (随机生成的人, 新家族)
 		var newp := _new_random_ruler(realm_id, day)
+		newp.rite = dead.own_rite()
 		_move_domain(dead, newp)
 		_move_prisoners(dead, newp)
 		ev.type = "extinct"
@@ -807,7 +969,7 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
 	_set_ruler(realm_id, heir)
 	if law == "partition" and realm.titles.size() > 1:
 		# 平分: 主要的王国给继承人, 别的王国一个儿子一个
-		var sons := heirs.filter(func(s: Person) -> bool: return s.father == dead.id and s.id != heir.id and s.realm == "")
+		var sons := heirs.filter(func(s: Person) -> bool: return (s.father == dead.id or s.mother == dead.id) and s.id != heir.id and s.realm == "")
 		var extra: Array = realm.titles.slice(1)
 		for i in mini(extra.size(), sons.size()):
 			ev.splits.append([_split_realm(realm_id, extra[i], sons[i]), sons[i].id])
@@ -823,6 +985,7 @@ func _set_ruler(realm_id: String, p: Person) -> void:
 	p.rank = "king"
 	p.liege_realm = ""
 	p.contract = 1
+	p.fresh = Factions.FRESH
 	_kin_dirty = true
 	_feudal_dirty = true
 
@@ -837,7 +1000,7 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 	var c: Color = parent.color
 	var realm := {
 		"id": id, "title": duchies[title].name + "国王", "culture": parent.culture, "house": son.house, "ruler_id": son.id, "ruler": son.name,
-		"color": Color.from_hsv(fmod(c.h + 0.07 * (1 + _next_index % 3), 1.0), c.s, clampf(c.v * 0.9, 0.3, 0.9)),
+		"color": Color(Color.from_hsv(fmod(c.h + 0.07 * (1 + _next_index % 3), 1.0), c.s, clampf(c.v * 0.9, 0.3, 0.9)).to_html()),  # 存档只存到 0–255, 一开始就照存的来
 		"random": false, "index": _next_index, "titles": [title], "viceroys": {}, "capital": "",
 		"gender_law": parent.get("gender_law", "male_only"),
 	}
@@ -924,15 +1087,17 @@ func _grow(p: Person, day: int, events: Array) -> void:
 
 ## 一年攒多少分: 老师这一样本事的十分之一; 学的东西合小时候的性格再加一点
 func _study_per_year(p: Person, day: int) -> float:
-	var g := teacher_skill(p, day)
+	var g := teacher_skill(p, day) + int(p.mod("bright"))
 	return (g + (2.0 if Traits.focus_fits(p.childhood(), p.focus) else 0.0)) / 10.0
 
 
 ## 老师教这一样的本事 (没有老师: 自己学, 算 2)
 func teacher_skill(p: Person, day: int) -> int:
+	if p.guardian == "" and p.focus != "" and household != null and household.tutor_for(p) != null:
+		return maxi(SELF_STUDY, household.tutor_for(p).skill(p.focus, day) + int(household.tutor_for(p).mod("teach")))  # 没有自己的老师, 宫廷的老师教
 	if p.guardian == "" or not people.has(p.guardian) or p.focus == "":
 		return SELF_STUDY
-	return people[p.guardian].skill(p.focus, day)
+	return people[p.guardian].skill(p.focus, day) + int(people[p.guardian].mod("teach"))
 
 
 ## 能给这个孩子当老师的人: 家族里、母亲家族里的大人, 父母, 他家国王; 每个老师最多带 3 个孩子
@@ -993,27 +1158,44 @@ func _come_of_age(p: Person, day: int, events: Array) -> void:
 	else:
 		p.education = Traits.random_education(rng, "king" if p.rank != "" else "")
 	p.traits = Traits.grown_personality(rng, ch, p.taught) + p.traits
+	var teacher: Person = people.get(p.guardian)
 	p.guardian = ""
+	for id in [p.father, p.mother]:
+		if people.has(id) and people[id].alive and people[id].mod("kids_skill") != 0.0:
+			p.base_skills[p.education.skill] = int(p.base_skills.get(p.education.skill, 0)) + lifestyle.rng.randi_range(1, 3)  # 技能「家教」
+			break
+	if teacher != null and teacher.alive and not Lifestyle.is_kin(p, teacher):
+		dynasties.good(teacher, p, "%s教大了%s" % [teacher.name, p.name])
 	events.append({"type": "grew_up", "person": p.id, "day": day})
 
 
 # ---- 生孩子 (第 4 块) ----
 
 func _try_conceive(p: Person, day: int) -> void:
-	var h := p.living_spouse()
-	if h == null or day - p.last_birth < AFTER_BIRTH_DAYS:
+	var h := partner_of(p)
+	if day - p.last_birth < AFTER_BIRTH_DAYS:
 		return
-	if rng.randf() < CONCEPTION * p.fertility(day) * h.fertility(day):
+	if h != null and rng.randf() < CONCEPTION * p.fertility(day) * h.fertility(day) * love.avoid_factor(p, h):
 		p.pregnant = {"father": h.id, "due": day + PREGNANCY_DAYS + rng.randi_range(-10, 10)}
+	elif not p.lovers.is_empty():
+		love.conceive(p, day)
 
 
 func _give_birth(mother: Person, day: int, events: Array) -> void:
-	var father: Person = people.get(mother.pregnant.father)
+	var preg: Dictionary = mother.pregnant
+	var father: Person = people.get(preg.father)
+	# 情人的孩子: 有丈夫的算丈夫的 (怀孕以后才嫁的也算), 没丈夫的是私生子; 后来嫁给了情人就是平常的孩子
+	var affair: bool = preg.get("lover", false) and father != null and father != partner_of(mother)
+	var husband: Person = null
+	if affair:
+		husband = people[preg.husband] if people.has(preg.get("husband", "")) else partner_of(mother)
 	mother.pregnant = {}
 	mother.last_birth = day
 	var kids := []
 	for i in (2 if rng.randf() < TWINS else 1):
-		kids.append(_new_child(father, mother, day).id)
+		kids.append((love.child_born(mother, father, husband, day, events) if affair else _new_child(father, mother, day)).id)
+	if affair:
+		father = people.get(people[kids[0]].father)  # 消息里写的是大家以为的父亲
 	var died := rng.randf() < mother.childbirth_death_chance(day)
 	events.append({"type": "birth", "children": kids, "mother": mother.id, "father": father.id if father else "",
 			"mother_died": died, "day": day})
@@ -1022,10 +1204,11 @@ func _give_birth(mother: Person, day: int, events: Array) -> void:
 
 
 ## force_female: -1 随机, 0 男孩, 1 女孩 (开局生成家人时第一个要能继承, 是男孩)
-func _new_child(father: Person, mother: Person, day: int, force_female := -1) -> Person:
+## blood: 亲生父亲, 跟大家以为的父亲不是一个人时才给 (情人的孩子, 见 Love)
+func _new_child(father: Person, mother: Person, day: int, force_female := -1, blood: Person = null) -> Person:
 	var p := Person.new()
 	p.female = rng.randf() < 0.5 if force_female < 0 else force_female == 1
-	var doc := _history_kid(father, mother, p.female)
+	var doc := _history_kid(father, mother, p.female) if blood == null else {}
 	p.id = doc.id if not doc.is_empty() else _new_person_id()
 	p.father = father.id if father else ""
 	p.mother = mother.id
@@ -1035,15 +1218,23 @@ func _new_child(father: Person, mother: Person, day: int, force_female := -1) ->
 	p.house = father.house if father and father.house != "" else mother.house
 	if mother.matrilineal and mother.house != "":
 		p.house = mother.house  # 随母婚: 孩子算母亲的家族 (照三代)
+	p.rite = father.own_rite() if father and p.house == father.house else mother.own_rite()
 	p.homeland = father.homeland if father else mother.homeland
 	p.birth_day = day
 	p.rank = "noble" if (father and father.rank != "") or mother.rank != "" else ""
+	var dad := father
+	if blood != null:
+		p.real_father = blood.id
+		dad = blood
 	_register(p)
 	p.dna = _child_dna(rng, p)
-	p.traits = Traits.inherit_congenital(rng, father, mother)
-	if father and rng.randf() < Marriage.kinship(self, father, mother) * Marriage.INBRED_PER_KINSHIP:
+	p.traits = Traits.inherit_congenital(rng, dad, mother, dynasties.blood_luck(p))
+	if dad and rng.randf() < Marriage.kinship(self, dad, mother) * Marriage.INBRED_PER_KINSHIP:
 		p.traits.append("inbred")
+	if father and mother.concubine_of == father.id:
+		p.traits.append("concubine_child")
 	_random_skills(rng, p)
+	dynasties.on_birth(p)
 	return p
 
 
@@ -1122,6 +1313,9 @@ func marry(a: Person, b: Person, day: int, events: Array, note := "", matri := f
 			x.spouse = pair[1].id
 			x.spouse_ref = weakref(pair[1])
 		x.betrothed = ""
+	if wife.concubine_of != "":
+		faith.free_woman(wife)
+	love.on_marry(a, b)
 	_kin_dirty = true
 	var alliance := []
 	if before_a != "" and before_b != "" and before_a != before_b:
@@ -1161,6 +1355,8 @@ func _marriage_prestige(a: Person, b: Person) -> void:
 		var head := head_of(pair[0])
 		if gain > 0 and head.realm != "":
 			head.prestige += gain * 25.0
+		if pair[1].house != "" and pair[1].house != pair[0].house and (head.realm != "" or is_landed(head)):
+			head.prestige += dynasties.marry_prestige(pair[1].house)  # 跟有声势的人家结亲
 
 
 func betroth(a: Person, b: Person, day: int, events: Array) -> void:
@@ -1182,6 +1378,7 @@ func _betrothals_due(day: int, events: Array) -> void:
 		else:
 			p.betrothed = ""
 			other.betrothed = ""
+			dynasties.bad(p, other, "婚约没成", false)
 
 
 ## 玩家给自家的人说亲: 对方答应就结婚 (有一个不满 16 岁就订婚)。返回 {ok, text}
@@ -1209,8 +1406,9 @@ func propose(mine: Person, theirs: Person, day: int, events: Array, matri := fal
 
 
 ## 本地贵族家的人 (随机生成的, 还没放进世界; 说亲选上了才放进去)
-func make_noble(culture: String, female: bool, age: int, day: int) -> Person:
+func make_noble(culture: String, female: bool, age: int, day: int, rite := "") -> Person:
 	var p := Person.new()
+	p.rite = rite if rite != "" else Rites.default_rite(culture)
 	p.id = _new_person_id()
 	p.female = female
 	p.culture = culture
@@ -1291,8 +1489,8 @@ func _ai_marriages(day: int, events: Array) -> void:
 			var reserved := _reserved_for(c, day)
 			if reserved != "" and reserved != seeker.id:
 				continue
-			if Marriage.problem(self, seeker, c, day) != "":
-				continue
+			if Marriage.problem(self, seeker, c, day) != "" or love.close_kin(seeker, c):
+				continue  # 教派准叔侄、兄妹结婚, 电脑也不找这么近的
 			var score := Marriage.ai_score(self, seeker, c, day, rng)
 			if score > best_score:
 				best_score = score
@@ -1300,7 +1498,7 @@ func _ai_marriages(day: int, events: Array) -> void:
 		if best == null or best_score < 15.0 or rng.randf() < 0.25:
 			var age: int = seeker.age(day)
 			var their_age := clampi(age - rng.randi_range(0, 8), 16, 30) if not seeker.female else clampi(age + rng.randi_range(0, 8), 17, 55)
-			best = make_noble(seeker.culture, not seeker.female, their_age, day)
+			best = make_noble(seeker.culture, not seeker.female, their_age, day, seeker.own_rite())
 			best.homeland = seeker.homeland
 			_register(best)
 		# 女统治者、有领地的女人、女继承人: 随母婚 (照三代, 不然孩子算丈夫家, 继承就断了)
@@ -1410,6 +1608,10 @@ func allies(realm_id: String) -> Array:
 			for other in kin.get(partner.id, []):
 				if other != realm_id and not found.has(other):
 					found.append(other)
+	if lifestyle != null and not lifestyle.pacts.is_empty():
+		for other in lifestyle.pact_allies(realm_id):  # 不靠结婚单独结的盟 (第 12 块)
+			if not found.has(other):
+				found.append(other)
 	return found
 
 
@@ -1599,30 +1801,45 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 		return memo[p.id]
 	var dom := lands_of(p)
 	var limit := Feudal.domain_limit(p, today, rank_bonus(p))
-	var held := 0  # 被敌人占领的地不出钱不出兵 (第 6 块)
-	for c in dom:
-		if c.occupier == "":
-			held += 1
-	var active := mini(held, limit)
-	var own_gold: float = active * Feudal.GOLD_PER_COUNTY * (1.0 + Councils.TAX_PER * council.task_skill(p, "taxes"))
-	var own_levy := active * Feudal.LEVY_PER_COUNTY
+	var land_gold := 0.0
+	var land_levy := 0
+	var used := land.active(p)  # 被敌人占领的、超过上限的不出钱不出兵; 答应过农民少交钱的地出一半 (第 11、15 块)
+	for c in used:
+		land_gold += c.out.gold * (0.5 if int(c.relief_until) > today else 1.0)
+		land_levy += int(c.out.levy)
+	var active := used.size()
+	var more := p.mod("stress_gold") * p.stress_level()  # 重点和技能 (第 12 块): 打仗时、压力大时收入多一些
+	if p.mods.has("war_gold") and warfare != null and warfare.is_at_war(p.id):
+		more += p.mod("war_gold")
+	var own_gold: float = land_gold * (1.0 + Councils.TAX_PER * council.task_skill(p, "taxes") + p.mod("tax") + more)
+	var own_levy := int(land_levy * ((1.1 if Church.holds(p, "unrelenting") else 1.0) + p.mod("levy")))
 	var from_gold := 0.0
 	var from_levy := 0
 	for v in vassals_of(p):
 		var iv := income(v, memo)
-		from_gold += iv.paid_gold
-		from_levy += iv.paid_levy
+		var tax := 1.0 + p.mod("vassal_tax") + more
+		var men := 1.0 + p.mod("vassal_levy")
+		if p.mods.has("fear_tax"):
+			tax += p.mod("fear_tax") * v.fear_of(p)
+			men += p.mod("fear_tax") * v.fear_of(p)
+		if p.mods.has("seat_tax") and council.seat_of(p, v) != "" and council.powerful_vassals(p).has(v):
+			tax += p.mod("seat_tax")
+			men += p.mod("seat_levy")
+		from_gold += iv.paid_gold * tax
+		from_levy += roundi(iv.paid_levy * men)
 	var paid_gold := 0.0
 	var paid_levy := 0
-	if p.realm == "" and liege_of(p) != null:
+	if p.realm == "" and liege_of(p) != null and (warfare == null or not warfare.is_rebel(p.id)):  # 造反的不交钱不出兵
 		paid_gold = (own_gold + from_gold) * Feudal.TAX_SHARE[p.contract]
 		paid_levy = roundi((own_levy + from_levy) * Feudal.LEVY_SHARE[p.contract])
 	var boons := 0.0  # 一阵子多收 (少收) 的钱: 集市、金匠、强盗…… (第 8 块的事件)
 	for b in p.boons:
 		boons += float(b.gold)
-	var result := {"domain": dom.size(), "limit": limit, "active": active, "own_gold": own_gold, "own_levy": own_levy,
+	var wages: float = household.pay(p) if household != null else 0.0
+	var guard: float = troops.pay(p) if troops != null else 0.0  # 常备兵 (第 17 块)
+	var result := {"wages": wages, "guard": guard, "domain": dom.size(), "limit": limit, "active": active, "own_gold": own_gold, "own_levy": own_levy,
 			"from_gold": from_gold, "from_levy": from_levy, "paid_gold": paid_gold, "paid_levy": paid_levy, "boons": boons,
-			"gold": own_gold + from_gold - paid_gold + boons, "levy": own_levy + from_levy - paid_levy}
+			"gold": own_gold + from_gold - paid_gold + boons - wages - guard, "levy": own_levy + from_levy - paid_levy}
 	memo[p.id] = result
 	return result
 
@@ -1704,8 +1921,6 @@ func _economy() -> void:
 	for p in living.values():
 		if p.alive and is_landed(p):
 			p.gold += income(p, memo).gold
-			if p.realm == "":
-				p.prestige += 0.5
 
 
 ## 电脑的国王: 直辖超过上限, 把多的 (不是都城) 封给家里没领地的成年男人, 没有就封给本地贵族 (平均三个月封一块)
@@ -1726,7 +1941,7 @@ func _ai_grants(day: int, events: Array) -> void:
 				pick = m
 				break
 		if pick == null:
-			pick = make_noble(realms[rid].culture, false, rng.randi_range(25, 45), day)
+			pick = make_noble(realms[rid].culture, false, rng.randi_range(25, 45), day, k.own_rite())
 			pick.homeland = realm_kingdom(rid)
 			_register(pick)
 		grant_county(k, c, pick, day, events)
@@ -1750,7 +1965,9 @@ func grant_county(liege: Person, c: Dictionary, target: Person, day: int, events
 	if target.homeland == "":
 		target.homeland = realm_kingdom(rid)
 	_set_lord(c, target)
+	strain(liege, "grant")
 	target.remember(liege.id, "封给我领地", 40, day + 20 * GameDate.YEAR_DAYS)
+	cultures.bump(liege.culture, target.culture, 1.0)  # 封给别的文化的人, 两族处得好一点 (第 14 块)
 	_kin_dirty = true
 	events.append({"type": "grant", "liege": liege.id, "target": target.id, "county": c.id, "day": day})
 	return {"ok": true, "text": "把%s封给了%s, 他现在是%s" % [c.name, target.name, title_of(target)]}
@@ -1761,8 +1978,8 @@ func grant_problem(liege: Person, target: Person, day: int) -> String:
 		return "人已经去世了"
 	if not target.adult(day):
 		return "%s还不满 16 岁" % target.name
-	if target.female:
-		return "领地只封给男人 (继承法只有男人能继承)"
+	if target.female and not liege.equal_rite():
+		return "你的教派男人主导, 领地不能封给女人"
 	if target.realm != "":
 		return "%s是别国的国王" % target.name
 	if target.prisoner_of != "":
@@ -1809,6 +2026,9 @@ func revoke(liege: Person, target: Person, day: int, events: Array) -> Dictionar
 	var tyr := Feudal.revoke_tyranny(self, target, day)
 	var k := vassal_kind(target)
 	liege.tyranny += tyr
+	strain(liege, "revoke" if tyr <= 0.0 else "revoke_unjust")
+	cultures.bump(liege.culture, target.culture, -2.0)
+	dynasties.bad(liege, target, "收回了%s的领地" % target.name)
 	var vice := viceroy_duchy(target)
 	if vice != "":
 		var rid: String = _vice[target.id][0]
@@ -1847,9 +2067,13 @@ func arrest(jailer: Person, target: Person, day: int, events: Array) -> Dictiona
 	target.prisoner_of = jailer.id
 	target.dungeon = false
 	target.betrothed = ""
+	strain(jailer, "arrest" if just else "arrest_unjust")
+	dynasties.bad(jailer, target, "把%s关进大牢" % target.name)
 	for f in _close_family(target):
 		f.remember(jailer.id, "关了我的家人", -20, day + 10 * GameDate.YEAR_DAYS)
 	events.append({"type": "arrest", "jailer": jailer.id, "target": target.id, "day": day})
+	if not just:
+		factions.on_unjust_arrest(jailer, day, events)
 	return {"ok": true, "text": "把%s关起来了 (软禁; %s)" % [target.name, "他有罪, 不算暴政" if just else "没理由, 暴政 +%d" % int(Feudal.TYRANNY)]}
 
 
@@ -1863,7 +2087,7 @@ func arrest_problem(jailer: Person, target: Person) -> String:
 	if target.prisoner_of != "":
 		return "%s已经关在大牢里了" % target.name
 	if target.realm != "":
-		return "%s是别国的国王 (打仗抓住才行, 第 6 块)" % target.name
+		return "%s是别国的国王 (打仗抓住才行)" % target.name
 	var mine := realm_of_person(jailer)
 	if mine == "" or home_realm(target) != mine:
 		return "%s不在你的国家里" % target.name
@@ -1874,6 +2098,8 @@ func release(jailer: Person, prisoner: Person, day: int) -> Dictionary:
 	prisoner.prisoner_of = ""
 	prisoner.dungeon = false
 	prisoner.remember(jailer.id, "放了我", 20, day + 10 * GameDate.YEAR_DAYS)
+	strain(jailer, "release")
+	dynasties.good(jailer, prisoner, "放了%s" % prisoner.name, true)
 	return {"ok": true, "text": "放了%s" % prisoner.name}
 
 
@@ -1898,13 +2124,32 @@ func execute(jailer: Person, prisoner: Person, day: int, events: Array) -> Dicti
 	jailer.dread = minf(100.0, jailer.dread + execute_dread(jailer, prisoner))
 	for f in _close_family(prisoner):
 		f.remember(jailer.id, "处死了我的家人", -50, day + 30 * GameDate.YEAR_DAYS)
+	dynasties.bad(jailer, prisoner, "处死了%s" % prisoner.name)
 	var name := prisoner.name
+	var holy := sacrifice_piety(jailer, prisoner)
+	jailer.piety += holy
 	kill(prisoner, day, events, "被处死了")
-	return {"ok": true, "text": "处死了%s" % name}
+	return {"ok": true, "text": "处死了%s%s" % [name, ", 虔诚 +%d" % int(holy) if holy > 0.0 else ""]}
+
+
+## 信条「人祭」: 处死犯人得多少虔诚
+func sacrifice_piety(jailer: Person, prisoner: Person) -> float:
+	if not Church.holds(jailer, "sacrifice"):
+		return 0.0
+	return Church.SACRIFICE[2 if prisoner.realm != "" else (1 if is_landed(prisoner) else 0)]
 
 
 ## 处死涨多少恐惧 (照三代: 国王、有实力的封臣、你的上级 15; 有领地的、你的近亲 10; 别人 5)
 func execute_dread(jailer: Person, prisoner: Person) -> float:
+	return _dread_for(prisoner, jailer) * dread_rate(jailer)
+
+
+## 恐惧涨得多几成 (重点和技能; 技能「恶名」看暴政)
+static func dread_rate(p: Person) -> float:
+	return 1.0 + p.mod("dread_gain") + p.mod("malice") * p.tyranny
+
+
+func _dread_for(prisoner: Person, jailer: Person) -> float:
 	if prisoner.realm != "" or liege_of(jailer) == prisoner or council.powerful_vassals(jailer).has(prisoner):
 		return 15.0
 	if is_landed(prisoner) or _close_family(jailer).has(prisoner):
@@ -1921,6 +2166,8 @@ static func execute_stress(jailer: Person, prisoner: Person, day: int) -> float:
 		v += 20.0
 	if jailer.has_trait("just") and not Feudal.has_crime(prisoner, day):
 		v += 20.0
+	if v > 0.0:
+		v *= 1.0 - jailer.mod("cruel_calm")
 	if jailer.has_trait("sadistic"):
 		v -= 10.0
 	return v
@@ -1931,13 +2178,26 @@ func toggle_dungeon(prisoner: Person) -> Dictionary:
 	return {"ok": true, "text": "把%s%s" % [prisoner.name, "关进了地牢" if prisoner.dungeon else "改成了软禁"]}
 
 
+## 送一次礼多少钱、好感多少 (技能「会送礼」便宜一些、多一些)
+static func gift_cost(p: Person) -> float:
+	return roundf(Feudal.GIFT * (1.0 - p.mod("gift_cut")))
+
+
+static func gift_opinion(p: Person) -> int:
+	return roundi(GIFT_OPINION * (1.0 + p.mod("gift_more")))
+
+
 func gift(giver: Person, target: Person, day: int) -> Dictionary:
-	if giver.gold < Feudal.GIFT:
-		return {"ok": false, "text": "钱不够 (要 %d 金币)" % int(Feudal.GIFT)}
-	giver.gold -= Feudal.GIFT
-	target.gold += Feudal.GIFT
-	target.remember(giver.id, "收了礼", 20, day + 5 * GameDate.YEAR_DAYS, true)
-	return {"ok": true, "text": "给%s送了 %d 金币的礼" % [target.name, int(Feudal.GIFT)]}
+	var cost := gift_cost(giver)
+	if giver.gold < cost:
+		return {"ok": false, "text": "钱不够 (要 %d 金币)" % int(cost)}
+	giver.gold -= cost
+	target.gold += cost
+	strain(giver, "gift")
+	if not target.memories.any(func(m: Dictionary) -> bool: return m.who == giver.id and m.text == "收了礼") and dynasties.house_head(giver.house) == giver and dynasties.house_head(target.house) == target:
+		dynasties.good(giver, target, "给%s送礼" % target.name, true)  # 两边都是家长才算, 五年一次
+	target.remember(giver.id, "收了礼", gift_opinion(giver), day + 5 * GameDate.YEAR_DAYS, true)
+	return {"ok": true, "text": "给%s送了 %d 金币的礼" % [target.name, int(cost)]}
 
 
 ## 改合同: 让他多交算暴政, 让他少交他高兴
@@ -1950,6 +2210,7 @@ func set_contract(liege: Person, vassal: Person, level: int, day: int) -> Dictio
 	var years := day + 10 * GameDate.YEAR_DAYS
 	if level > vassal.contract:
 		liege.tyranny += Feudal.TYRANNY
+		strain(liege, "squeeze")
 		vassal.remember(liege.id, "让我多交", -20, years, true)
 	else:
 		vassal.remember(liege.id, "让我少交", 15, years, true)
@@ -1959,6 +2220,7 @@ func set_contract(liege: Person, vassal: Person, level: int, day: int) -> Dictio
 
 # ---- 头衔: 建立公国、王国、帝国, 篡夺 (第 8 块, 照三代) ----
 
+const GIFT_OPINION := 20
 const TITLE_COST := {"duchy": 100, "kingdom": 250, "empire": 500}           # 金币 (三代 250 / 500 / 1000, 按我们的收入缩小)
 const TITLE_PRESTIGE := {"duchy": 150.0, "kingdom": 300.0, "empire": 400.0}
 const TITLE_SHARE := {"duchy": 0.5, "kingdom": 0.5, "empire": 0.8}          # 要控制这么多以上 (照三代: 公国王国一半以上, 帝国八成以上)
@@ -2043,9 +2305,14 @@ func create_problem(p: Person, kind: String, id: String) -> String:
 		"empire":
 			if r.get("kingdoms", []).size() < 2:
 				return "手里至少要有两个王国头衔"
-	if p.gold < TITLE_COST[kind]:
-		return "钱不够 (要 %d 金币, 有 %d)" % [TITLE_COST[kind], int(p.gold)]
+	if p.gold < title_cost(p, kind):
+		return "钱不够 (要 %d 金币, 有 %d)" % [title_cost(p, kind), int(p.gold)]
 	return ""
+
+
+## 建立 (篡夺) 头衔多少金币 (技能「理直气壮」便宜 20%)
+static func title_cost(p: Person, kind: String) -> int:
+	return roundi(TITLE_COST[kind] * (1.0 - p.mod("title_cut")))
 
 
 func create_title(p: Person, kind: String, id: String, day: int, events: Array) -> Dictionary:
@@ -2067,7 +2334,7 @@ func create_title(p: Person, kind: String, id: String, day: int, events: Array) 
 			r.kingdoms.append(id)
 		_:
 			r.empire = true
-	p.gold -= TITLE_COST[kind]
+	p.gold -= title_cost(p, kind)
 	p.prestige += TITLE_PRESTIGE[kind]
 	_update_title(rid)
 	_feudal_dirty = true
@@ -2133,11 +2400,12 @@ const SPECIALS := {
 }
 
 
+## 维京人 (看文化: 878 年古思伦受了洗, 还是跟阿尔弗雷德划了界)
 func _norse(p: Person) -> bool:
-	return Marriage.faith_of(p.culture) == "norse"
+	return Marriage.NORSE.has(p.culture)
 
 
-## 丹麦法区的谈判对象: 英格兰地最多的基督徒国王 (有英格兰王国头衔的优先)
+## 丹麦法区的谈判对象: 英格兰地最多的、不是维京人的国王 (有英格兰王国头衔的优先)
 func danelaw_partner(p: Person) -> Person:
 	var best: Person = null
 	var most := -1
@@ -2168,7 +2436,7 @@ func special_problem(p: Person, id: String) -> String:
 	match id:
 		"danelaw":
 			if not _norse(p):
-				return "只有信北欧旧神的维京国王能做"
+				return "只有维京人的国王能做"
 			var n: int = title_control("kingdom", "england", rid)[0]
 			if n < 3:
 				return "要在英格兰占着至少 3 块地 (现在 %d)" % n
@@ -2182,7 +2450,7 @@ func special_problem(p: Person, id: String) -> String:
 				return "刚谈过, 五年内不能再谈"
 		"k_isles":
 			if not _norse(p):
-				return "只有信北欧旧神的人能做"
+				return "只有维京人能做"
 			var c := title_control("duchy", "isles", rid)
 			if c[0] < c[1]:
 				return "要控制整个群岛公国 (现在 %d/%d)" % [c[0], c[1]]
@@ -2290,6 +2558,7 @@ func abdicate(p: Person, day: int, events: Array) -> void:
 	elif not lands.is_empty() and people.has(lands[0].lord) and lands[0].lord != p.id:
 		heir = people[lands[0].lord]
 	warfare.on_death(p, heir, day, events)
+	factions.on_death(p, heir)
 	intrigue.on_death(p)
 
 
@@ -2315,6 +2584,8 @@ func transfer_county(c: Dictionary, to_realm: String, to_lord: Person, day: int,
 	c.holder = to_realm
 	c.lord = to_lord.id
 	c.occupier = ""
+	if from_realm != to_realm:
+		land.conquered(c)
 	if to_lord.realm == "":
 		to_lord.liege_realm = to_realm
 		if to_lord.homeland == "":
@@ -2376,7 +2647,7 @@ func make_independent(p: Person, day: int, events: Array) -> String:
 	var realm := {
 		"id": id, "title": (duchies[vice].name + "国王") if vice != "" else mine[0].name + "领主",
 		"culture": p.culture, "house": p.house, "ruler_id": p.id, "ruler": p.name,
-		"color": Color.from_hsv(fmod(col.h + 0.11 * (1 + _next_index % 4), 1.0), clampf(col.s, 0.35, 0.8), clampf(col.v * 0.95, 0.35, 0.9)),
+		"color": Color(Color.from_hsv(fmod(col.h + 0.11 * (1 + _next_index % 4), 1.0), clampf(col.s, 0.35, 0.8), clampf(col.v * 0.95, 0.35, 0.9)).to_html()),
 		"random": false, "index": _next_index, "titles": [vice] if vice != "" else [], "viceroys": {}, "capital": "", "special": 0,
 	}
 	_next_index += 1
@@ -2391,6 +2662,7 @@ func make_independent(p: Person, day: int, events: Array) -> String:
 		if q != p and q.liege_realm == old_rid and not lands_of(q).is_empty() and lands_of(q)[0].holder == id:
 			q.liege_realm = id
 	_set_ruler(id, p)
+	p.fresh = 0.0  # 跟着他独立的人本来就认他
 	var own := mine.filter(func(c: Dictionary) -> bool: return c.lord == p.id)
 	realm.capital = (own[0] if not own.is_empty() else mine[0]).id
 	if houses.has(p.house):
@@ -2440,6 +2712,35 @@ func crown_claimant(rid: String, q: Person, att: Person, day: int, events: Array
 	events.append({"type": "crowned", "realm": rid if realms.has(rid) else q.realm, "person": q.id, "old": old.id, "by": att.id, "day": day})
 
 
+## 打输了的小国王当了别人的封臣 (技能「逼人称臣」): 他的地还是他管, 他下面的封臣也归过去
+func subjugate(p: Person, king: Person, day: int, events: Array) -> void:
+	var rid := p.realm
+	var target := king.realm
+	var name := realm_name(rid)
+	var realm: Dictionary = realms[rid]
+	for c in counties:
+		if c.holder == rid:
+			c.holder = target
+	for q in living.values():
+		if q.liege_realm == rid:
+			q.liege_realm = target
+	realms[target].titles.append_array(realm.titles)
+	realms[target].viceroys.merge(realm.viceroys)
+	_merge_high_titles(target, realm)
+	p.realm = ""
+	p.rank = "noble"
+	p.liege_realm = target
+	p.contract = 1
+	_remove_realm(rid)
+	var a := warfare.army_of(p.id)
+	if not a.is_empty() and warfare.can_disband(a) == "":
+		warfare.disband(a)
+	_feudal_dirty = true
+	_kin_dirty = true
+	p.remember(king.id, "逼我称臣", -20, day + 20 * GameDate.YEAR_DAYS)
+	events.append({"type": "vassalized", "name": name, "person": p.id, "to": king.id, "day": day})
+
+
 ## 近亲 (父母、配偶、子女、兄弟姐妹), 活着的
 func _close_family(p: Person) -> Array:
 	var list := []
@@ -2465,6 +2766,42 @@ const ASK_YEARS := 1               # 不肯的话隔多久能再逼
 const BANISH_TYRANNY := 5.0        # 没理由流放算暴政 (照三代)
 
 
+## 做违背性格的事涨多少压力 (照三代 Stress 页列的事, 百科没写数字, 我们定的; 第 18 块)
+const STRAIN := {
+	"gift": {"greedy": 10.0},
+	"grant": {"greedy": 15.0},
+	"arrest": {"compassionate": 15.0},
+	"arrest_unjust": {"compassionate": 15.0, "just": 20.0},
+	"release": {"vengeful": 10.0, "sadistic": 15.0, "callous": 5.0},
+	"revoke": {"generous": 10.0, "compassionate": 10.0},
+	"revoke_unjust": {"generous": 10.0, "compassionate": 10.0, "just": 15.0},
+	"squeeze": {"generous": 10.0, "just": 10.0},
+	"friend": {"shy": 15.0},
+	"seduce": {"chaste": 25.0},
+	"join_war": {"craven": 15.0},
+	"agent": {"honest": 10.0, "paranoid": 10.0},
+	"blackmail": {"compassionate": 10.0, "honest": 10.0},
+	"keep_guest": {"paranoid": 10.0},
+	"give_up": {"ambitious": 15.0, "arrogant": 15.0},
+	"party": {"shy": 10.0, "greedy": 5.0},
+}
+
+
+## 这件事要涨多少压力 (还没算心安、技能)
+static func strain_of(p: Person, what: String) -> float:
+	var v := 0.0
+	for t in STRAIN[what]:
+		if p.has_trait(t):
+			v += float(STRAIN[what][t])
+	return v
+
+
+func strain(p: Person, what: String) -> void:
+	var v := strain_of(p, what)
+	if v > 0.0:
+		p.add_stress(v)
+
+
 ## 能不能这样处置他: 空 = 能。kind: torture / blind / castrate / vows / banish
 func punish_problem(jailer: Person, prisoner: Person, kind: String) -> String:
 	if prisoner.prisoner_of != jailer.id:
@@ -2480,17 +2817,30 @@ func punish_problem(jailer: Person, prisoner: Person, kind: String) -> String:
 			if today - int(prisoner.decision_used.get("tortured", -100000)) < TORTURE_COOLDOWN:
 				return "刚用过刑, 过些日子再说"
 		"blind":
+			if not cultures.allows(jailer, "mercy"):
+				return "你的文化没有「%s」这条传统" % Cultures.TRADITIONS.mercy.name
 			if prisoner.has_trait("blind"):
 				return "他已经瞎了"
 			if not prisoner.adult(today):
 				return "他还是个孩子"
 		"castrate":
+			if not cultures.allows(jailer, "eunuchs"):
+				return "你的文化没有「%s」这条传统" % Cultures.TRADITIONS.eunuchs.name
 			if prisoner.female:
 				return "只能对男人"
 			if prisoner.has_trait("eunuch") or prisoner.has_trait("beardless_eunuch"):
 				return "他已经被阉了"
+		"convert":
+			if not Rites.apart(jailer.own_rite(), prisoner.own_rite()):
+				return "他跟你信一样的教"
+			if prisoner.realm != "":
+				return "他是国王 (只能放、要赎金或者处死)"
+			if not prisoner.adult(today):
+				return "他还是个孩子"
+			if today - int(prisoner.decision_used.get("asked_convert", -100000)) < ASK_YEARS * GameDate.YEAR_DAYS:
+				return "他刚拒绝过, 过一年再逼"
 		"vows":
-			if Marriage.faith_of(jailer.culture) != "christian" or Marriage.faith_of(prisoner.culture) != "christian":
+			if jailer.faith() != "christian" or prisoner.faith() != "christian":
 				return "要你们都是基督徒 (有修道院)"
 			if prisoner.clergy:
 				return "他已经是修士了"
@@ -2520,12 +2870,17 @@ func _cruelty(jailer: Person, prisoner: Person, text: String, day: int) -> void:
 	for f in _close_family(prisoner):
 		if f != jailer:
 			f.remember(jailer.id, "%s我的家人" % text.replace("我", ""), CRUEL_FAMILY, day + 20 * GameDate.YEAR_DAYS)
+	dynasties.bad(jailer, prisoner, text.replace("我", prisoner.name))
 	jailer.dread = minf(100.0, jailer.dread + cruelty_dread(jailer, prisoner))
 	jailer.add_stress(cruelty_stress(jailer))
 
 
 ## 刺瞎、阉割、用刑涨多少恐惧 (照三代: 国王和国王的近亲、你自己的近亲 30; 有领地的人和他的近亲 20; 别人 10)
 func cruelty_dread(jailer: Person, prisoner: Person) -> float:
+	return _cruel_base(jailer, prisoner) * dread_rate(jailer)
+
+
+func _cruel_base(jailer: Person, prisoner: Person) -> float:
 	if prisoner.realm != "" or _close_family(jailer).has(prisoner):
 		return 30.0
 	for f in _close_family(prisoner):
@@ -2546,7 +2901,7 @@ static func cruelty_stress(jailer: Person) -> float:
 			["trusting", 20.0], ["gregarious", 20.0], ["calm", 20.0], ["content", 20.0], ["honest", 20.0]]:
 		if jailer.has_trait(t[0]):
 			v += t[1]
-	return v
+	return v * (1.0 - jailer.mod("cruel_calm")) if v > 0.0 else v
 
 
 ## 受一次伤: 没伤 → 受伤 → 重伤 → 遍体鳞伤 → 死 (照三代)。返回 true = 死了
@@ -2574,16 +2929,22 @@ func torture(jailer: Person, prisoner: Person, day: int, events: Array) -> Dicti
 	_cruelty(jailer, prisoner, "对我用刑", day)
 	var name := prisoner.name
 	var said := ""
+	if jailer.mod("dark") != 0.0 and lifestyle.rng.randf() < 0.5:
+		var sk: String = ["intrigue", "prowess"][lifestyle.rng.randi_range(0, 1)]  # 技能「看透人」: 各最多 5 次
+		if int(jailer.dark.get(sk, 0)) < 5:
+			jailer.dark[sk] = int(jailer.dark.get(sk, 0)) + 1
+			jailer.base_skills[sk] = int(jailer.base_skills.get(sk, 0)) + 1
+			said = "; 你的%s +1" % Traits.skill_info(sk).name
 	if rng.randf() < TORTURE_CONFESS:
-		var hidden: Array = prisoner.secrets.filter(func(s: Dictionary) -> bool: return not s.exposed and not s.known.has(jailer.id))
+		var hidden: Array = prisoner.secrets.filter(func(s: Dictionary) -> bool: return not s.exposed and not s.known.has(jailer.id) and not love.involved(jailer, s))
 		if not hidden.is_empty():
 			var sec: Dictionary = hidden[rng.randi_range(0, hidden.size() - 1)]
 			sec.known.append(jailer.id)
-			said = "; 他招了: " + intrigue.secret_text(prisoner, sec)
+			said += "; 他招了: " + intrigue.secret_text(prisoner, sec)
 		else:
-			said = "; 他没什么可招的"
+			said += "; 他没什么可招的"
 	else:
-		said = "; 他咬紧牙关, 什么都没说"
+		said += "; 他咬紧牙关, 什么都没说"
 	if wound(prisoner, day, events, "受刑死了"):
 		return {"ok": true, "text": "%s受不住刑, 死在了地牢里%s" % [name, said]}
 	return {"ok": true, "text": "对%s用了刑, 他%s%s" % [name, Traits.get_trait(prisoner.physical().filter(func(t: String) -> bool: return WOUNDS.has(t))[0]).name, said]}
@@ -2594,8 +2955,11 @@ func blind(jailer: Person, prisoner: Person, day: int) -> Dictionary:
 	if why != "":
 		return {"ok": false, "text": why}
 	prisoner.traits.append("blind")
+	var pious := Feudal.has_crime(prisoner, day) and cultures.has_tradition(jailer.culture, "mercy")
+	if pious:
+		jailer.piety += 25.0  # 照三代四分之一: 该死的人留他一条命
 	_cruelty(jailer, prisoner, "刺瞎了我", day)
-	return {"ok": true, "text": "刺瞎了%s" % prisoner.name}
+	return {"ok": true, "text": "刺瞎了%s%s" % [prisoner.name, ", 虔诚 +25" if pious else ""]}
 
 
 func castrate(jailer: Person, prisoner: Person, day: int) -> Dictionary:
@@ -2621,6 +2985,7 @@ func force_vows(jailer: Person, prisoner: Person, day: int, events: Array) -> Di
 		return {"ok": false, "text": "%s不肯出家, 还关着 (过一年能再逼)" % prisoner.name}
 	_free_and_strip(prisoner, day, events)
 	prisoner.clergy = true
+	love.part_all(prisoner)
 	prisoner.court = ""
 	return {"ok": true, "text": "%s剃了头, 进修道院当了修士" % prisoner.name}
 
@@ -2681,8 +3046,8 @@ func _free_and_strip(p: Person, day: int, events: Array) -> void:
 
 # ---- 性别法 (用户 2026-10-11 定的, 照三代; 规矩在看板「加: 女人也能继承、当统治者」) ----
 
-const GENDER_LAWS := {"male_only": "只有男人", "male_pref": "男人优先"}
-const GENDER_LAW_COST := 500.0   # 往宽里改 (只有男人 → 男人优先) 花的威望 (照三代); 往严里改不花
+const GENDER_LAWS := {"male_only": "只有男人", "male_pref": "男人优先", "equal": "男女平等"}
+const GENDER_LAW_COST := 500.0   # 往宽里改花的威望 (照三代); 往严里改不花
 
 
 ## 这个国家的性别法: 开局都是「只有男人」(照史实: 9 世纪的不列颠群岛没有女人继承王位)
@@ -2693,20 +3058,32 @@ func gender_law(rid: String) -> String:
 func gender_law_problem(p: Person, law: String) -> String:
 	if p.realm == "" or not realms.has(p.realm):
 		return "只有独立的统治者能改"
-	if not GENDER_LAWS.has(law):
-		return "我们的信仰都是男人主导, 「男女平等」要等第 13 块「宗教」"
 	if gender_law(p.realm) == law:
 		return "现在就是这个"
-	if law == "male_pref" and p.prestige < GENDER_LAW_COST:
+	if law == "equal" and not p.equal_rite():
+		return "你的教派男人主导"
+	if gender_law_cost(p.realm, law) > 0.0 and p.prestige < GENDER_LAW_COST:
 		return "威望不够 (要 %d, 有 %d)" % [int(GENDER_LAW_COST), int(p.prestige)]
 	return ""
+
+
+## 改成这条要多少威望: 往宽里改才花
+func gender_law_cost(rid: String, law: String) -> float:
+	var order := GENDER_LAWS.keys()
+	return GENDER_LAW_COST if order.find(law) > order.find(gender_law(rid)) else 0.0
+
+
+## 点一下换到哪条: 往下一条宽的, 到头了 (或者教派不准) 回到最严的
+func next_gender_law(p: Person) -> String:
+	var order := GENDER_LAWS.keys()
+	var i := order.find(gender_law(p.realm)) + 1
+	return order[0] if i >= order.size() or (order[i] == "equal" and not p.equal_rite()) else order[i]
 
 
 func change_gender_law(p: Person, law: String) -> Dictionary:
 	var why := gender_law_problem(p, law)
 	if why != "":
 		return {"ok": false, "text": why}
-	if law == "male_pref":
-		p.prestige -= GENDER_LAW_COST
+	p.prestige -= gender_law_cost(p.realm, law)
 	realms[p.realm].gender_law = law
-	return {"ok": true, "text": "性别法改成了「%s」%s" % [GENDER_LAWS[law], ": 家里没有能继承的男人时, 女人也能继承" if law == "male_pref" else ""]}
+	return {"ok": true, "text": "性别法改成了「%s」%s" % [GENDER_LAWS[law], {"male_only": "", "male_pref": ": 家里没有能继承的男人时, 女人也能继承", "equal": ": 儿子女儿一样继承"}[law]]}

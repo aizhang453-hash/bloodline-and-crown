@@ -5,8 +5,6 @@ extends RefCounted
 ##   维京人「雅尔」、威尔士 / 康沃尔 / 斯特拉斯克莱德 / 阿尔巴先叫「领主」(867 年怎么叫查不到)。规矩都相当于三代的伯爵, 世袭。
 ##   国王多出来的公国头衔可以封给家里人当「副王」(史实: 威塞克斯王子当过肯特国王), 相当于三代的公爵。
 
-const GOLD_PER_COUNTY := 1.0      # 每块领地每月出的钱 (第 15 块「领地建设」以前都一样)
-const LEVY_PER_COUNTY := 200      # 每块领地能征的兵
 const CONTRACTS := ["少交", "照常", "多交"]
 const TAX_SHARE := [0.10, 0.20, 0.30]
 const LEVY_SHARE := [0.15, 0.25, 0.35]
@@ -32,7 +30,7 @@ static func kind(w: World, realm_id: String) -> String:
 		return "郡长"
 	if culture == "gaelic" and w.realm_kingdom(realm_id) == "ireland":
 		return "小国王"
-	if culture in ["norse", "norse_gael"]:
+	if Marriage.NORSE.has(culture):
 		return "雅尔"
 	return "领主"
 
@@ -55,7 +53,7 @@ static func domain_limit(p: Person, _day: int, rank_bonus := 0) -> int:
 	var edu := 0
 	if not p.education.is_empty() and int(p.education.level) > 0:
 		edu = EDU_DOMAIN[int(p.education.level) - 1]
-	return BASE_DOMAIN + RANK_DOMAIN + edu + rank_bonus
+	return BASE_DOMAIN + RANK_DOMAIN + edu + rank_bonus + int(p.mod("domain"))
 
 
 ## 收回这个人的领地算不算暴政、算多少 (有理由的不算)
@@ -87,7 +85,7 @@ static func crime_text(p: Person, day: int) -> String:
 ## 抓人能不能抓到: 一半 + 你和他密谋本事的差 (每点 3%), 他怕你 +25%、吓坏了 +50% (照三代的「恐惧」); 最少 10%, 最多 95%
 static func arrest_chance(jailer: Person, target: Person, day: int) -> float:
 	var fear: float = [0.0, 0.25, 0.5][target.fear_of(jailer)]
-	return clampf(0.5 + (jailer.skill("intrigue", day) - target.skill("intrigue", day)) * 0.03 + fear, 0.1, 0.95)
+	return clampf(0.5 + (jailer.skill("intrigue", day) - target.skill("intrigue", day)) * 0.03 + fear + jailer.mod("arrest"), 0.1, 0.95)
 
 
 ## 关着的人每个月逃跑的机会 (软禁比地牢容易跑; 密谋好的容易跑)

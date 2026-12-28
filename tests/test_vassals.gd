@@ -5,9 +5,14 @@ var w: World
 
 
 func before_each() -> void:
+	Land.flat = true  # 每块地 1 金币 200 兵 (领地建设在 test_land 里测)
 	w = World.load_867()
 	w.council.off = true  # 议会 (第 9 块) 的加成在 test_council 里测, 这里量封臣本身的数字
 	w.council.refresh_opinions()
+
+
+func after_each() -> void:
+	Land.flat = false
 
 
 func person(id: String) -> Person:

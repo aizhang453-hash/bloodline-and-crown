@@ -3176,5 +3176,302 @@
    "name": "坎布里亚",
    "note": "斯特拉斯克莱德 10 世纪初往南扩, 927 年边界到彭里斯附近, 后来这个王国叫坎布里亚 (维基百科 Owain ap Dyfnwal)。决议: 斯特拉斯克莱德升成坎布里亚王国"
   }
- ]
+ ],
+ "land": {
+  "说明": "领地建设 (第 15 块 v1.8)。terrain 照今天的地形大致归的类; size 开局聚落多大 (没写的看地形, 100 上下); prosper 开局繁荣 (没写的看地形); districts 开局除了村庄还有什么区。867 年像样的城镇只有伦敦、约克、伊普斯威奇、南安普敦 (哈姆威克) 这几处, 爱尔兰最像城镇的是大修道院 (阿马、克朗麦克诺伊斯) 和都柏林 (维基百科 Emporium (early medieval)、Anglo-Saxon London、Clonmacnoise)。lodes 哪里有矿 (第二版): 德罗伊特威奇的盐 (伍斯特)、沃克斯沃思的铅 (德比) 是记载里有的, 别的照后来有名的矿大致归的。数字是我们定的",
+  "terrain": {
+   "berkshire": "farmland",
+   "hampshire": "farmland",
+   "canterbury": "farmland",
+   "colchester": "farmland",
+   "hertford": "farmland",
+   "leicester": "farmland",
+   "northampton": "farmland",
+   "oxford": "farmland",
+   "bedford": "farmland",
+   "gloucester": "farmland",
+   "worcester": "farmland",
+   "lincoln": "farmland",
+   "norwich": "farmland",
+   "ipswich": "farmland",
+   "york": "farmland",
+   "scone": "farmland",
+   "fife": "farmland",
+   "angus": "farmland",
+   "elgin": "farmland",
+   "edinburgh": "farmland",
+   "dunbar": "farmland",
+   "aberffraw": "farmland",
+   "gwent": "farmland",
+   "brega": "farmland",
+   "dublin": "farmland",
+   "naas": "farmland",
+   "cashel": "farmland",
+   "desmond": "farmland",
+   "fidgenti": "farmland",
+   "wiltshire": "plains",
+   "dorset": "plains",
+   "wight": "plains",
+   "rochester": "plains",
+   "chichester": "plains",
+   "london": "farmland",
+   "tamworth": "plains",
+   "buckingham": "plains",
+   "chester": "plains",
+   "hereford": "plains",
+   "louth": "plains",
+   "thetford": "plains",
+   "beverley": "plains",
+   "ripon": "plains",
+   "bamburgh": "plains",
+   "jarrow": "plains",
+   "carlisle": "plains",
+   "stirling": "plains",
+   "mearns": "plains",
+   "buchan": "plains",
+   "clydesdale": "plains",
+   "kyle": "plains",
+   "wigtown": "plains",
+   "islay": "plains",
+   "orkney": "plains",
+   "maelor": "plains",
+   "ystrad_tywi": "plains",
+   "dyfed": "plains",
+   "morgannwg": "plains",
+   "airgialla": "plains",
+   "downpatrick": "plains",
+   "uisneach": "plains",
+   "ferns": "plains",
+   "osraige": "plains",
+   "cruachan": "plains",
+   "ui_fiachrach": "plains",
+   "devon": "hills",
+   "north_devon": "hills",
+   "lewes": "hills",
+   "derby": "hills",
+   "shrewsbury": "hills",
+   "whitby": "hills",
+   "lancaster": "hills",
+   "hexham": "hills",
+   "bodmin": "hills",
+   "penwith": "hills",
+   "strathearn": "hills",
+   "ross": "hills",
+   "dunadd": "hills",
+   "kintyre": "hills",
+   "dumbarton": "hills",
+   "dumfries": "hills",
+   "peebles": "hills",
+   "melrose": "hills",
+   "kirkcudbright": "hills",
+   "man": "hills",
+   "shetland": "hills",
+   "rhos": "hills",
+   "tegeingl": "hills",
+   "mathrafal": "hills",
+   "ceredigion": "hills",
+   "gower": "hills",
+   "ailech": "hills",
+   "tir_eogain": "hills",
+   "dal_araidi": "hills",
+   "thomond": "hills",
+   "deise": "hills",
+   "breifne": "hills",
+   "surrey": "forest",
+   "nottingham": "forest",
+   "warwick": "forest",
+   "stafford": "forest",
+   "elmet": "forest",
+   "ergyng": "forest",
+   "somerset": "wetland",
+   "huntingdon": "wetland",
+   "stamford": "wetland",
+   "cambridge": "wetland",
+   "doncaster": "wetland",
+   "caithness": "wetland",
+   "lewis": "wetland",
+   "uist": "wetland",
+   "ui_failge": "wetland",
+   "ui_maine": "wetland",
+   "appleby": "mountain",
+   "atholl": "mountain",
+   "mar": "mountain",
+   "badenoch": "mountain",
+   "sutherland": "mountain",
+   "lorne": "mountain",
+   "lochaber": "mountain",
+   "applecross": "mountain",
+   "skye": "mountain",
+   "mull": "mountain",
+   "arfon": "mountain",
+   "meirionnydd": "mountain",
+   "arwystli": "mountain",
+   "brecon": "mountain",
+   "tir_chonaill": "mountain",
+   "kerry": "mountain",
+   "iar_connacht": "mountain"
+  },
+  "size": {
+   "london": 320,
+   "york": 330,
+   "ipswich": 310,
+   "hampshire": 310,
+   "canterbury": 250,
+   "dublin": 220,
+   "rochester": 190,
+   "lincoln": 180,
+   "norwich": 180,
+   "gloucester": 180,
+   "worcester": 180,
+   "tamworth": 180,
+   "wiltshire": 170,
+   "leicester": 160,
+   "chester": 150,
+   "colchester": 150,
+   "nottingham": 150,
+   "oxford": 150,
+   "airgialla": 200,
+   "uisneach": 190,
+   "cashel": 160,
+   "bamburgh": 160,
+   "carlisle": 150,
+   "scone": 160,
+   "dumbarton": 150,
+   "devon": 150,
+   "dyfed": 150,
+   "jarrow": 150,
+   "whitby": 150,
+   "ripon": 150,
+   "edinburgh": 140,
+   "aberffraw": 140,
+   "downpatrick": 150,
+   "naas": 140,
+   "mathrafal": 120
+  },
+  "prosper": {
+   "london": 20,
+   "york": 18,
+   "ipswich": 18,
+   "canterbury": 18,
+   "hampshire": 16,
+   "rochester": 14,
+   "dublin": 14,
+   "norwich": 14,
+   "lincoln": 12,
+   "berkshire": 12,
+   "wiltshire": 12,
+   "oxford": 12,
+   "gloucester": 12,
+   "worcester": 12,
+   "tamworth": 12,
+   "leicester": 11,
+   "northampton": 11,
+   "colchester": 11,
+   "hertford": 10,
+   "brega": 11,
+   "uisneach": 10,
+   "airgialla": 10,
+   "cashel": 10
+  },
+  "districts": {
+   "london": [
+    "housing:2",
+    "market"
+   ],
+   "york": [
+    "housing:2",
+    "market"
+   ],
+   "ipswich": [
+    "housing:2",
+    "craft"
+   ],
+   "hampshire": [
+    "housing:2",
+    "port"
+   ],
+   "canterbury": [
+    "church"
+   ],
+   "dublin": [
+    "housing"
+   ],
+   "airgialla": [
+    "church"
+   ],
+   "uisneach": [
+    "church"
+   ],
+   "jarrow": [
+    "church"
+   ],
+   "whitby": [
+    "church"
+   ],
+   "ripon": [
+    "church"
+   ],
+   "dyfed": [
+    "church"
+   ],
+   "worcester": [
+    "church"
+   ],
+   "scone": [
+    "church"
+   ]
+  },
+  "lodes": {
+   "worcester": {
+    "salt": 12
+   },
+   "chester": {
+    "salt": 5
+   },
+   "derby": {
+    "lead": 8,
+    "stone": 2
+   },
+   "somerset": {
+    "lead": 4
+   },
+   "gloucester": {
+    "iron": 5
+   },
+   "lewes": {
+    "iron": 3
+   },
+   "hexham": {
+    "lead": 3
+   },
+   "appleby": {
+    "lead": 2
+   },
+   "stamford": {
+    "iron": 3
+   },
+   "tegeingl": {
+    "lead": 3
+   },
+   "louth": {
+    "salt": 3
+   },
+   "dorset": {
+    "stone": 2,
+    "salt": 1
+   },
+   "deise": {
+    "iron": 3
+   },
+   "naas": {
+    "iron": 1
+   },
+   "ailech": {
+    "iron": 2
+   },
+   "ceredigion": {
+    "lead": 2
+   }
+  }
+ }
 }

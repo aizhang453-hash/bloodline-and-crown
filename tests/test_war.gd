@@ -50,7 +50,7 @@ func test_start_state() -> void:
 	eq(war.defender, w2.realms.great_army.ruler_id, "打维京大军的伊瓦尔")
 	eq(war.cb, "de_jure")
 	eq(war.targets, ["york"], "要回约克")
-	eq(int(w2.realms.great_army.special), 2000, "维京大军 2000 个不用养的兵")
+	eq(w2.warfare.headcount(w2.ruler("great_army")) - int(w2.income(w2.ruler("great_army")).levy), 2000, "维京大军 2000 个不用养的兵 (里面有 200 个亲兵)")
 	eq(w2.ruler("wessex").prestige, War.START_PRESTIGE_KING, "国王开局 100 威望")
 	eq(w2.people["aethelwulf_berkshire"].prestige, War.START_PRESTIGE_VASSAL, "封臣开局 25 威望")
 	var os: Person = w2.people["osberht"]
@@ -131,7 +131,7 @@ func test_raise_and_upkeep() -> void:
 	var g: Dictionary = wf.army_of(king("great_army").id)
 	check(g.is_empty(), "维京大军还没征")
 	wf.raise(king("great_army"), w.today)
-	eq(wf.army_of(king("great_army").id).special, 2000.0, "维京大军的 2000 人跟着军队")
+	eq(wf.army_of(king("great_army").id).special, 1800.0, "维京大军的 1800 人跟着军队 (200 个亲兵另算)")
 	eq(int(w.realms.great_army.special), 0)
 	var d := wf.disband(a)
 	check(d.ok, d.text)
@@ -338,6 +338,7 @@ func test_independence() -> void:
 
 
 func test_claim_on_throne() -> void:
+	king("alba").mods = {}  # 盖尔人会写编年史, 宣战便宜一成 (第 14 块), 这里不算
 	var os: Person = w.people["osberht"]
 	var k := king("alba")
 	os.liege_realm = "alba"  # 住到阿尔巴去, 阿尔巴国王替他要诺森布里亚的王位
@@ -397,7 +398,8 @@ func test_long_run_with_wars() -> void:
 				check(c.occupier == "" or w2.warfare.hostile(c.occupier, w2.warfare.party(c)), "被占的地是敌人占的")
 	check(count.get("war", 0) >= 5, "四十年里打了几场仗 (%d)" % count.get("war", 0))
 	check(count.get("battle", 0) >= 5, "打过仗 (%d)" % count.get("battle", 0))
-	check(w2.realm_order.size() >= 15, "四十年后还剩不少国家 (%d)" % w2.realm_order.size())
+	# 2026-12-27 量过五个种子: 有常备兵剩 13 到 17 个 (平均 15.0), 没有剩 13 到 20 个 (平均 15.8)
+	check(w2.realm_order.size() >= 12, "四十年后还剩不少国家 (%d)" % w2.realm_order.size())
 
 
 func test_history_wars_on_schedule() -> void:

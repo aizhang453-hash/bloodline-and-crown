@@ -1,10 +1,10 @@
 class_name Marriage
 extends RefCounted
 ## 结婚的规矩 (第 4 块, 用户 2026-10-10 同意的):
-##   16 岁成年才能结婚, 不到 16 岁可以先订婚; 一夫一妻 (多妻、情妇等第 13 块宗教再加); 女方嫁到男方家, 孩子算父亲的家族。
+##   16 岁成年才能结婚, 不到 16 岁可以先订婚; 一夫一妻 (爱尔兰的次妻见下面, 北欧的妾见 Faith, 情人见 Love); 女方嫁到男方家, 孩子算父亲的家族。
 ##   近亲结婚照 867 年的史实 (用户选的): 基督徒七代以内的血亲都不能结婚 (九世纪起教会的规矩),
 ##   继母、嫂子、岳母这类姻亲也不能 (601 年教皇格列高利答奥古斯丁); 维京人查不到史料, 先照三代: 可以娶堂表兄妹。
-##   还没有宗教 (第 13 块), 先按文化算: 诺斯人、诺斯-盖尔人当作信北欧多神教, 别的当作基督徒。两边规矩不一样时照严的。
+##   看两个人自己的信仰 (第 13 块, 见 Faith), 两边规矩不一样时照严的。
 ##   近亲生的孩子可能「近亲繁殖」(三代: 亲兄妹 15%, 同父异母 7.5%, 堂表兄妹更低)。
 ## 一夫一妻, 只有爱尔兰例外 (用户 2026-10-10 选的「按史料来」): 爱尔兰古法 (布雷恩法) 准男人娶不止一个妻子, 教会反对;
 ##   爱尔兰的盖尔人男人: 一个正妻再加最多两个次妻 (数字是我们定的; 弗兰·辛纳照史料前后娶了三个)。阿尔巴查不到史料, 不算。
@@ -12,9 +12,10 @@ extends RefCounted
 
 const CHURCH_DEGREES := 7          # 基督徒: 往上数七代内有同一个祖先就不能结婚
 const INBRED_PER_KINSHIP := 0.3    # 近亲繁殖的机会 = 亲缘系数 × 0.3 (亲兄妹 0.5 → 15%)
-const NORSE := ["norse", "norse_gael"]
+const NORSE := ["norse", "norse_gael", "danelaw"]
 const STATUS_NAMES := ["平民", "贵族", "国王家的人", "国王"]
 const MATRI_ACCEPT := -30         # 随母婚男方肯不肯 (我们定的)
+const OTHER_FAITH := -10          # 信的教不一样 (另外他对你的好感里也扣了; 我们定的)
 const IRISH_WIVES := 3             # 爱尔兰古法: 正妻 + 两个次妻
 
 
@@ -23,20 +24,11 @@ static func max_wives(p: Person) -> int:
 	return IRISH_WIVES if not p.female and p.culture == "gaelic" and p.homeland == "ireland" else 1
 
 
-## 还能不能再结婚 (女人: 没有活着的丈夫; 男人: 活着的妻子没到上限)
+## 还能不能再结婚 (女人: 没有活着的丈夫, 也不是谁的妾; 男人: 活着的妻子没到上限)
 static func free_to_marry(w: World, p: Person) -> bool:
 	if p.female:
-		return not p.married()
+		return not p.married() and w.master_of(p) == null
 	return w.wives_of(p).size() < max_wives(p)
-
-
-## 先按文化代替宗教 (第 13 块有了宗教再改)
-static func faith_of(culture: String) -> String:
-	return "norse" if NORSE.has(culture) else "christian"
-
-
-static func faith_name(faith: String) -> String:
-	return "北欧多神教" if faith == "norse" else "基督教"
 
 
 ## 往上数的祖先: {祖先的 id: 隔几代 (父母 1, 祖父母 2……)}, 最多数七代。祖先生下来就定了, 算一次存起来
@@ -94,18 +86,9 @@ static func kin_name(pair: Array) -> String:
 	return "%d 代以内的远亲" % far
 
 
-## 按 faith 的规矩, 这样的血亲能不能结婚
+## 开局时两种信仰的规矩 (基督教七代, 北欧旧神堂表可以), 这样的血亲能不能结婚; 各个教派的规矩见 Rites.kin_forbidden
 static func kin_forbidden(faith: String, pair: Array) -> bool:
-	if pair.is_empty():
-		return false
-	var near: int = mini(pair[0], pair[1])
-	var far: int = maxi(pair[0], pair[1])
-	if near == 0:
-		return true
-	if faith == "christian":
-		return far <= CHURCH_DEGREES
-	# 北欧多神教 (照三代的「可以娶堂表兄妹」): 兄弟姐妹、叔侄这一辈不行, 堂表兄妹起可以
-	return near == 1 and far <= 2
+	return Rites.kin_forbidden("church" if faith == "christian" else "cousin", pair)
 
 
 ## 以前和现在的配偶 (死了的也算)
@@ -118,13 +101,17 @@ static func all_spouses(w: World, p: Person) -> Array:
 
 ## 两个人有什么亲戚关系不能结婚, 能结就是空的
 static func kin_problem(w: World, a: Person, b: Person) -> String:
-	var strict := "christian" if faith_of(a.culture) == "christian" or faith_of(b.culture) == "christian" else "norse"
+	var kin := Rites.stricter(Rites.rule(a.own_rite(), "kin"), Rites.rule(b.own_rite(), "kin"))
 	var pair := nearest_common(w, a, b)
-	if kin_forbidden(strict, pair):
-		if strict == "christian" and mini(pair[0], pair[1]) > 0 and not kin_forbidden("norse", pair):
+	if Love.secret_kin(a, b):
+		return "两人是近亲, 不能结婚"
+	if Rites.kin_forbidden(kin, pair):
+		if kin == "church" and mini(pair[0], pair[1]) > 0 and not Rites.kin_forbidden("cousin", pair):
 			return "两人是%s: 教会不准七代以内的亲戚结婚" % kin_name(pair)
 		return "两人是%s, 不能结婚" % kin_name(pair)
-	if strict == "christian":
+	if Rites.too_close(pair) and (a.age(w.today) < Love.AGE or b.age(w.today) < Love.AGE):
+		return "两人是%s, 都要满 %d 岁" % [kin_name(pair), Love.AGE]
+	if kin == "church":
 		# 姻亲: 配偶 (以前的也算) 的近亲也不能娶, 比如继母、嫂子、岳母
 		for side in [[a, b], [b, a]]:
 			for s in all_spouses(w, side[0]):
@@ -183,6 +170,8 @@ static func problem(w: World, a: Person, b: Person, day: int, betrothal := false
 			return "%s是阉人, 不能结婚" % p.name
 	for p in [a, b]:
 		if not free_to_marry(w, p):
+			if p.female and not p.married():
+				return "%s是%s的妾" % [p.name, w.master_of(p).name]
 			if max_wives(p) > 1:
 				return "%s已经有 %d 个妻子了 (爱尔兰古法也最多 %d 个)" % [p.name, max_wives(p), max_wives(p)]
 			return "%s已经结婚了" % p.name
@@ -206,6 +195,12 @@ static func acceptance(w: World, me: Person, mine: Person, theirs: Person, day: 
 		var o := head.opinion_of(me)
 		if o.total != 0:
 			parts.append(["%s对你的好感 %+d" % [head.name, o.total], o.total / 2])
+	if me != null and me.mod("match") != 0.0:
+		parts.append(["你家名声好", int(me.mod("match"))])
+	if me != null and me.mod("fear_yes") != 0.0 and head != me and head.fear_of(me) > 0:
+		parts.append(["%s怕你" % head.name, 25 * head.fear_of(me)])
+	if me != null and head != me:
+		parts.append_array(w.dynasties.match_parts(me, head))
 	var gap := status(w, mine) - status(w, theirs)
 	if gap > 0:
 		parts.append(["你家的%s身份比他家的高 (%s)" % [mine.name, STATUS_NAMES[status(w, mine)]], gap * 15])
@@ -228,8 +223,8 @@ static func acceptance(w: World, me: Person, mine: Person, theirs: Person, day: 
 		parts.append(["%s过了生孩子的年纪" % wife.name, -40 if wife == mine else -10])
 	if husband.age(day) - wife.age(day) > 25:
 		parts.append(["年纪差得太多", -20])
-	if faith_of(mine.culture) != faith_of(theirs.culture):
-		parts.append(["信的教不一样 (%s / %s)" % [faith_name(faith_of(mine.culture)), faith_name(faith_of(theirs.culture))], -25])
+	if Rites.apart(mine.own_rite(), theirs.own_rite()):
+		parts.append(["信的教不一样 (%s / %s)" % [Rites.rite_name(mine.own_rite()), Rites.rite_name(theirs.own_rite())], OTHER_FAITH])
 	if w.historical_match(mine, theirs) != "":
 		parts.append(["两家早有结亲的意思", 30])
 	if matri and mine.female:
@@ -256,7 +251,7 @@ static func ai_score(w: World, seeker: Person, cand: Person, day: int, rng: Rand
 		score += 15.0  # 能结盟
 	if seeker.culture == cand.culture:
 		score += 8.0
-	if faith_of(seeker.culture) != faith_of(cand.culture):
+	if Rites.apart(seeker.own_rite(), cand.own_rite()):
 		score -= 30.0
 	score += seeker.opinion_of(cand).total / 5.0
 	var wife: Person = cand if cand.female else seeker

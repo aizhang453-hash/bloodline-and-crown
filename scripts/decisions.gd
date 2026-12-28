@@ -26,8 +26,8 @@ static func list_for(w: World, p: Person) -> Array:
 				var k: String = kind
 				var tid: String = id
 				rows.append({"id": "%s:%s" % [kind, id], "name": "%s%s" % [verb, w.title_name(kind, id)], "icon": {"empire": "imperial_crown", "kingdom": "crown", "duchy": "coronet"}[kind],
-						"desc": "控制了 %d/%d 块地 (要%s以上) · 花 %d 金币 · 威望 +%d%s" % [ctl[0], ctl[1], "八成" if kind == "empire" else "一半", World.TITLE_COST[kind], int(World.TITLE_PRESTIGE[kind]),
-							(" · 现在在%s手里" % w.realm_name(holder)) if holder != "" else ""],
+						"desc": "控制了 %d/%d 块地 (要%s以上), 花 %d 金币, 威望 +%d%s" % [ctl[0], ctl[1], "八成" if kind == "empire" else "一半", World.title_cost(p, kind), int(World.TITLE_PRESTIGE[kind]),
+							(", 现在在%s手里" % w.realm_name(holder)) if holder != "" else ""],
 						"tip": _title_tip(w, kind, id, holder),
 						"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return w.create_title(p, k, tid, day, ev)})
 		for sid in World.SPECIALS:
@@ -38,12 +38,16 @@ static func list_for(w: World, p: Person) -> Array:
 			rows.append({"id": sid, "name": World.SPECIALS[sid][0], "icon": "crown", "desc": World.SPECIALS[sid][1],
 					"tip": World.SPECIALS[sid][1] + _special_cost(sid),
 					"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return w.special_decision(p, s, day, ev)})
+	rows.append_array(w.church.decisions(p))
+	rows.append_array(w.lifestyle.decisions(p))
+	rows.append_array(w.land.decisions(p))
+	rows.append_array(w.troops.decisions(p))
 	for t in p.coping():
 		var info := Traits.get_trait(t)
 		var dec: Dictionary = info.decision
 		var ready := int(p.decision_used.get(t, -100000)) + COPING_YEARS * GameDate.YEAR_DAYS <= day
 		var tr: String = t
-		rows.append({"id": "coping:" + t, "name": dec.name, "icon": "candle", "desc": "%s · 压力 -%d%s · 三年一次" % [dec.desc, int(dec.stress), _coping_side(dec)],
+		rows.append({"id": "coping:" + t, "name": dec.name, "icon": "candle", "desc": "%s, 压力 -%d%s, 三年一次" % [dec.desc, int(dec.stress), _coping_side(dec)],
 				"ok": ready, "why": "三年内做过了", "harsh": false, "do": func(_ev: Array) -> Dictionary: return coping(w, p, tr, day)})
 	return rows
 
@@ -97,7 +101,7 @@ static func _coping_side(dec: Dictionary) -> String:
 		parts.append("威望 %d" % int(dec.prestige))
 	if dec.has("health"):
 		parts.append("%d%% 伤身体" % int(float(dec.health_chance) * 100))
-	return (" · " + "、".join(parts)) if not parts.is_empty() else ""
+	return (", " + "、".join(parts)) if not parts.is_empty() else ""
 
 
 ## 排解压力的决议: 压力降下来, 有的花钱、丢面子、伤身体
@@ -135,7 +139,7 @@ static func ai_monthly(w: World, day: int, events: Array) -> void:
 					var holder := w.title_holder(kind, id)
 					if holder != "" and w.allies(k.realm).has(holder):
 						continue  # 电脑不篡夺盟友的头衔
-					if w.create_problem(k, kind, id) == "" and k.gold >= World.TITLE_COST[kind] + 30:
+					if w.create_problem(k, kind, id) == "" and k.gold >= World.title_cost(k, kind) + 30:
 						w.create_title(k, kind, id, day, events)
 						done = true
 						break

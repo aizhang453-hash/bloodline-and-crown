@@ -391,6 +391,177 @@ func _run() -> void:
 	await _shot("63_说亲_随母婚")
 	hud.close_window()
 	hud.close_person()
+
+	# 勾引、情人、私生子
+	var lady := w.make_noble(me9.culture, true, 24, main.clock.day)
+	w._register(lady)
+	hud.show_person(lady.id)
+	hud._open_actions()
+	await _shot("64_互动_勾引")
+	hud.close_window()
+	lady.last_birth = main.clock.day
+	w.love.begin(me9, lady, main.clock.day, [])
+	hud.show_person(lady.id)
+	hud._open_actions()
+	await _shot("65_互动_情人")
+	hud.close_window()
+	hud.show_person(me9.id)
+	await _shot("66_人物窗口_情人")
+	hud.close_person()
+	var suitor := w.make_noble(me9.culture, true, 27, main.clock.day)
+	w._register(suitor)
+	main.handle_events([{"type": "seduce_ask", "owner": suitor.id, "target": me9.id, "day": main.clock.day}])
+	await _shot("67_有人想当你的情人")
+	hud.popup = {}
+	hud.show_popup({"kind": "info", "title": "", "lines": []})
+	hud.close_popup()
+	lady.pregnant = {"father": me9.id, "due": main.clock.day, "lover": true, "husband": ""}
+	var lev := []
+	w._give_birth(lady, main.clock.day, lev)
+	main.handle_events(lev)
+	await _shot("68_认不认私生子")
+	hud._answer(true)
+	await _shot("69_私生子起名")
+	hud.close_popup()
+	var little: Person = w.children_of(me9).filter(func(c: Person) -> bool: return c.has_trait("bastard"))[0]
+	hud.show_person(little.id)
+	hud._open_actions()
+	await _shot("70_人物窗口_私生子")
+	hud.close_window()
+	hud.close_person()
+	# 派系和造反
+	var fa: Factions = w.factions
+	me9.dread = 0.0
+	var angry := w.vassals_of(me9).filter(func(v: Person) -> bool: return v.adult(main.clock.day) and v.prisoner_of == "")
+	for v in angry:
+		v.contract = 1
+		v.traits.erase("craven")
+		v.memories = []
+		v.remember(me9.id, "让我多交", -60, main.clock.day + 9999)
+	fa.create(angry[0], "liberty", "", main.clock.day, [])
+	fa.create(angry[1], "independence", "", main.clock.day, [])
+	var big := fa.faction_of(angry[0].id)
+	for v in angry.slice(2):
+		fa.join(v, big, [])
+	big.discontent = 64.0
+	hud._update_alerts()
+	hud._open_factions_window()
+	await _shot("71_派系窗口")
+	hud._open_faction(int(big.id))
+	await _shot("72_一个派系")
+	hud.close_window()
+	main.handle_events([{"type": "ultimatum", "faction": big.id, "realm": big.realm, "day": main.clock.day}])
+	await _shot("73_最后通牒")
+	hud._answer(false)
+	await _shot("74_打内战了")
+	hud.close_popup()
+	hud._open_war(int(w.warfare.wars_of(me9.id)[-1].id))
+	await _shot("75_内战窗口")
+	hud.close_window()
+	main._on_county_clicked(w.by_id.york.index)
+	await _shot("76_领地窗口_民心")
+	main.close_panel()
+	# 宫廷
+	hud.me().gold = 200.0
+	for pos in ["physician", "guard", "guard", "seneschal", "poet", "champion"]:
+		w.household.appoint(hud.me(), pos, w.household.stranger(hud.me(), pos, true, w.household.rng), main.clock.day)
+	for i in 3:
+		w.household._arrive(hud.me(), main.clock.day, [])
+	hud._open_court_window()
+	await _shot("88_宫廷")
+	hud._open_window("court_pick", 0, {"pos": "guard"})
+	await _shot("89_宫廷_挑护卫")
+	hud._open_window("courtiers")
+	await _shot("90_住在宫廷的人")
+	hud.close_window()
+	# 生活方式
+	hud.me().points = {"any": 14}
+	hud._open_window("life", 4)
+	await _shot("91_生活方式_学识")
+	hud._open_window("life", 2)
+	hud._pick_way("wealth")
+	for i in 5:
+		w.lifestyle.learn(hud.me(), Lifestyle.perk_id("avaricious", i))
+	for i in 9:
+		w.lifestyle.learn(hud.me(), Lifestyle.perk_id("administrator", i))
+	hud.me().xp = {"stewardship": 620.0}
+	hud._open_window("life", 2)
+	await _shot("92_生活方式_管理")
+	hud.close_window()
+	# 领地建设
+	hud.me().gold = 400.0
+	main._on_county_clicked(w.by_id.hampshire.index)
+	hud._open_land("hampshire")
+	await _shot("93_聚落")
+	hud._open_window("land_new", 0, {"county": w.lands_of(hud.me())[-1].id, "place": 0})
+	await _shot("94_盖什么区")
+	hud._open_market("wessex")
+	await _shot("96_市场")
+	hud._open_culture_window(0)
+	await _shot("97_文化_传统")
+	hud._open_culture_window(1)
+	await _shot("98_文化_发明")
+	hud.close_window()
+	main.close_panel()
+	map.set_mode(MapView.Mode.TERRAIN)
+	map.show_all()
+	hud.redraw()
+	await _shot("95_地形地图")
+	map.set_mode(MapView.Mode.REALM)
+	# 宗教
+	hud._open_faith_window()
+	await _shot("77_宗教窗口")
+	hud.close_window()
+	map.set_mode(MapView.Mode.FAITH)
+	map.show_all()
+	await _shot("78_地图_宗教")
+	map.set_mode(MapView.Mode.REALM)
+	for old_war in w.warfare.wars_of(hud.player_id).duplicate():
+		w.warfare.end_war(old_war, "white", main.clock.day, [])
+	hud._open_window("tenet")
+	await _shot("82_挑信条")
+	hud.me().piety = 3000.0
+	hud.draft = {"doctrines": Rites.BASE.roman.doctrines.duplicate(), "tenets": ["pacifism", "armed", "communal"]}
+	hud.draft.doctrines.gender = "equal"
+	hud.draft.doctrines.kin = "cousin"
+	hud._open_window("rite")
+	await _shot("83_立新教派")
+	hud._do_action(0)
+	hud._do_action(0)
+	await _shot("84_给教派起名")
+	hud.close_popup()
+	await _shot("85_宗教窗口_新教派")
+	hud.close_window()
+	hud.me().gold = 300.0
+	hud._open_decisions()
+	await _shot("86_决议_朝圣")
+	hud.close_window()
+	map.set_mode(MapView.Mode.FAITH)
+	for i in 300:
+		w.church._spread(main.clock.day, [])
+	map.refresh_colors()
+	await _shot("87_地图_新教派")
+	map.set_mode(MapView.Mode.REALM)
+	main.play_as("orkney")
+	var jarl: Person = hud.me()
+	jarl.birth_day = main.clock.day - 32 * GameDate.YEAR_DAYS
+	jarl.piety = 280.0
+	hud.show_person(jarl.id)
+	hud._open_window("match", 0, {"concubine": true})
+	await _shot("79_纳妾")
+	hud._choose_row(0)
+	hud.show_person(jarl.id)
+	hud._open_faith_window()
+	await _shot("80_宗教窗口_北欧旧神")
+	hud.close_window()
+	main.play_as("northumbria")
+	var dane: Person = w.ruler("great_army") if w.realms.has("great_army") else null
+	if dane != null and dane.faith() == "norse":
+		var fight := w.warfare.war_between(hud.player_id, dane.id)
+		if not fight.is_empty():
+			hud._open_war(int(fight.id))
+			await _shot("81_打仗窗口_逼他受洗")
+			hud.close_window()
 	for file in DirAccess.get_files_at(SaveGame.dir):
 		DirAccess.remove_absolute(SaveGame.dir.path_join(file))
 	quit()
@@ -408,7 +579,7 @@ class IconSheet:
 	func _draw() -> void:
 		draw_rect(Rect2(0, 0, 1920, 1080), Color(0.07, 0.075, 0.09))
 		for i in Icons.NAMES.size():
-			var c := Vector2(90 + (i % 13) * 142, 110 + (i / 13) * 170)
+			var c := Vector2(80 + (i % 14) * 135, 110 + (i / 14) * 170)
 			draw_rect(Rect2(c - Vector2(60, 60), Vector2(120, 120)), Color(0.12, 0.125, 0.14))
 			Icons.draw(self, Icons.NAMES[i], c, 100, Look.GOLD)
 			Icons.draw(self, Icons.NAMES[i], c + Vector2(48, 48), 28, Look.GOLD)
@@ -436,7 +607,7 @@ class TraitSheet:
 			items.append([t.id, t.name])
 		for t in Traits.data().childhood:
 			items.append([t.id, t.name])
-		for t in Traits.data().coping + Traits.data().stress + Traits.data().physical:
+		for t in Traits.data().coping + Traits.data().stress + Traits.data().status + Traits.data().lifestyle + Traits.data().feats + Traits.data().physical:
 			items.append([t.id, t.name])
 		for tr in Traits.data().education.tracks:
 			for lv in [1, 4]:

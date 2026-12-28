@@ -34,7 +34,7 @@ const EYE_ODDS := {"blue": 4, "grey": 3, "green": 2, "hazel": 2, "brown": 2}
 
 ## 画头像时照哪种样子画 (还没有自己样子的文化先借邻居的)
 static func style(culture: String) -> String:
-	return {"cornish": "welsh", "cumbric": "welsh"}.get(culture, culture)
+	return {"cornish": "welsh", "cumbric": "welsh", "pictish": "gaelic", "danelaw": "norse"}.get(culture, culture)
 
 
 ## 随机一套长相基因 (生孩子时以后会从父母那里各拿一半)

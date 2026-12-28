@@ -1,15 +1,18 @@
 class_name Schemes
 extends RefCounted
 ## 阴谋的规矩和数字 (第 7 块, 用户 2026-10-11 定的): 玩法照三代 (官方百科 Schemes / Hooks / Interactions), 数字我们定, 试玩再调。
-## 过程 (每天走、每月走、电脑搞阴谋) 在 Intrigue。勾引 (情人、私生子) 第 12 块再做; 打探秘密等第 9 块的密探头子 (用户选的「照三代」)。
+## 过程 (每天走、每月走、电脑搞阴谋) 在 Intrigue。勾引 (情人、私生子) 的规矩在 Love。
 
-const NAMES := {"murder": "暗杀", "sway": "拉拢"}
-const ICONS := {"murder": "p_dagger", "sway": "decree"}
+const NAMES := {"murder": "暗杀", "abduct": "绑架", "sway": "拉拢", "seduce": "勾引", "friend": "跟他交朋友", "hook": "抓他的把柄"}
+const ICONS := {"murder": "p_dagger", "abduct": "torch", "sway": "decree", "seduce": "rose", "friend": "p_gregarious", "hook": "quill"}
+const HOSTILE := ["murder", "abduct"]   # 要攒机会、拉内应、会走漏的 (绑架是第 12 块的技能)
 
 # ---- 暗杀 (照三代的「敌对阴谋」) ----
 const OWN_POTENTIAL_PER := 1.5    # 成功率上限: 你的密谋每点 1.5%, 自己最多给 30% (照三代), 剩下的靠内应
 const OWN_POTENTIAL_MAX := 30.0
 const MAX_SUCCESS := 95.0         # 最多 95% (照三代)
+const MAX_ABDUCT := 85.0          # 绑架最多 85% (照三代)
+const ABDUCT_STRESS := {"compassionate": 40.0, "honest": 20.0, "just": 20.0}   # 照三代
 const AT_WAR := -50.0             # 正在跟他打仗 (照三代)
 const VS_HIGHER := -10.0          # 对身份比你高的人下手
 const TARGET_INTRIGUE := 1.0      # 他的密谋每点 -1% (最多 -20)
@@ -45,8 +48,9 @@ const SWAY_FAIL := -10            # 没成: -10 (五年), 以后不能再拉拢�
 const SWAY_YEARS := 10
 
 # ---- 秘密和把柄 ----
-const SECRET_NAMES := {"murder": "杀过人", "attempted_murder": "谋杀未遂"}
-const EXPOSE_PRESTIGE := {"murder": 50.0, "attempted_murder": 25.0}   # 被揭发丢的威望
+const SECRET_NAMES := {"murder": "杀过人", "attempted_murder": "谋杀未遂", "kidnap": "绑架", "attempted_kidnap": "绑架未遂", "lover": "偷情", "child": "孩子不是丈夫的"}
+const EXPOSE_PRESTIGE := {"murder": 50.0, "attempted_murder": 25.0, "kidnap": 25.0, "attempted_kidnap": 25.0}   # 被揭发丢的威望
+const CRIMES := {"murder": "谋杀", "attempted_murder": "谋杀未遂", "kidnap": "绑架", "attempted_kidnap": "绑架未遂"}
 const HOOK_COOLDOWN_YEARS := 5    # 强把柄五年能用一次 (照三代)
 const HOOK_MARRIAGE := {true: 200, false: 100}   # 说亲: 强把柄 +200 (直接答应)、弱把柄 +100 (照三代)
 const HOOK_ARREST_WEAK := 0.3     # 关大牢: 弱把柄 +30% (强把柄一定抓到)
@@ -55,6 +59,16 @@ const BLACKMAIL_ACCEPT := 0.75    # 电脑被勒索时肯给把柄的机会 (不
 
 static func scheme_name(kind: String) -> String:
 	return NAMES.get(kind, kind)
+
+
+## 「暗杀张三」「跟张三交朋友」
+static func title(kind: String, name: String) -> String:
+	match kind:
+		"friend":
+			return "跟%s交朋友" % name
+		"hook":
+			return "抓%s的把柄" % name
+	return scheme_name(kind) + name
 
 
 static func secret_name(type: String) -> String:

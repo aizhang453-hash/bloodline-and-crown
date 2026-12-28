@@ -255,7 +255,7 @@ func test_boons_and_conditions() -> void:
 	var p := king("wessex")
 	var g0: float = w.income(p).gold
 	p.boons.append({"text": "集市", "gold": 1.5, "until": w.today + 60})
-	eq(w.income(p).gold, g0 + 1.5, "集市每月多 1.5 金币")
+	check(absf(w.income(p).gold - g0 - 1.5) < 0.0001, "集市每月多 1.5 金币")
 	var h0 := p.health(w.today)
 	p.conditions.append({"text": "咳嗽", "health": -0.5, "until": w.today + 60})
 	eq(p.health(w.today), h0 - 0.5, "生病健康变差")
@@ -267,6 +267,7 @@ func test_boons_and_conditions() -> void:
 func test_grief() -> void:
 	var k := king("gwynedd")
 	k.stress = 0.0
+	k.mods = {}  # 威尔士人坚忍, 压力涨得少 (第 14 块), 这里不算
 	var kid: Person = w.children_of(k)[0]
 	w.kill(kid, w.today, [])
 	eq(k.stress, World.GRIEF_CHILD * (1.5 if k.has_trait("compassionate") else (0.5 if k.has_trait("callous") or k.has_trait("sadistic") else 1.0)), "孩子死了父亲压力涨")

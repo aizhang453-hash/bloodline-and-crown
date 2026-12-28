@@ -43,7 +43,7 @@ func test_round_trip_keeps_everything() -> void:
 		eq(b.spouse, a.spouse)
 		eq(b.traits, a.traits)
 		eq(b.birth_day, a.birth_day)
-		eq(b.gold, a.gold)
+		check(absf(b.gold - a.gold) < 0.000001, "金钱 %f %f" % [b.gold, a.gold])  # 存成字再读, 小数最后一位可能差一点
 		eq(b.married(), a.married(), "配偶接上了")
 	for i in w.counties.size():
 		eq(w2.counties[i].lord, w.counties[i].lord)

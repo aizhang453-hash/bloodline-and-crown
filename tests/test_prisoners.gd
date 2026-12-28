@@ -7,12 +7,17 @@ var v: Person   # 他的一个封臣 (关起来的)
 
 
 func before_each() -> void:
+	Cultures.off = true  # 谁都能刺瞎、阉割, 没有文化的加成 (看传统的在 test_cultures)
 	w = World.load_867(7, {"wars": "off"})
 	w.today = w.start_day
 	k = w.ruler("wessex")
 	k.traits = ["brave", "ambitious", "patient"]  # 不涨压力的性格, 量起来干净
 	v = w.vassals_of(k)[0]
 	v.prisoner_of = k.id
+
+
+func after_each() -> void:
+	Cultures.off = false
 
 
 func test_blind() -> void:

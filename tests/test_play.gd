@@ -182,15 +182,14 @@ func test_map_mode_buttons() -> void:
 
 func test_unfinished_buttons_say_later() -> void:
 	for i in Hud.RIGHT_MENU_Y.size():
-		if i in [0, 1, 3, 4]:
-			continue  # 「领地」第 5 块、「军队」第 6 块、「议会」第 9 块、「阴谋」第 7 块做好了
+		if i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]:
+			continue  # 「王朝」第 16 块、「文化」第 14 块、「生活方式」第 12 块、「宫廷」第 10 块、 「领地」第 5 块、「军队」第 6 块、「议会」第 9 块、「阴谋」第 7 块、「派系」第 11 块、「宗教」第 13 块做好了
 		var y: float = Hud.RIGHT_MENU_Y[i]
 		hud._toast = ""
 		check(click_hud(Vector2(1898, y)), "右边按钮 %d" % y)
 		has_text(hud._toast, "以后才有")
-	hud._toast = ""
 	click_hud(Hud.MODE_SMALL[3])
-	has_text(hud._toast, "以后才有", "地形地图模式")
+	eq(map.mode, MapView.Mode.TERRAIN)
 
 
 func test_speed_boxes() -> void:
@@ -611,6 +610,25 @@ func test_no_random_or_history_labels() -> void:
 	hud.open_rules()
 	no_meta("开局设置")
 	hud.close_popup()
+
+
+## 界面上的字的规矩 (用户 2026-12-25 说的): 不用「·」把几样东西串起来 (人名里的点不算), 不用装饰符号, 不写「点一下看……」
+func test_ui_words() -> void:
+	var quoted := RegEx.create_from_string("\"[^\"]*\"")
+	var seen := 0
+	for file in DirAccess.get_files_at("res://scripts"):
+		if not file.ends_with(".gd"):
+			continue
+		var n := 0
+		for line in FileAccess.get_file_as_string("res://scripts/" + file).split("\n"):
+			n += 1
+			if line.strip_edges().begins_with("#"):
+				continue
+			for hit in quoted.search_all(line):
+				seen += 1
+				for word in [" · ", "——", "→", "★", "›", "点一下"]:
+					check(not hit.get_string().contains(word), "%s 第 %d 行的字里有「%s」" % [file, n, word])
+	check(seen > 1000, "真的查到了字 (%d 句)" % seen)
 
 
 func test_cannot_arrange_for_landed_relative() -> void:
@@ -1139,7 +1157,8 @@ func test_council_window() -> void:
 			break
 	check(i >= 0, "列了能请来的本地人")
 	var newbie: Person = hud.window.rows[i].person
-	click_hud(hud._win_row_rect(i).get_center())
+	hud._turn_page(i / hud._win_rows())  # 宫廷里人多的时候排在第二页
+	click_hud(hud._win_row_rect(i % hud._win_rows()).get_center())
 	eq(hud.window.get("kind", ""), "council", "选了回到议会")
 	eq(world.council.member(k, "steward"), newbie, "请来的本地人当了管家")
 	check(world.people.has(newbie.id))
@@ -1182,6 +1201,7 @@ func test_prisoner_actions() -> void:
 	var k := hud.me()
 	var v: Person = world.vassals_of(k)[0]
 	v.prisoner_of = k.id
+	world.cultures.all.anglo_saxon.traditions.append("mercy")  # 有这条传统才能刺瞎 (第 14 块)
 	hud.show_person(v.id)
 	hud._open_actions()
 	var names: Array = hud.window.rows.map(func(r: Dictionary) -> String: return r.name)
@@ -1239,3 +1259,1195 @@ func test_matri_toggle() -> void:
 	eq(hud.window.matri, true)
 	var labels: Array = hud.window.rows[0].acc.parts.map(func(x: Array) -> String: return x[0])
 	check(labels.any(func(l: String) -> bool: return l.begins_with("随母婚")), "肯不肯里算上随母婚")
+
+
+# ---- 勾引、情人、私生子 (第 12 块的一部分) ----
+
+## 造一个住在你国家里的贵族
+func noble(female: bool, age: int) -> Person:
+	var p := world.make_noble(hud.me().culture, female, age, main.clock.day)
+	world._register(p)
+	return p
+
+
+## 互动窗口里有这一行就点它 (翻到那一页); 没有返回 false
+func click_row(label: String) -> bool:
+	var names: Array = hud.window.rows.map(func(r: Dictionary) -> String: return r.name)
+	var i := names.find(label)
+	if i < 0:
+		return false
+	hud.window.page = i / hud._win_rows()
+	hud._make_window_spots()
+	return click_hud(hud._win_row_rect(i % hud._win_rows()).get_center())
+
+
+func row_names() -> Array:
+	return hud.window.rows.map(func(r: Dictionary) -> String: return r.name)
+
+
+func test_seduce_from_window() -> void:
+	main.play_as("mercia")
+	var k := hud.me()
+	var q := noble(true, 25)
+	hud.show_person(q.id)
+	hud._open_actions()
+	check(click_row("勾引"), "互动里有勾引")
+	eq(world.intrigue.scheme_of(k.id, "seduce").get("target", ""), q.id, "开始了")
+	check(not row_names().has("勾引"), "已经在勾引了, 这一行就没了")
+	hud._open_schemes_window()
+	has_text(hud.window.rows[0].name, "勾引", "阴谋窗口里看得到")
+	hud._open_scheme(int(world.intrigue.scheme_of(k.id, "seduce").id))
+	eq(hud.window.kind, "scheme")
+	for age in [16, 17]:
+		hud.show_person(noble(true, age).id)
+		hud._open_actions()
+		check(not row_names().has("勾引"), "%d 岁的没有这一行" % age)
+	hud.show_person(noble(false, 25).id)
+	hud._open_actions()
+	check(not row_names().has("勾引"), "同性的没有")
+
+
+func test_lover_actions() -> void:
+	main.play_as("mercia")
+	var k := hud.me()
+	var q := noble(true, 25)
+	q.last_birth = main.clock.day
+	world.love.begin(k, q, main.clock.day, [])
+	hud.show_person(q.id)
+	hud._open_actions()
+	check(click_row("避孕"))
+	check(world.love.avoiding(k, q), "避孕了")
+	check(click_row("不避孕了"))
+	check(not world.love.avoiding(k, q))
+	check(click_row("分手"))
+	check(k.lovers.has(q.id), "分手要点两次")
+	check(click_row("分手"))
+	check(not k.lovers.has(q.id), "分手了")
+	hud.show_person(k.living_spouse().id)
+	hud._open_actions()
+	check(row_names().has("避孕"), "对配偶也能避孕")
+	check(not row_names().has("勾引"))
+
+
+func test_known_lovers_only() -> void:
+	main.play_as("mercia")
+	var a := noble(false, 30)
+	var b := noble(true, 30)
+	b.last_birth = main.clock.day
+	world.love.begin(a, b, main.clock.day, [])
+	check(hud._known_lovers(a).is_empty(), "别人的情人你不知道")
+	a.secrets[0].known.append(hud.player_id)
+	eq(hud._known_lovers(a), [b], "有人告诉你就看得到")
+
+
+func test_seduce_ask_popup() -> void:
+	main.play_as("mercia")
+	var k := hud.me()
+	var a := noble(true, 25)
+	a.last_birth = main.clock.day
+	main.handle_events([{"type": "seduce_ask", "owner": a.id, "target": k.id, "day": main.clock.day}])
+	eq(hud.popup.get("kind", ""), "ask")
+	click_hud(Hud.ASK_BUTTONS[0].get_center())
+	check(k.lovers.has(a.id), "答应了就是情人")
+	var b := noble(true, 25)
+	main.handle_events([{"type": "seduce_ask", "owner": b.id, "target": k.id, "day": main.clock.day}])
+	click_hud(Hud.ASK_BUTTONS[1].get_center())
+	check(not k.lovers.has(b.id), "回绝了")
+
+
+func test_bastard_popup_and_legitimize() -> void:
+	main.play_as("mercia")
+	var k := hud.me()
+	var q := noble(true, 25)
+	q.pregnant = {"father": k.id, "due": main.clock.day, "lover": true, "husband": ""}
+	for seed in range(1, 100):  # 先定一个不是双胞胎、母亲也没事的随机数
+		var probe := RandomNumberGenerator.new()
+		probe.seed = seed
+		if probe.randf() > 0.5:
+			world.rng.seed = seed
+			break
+	var ev := []
+	world._give_birth(q, main.clock.day, ev)
+	main.handle_events(ev)
+	eq(hud.popup.get("kind", ""), "ask", "问认不认")
+	has_text(hud.popup.title, "一个私生")
+	click_hud(Hud.ASK_BUTTONS[0].get_center())
+	var kid: Person = world.children_of(k).filter(func(c: Person) -> bool: return c.has_trait("bastard"))[0]
+	eq(hud.popup.get("kind", ""), "birth", "认了就起名")
+	hud._pick_typed("小埃德")
+	eq(kid.name, "小埃德")
+	k.prestige = 300.0
+	hud.show_person(kid.id)
+	check(hud._person_badges(kid).has("bastard"), "人物窗口有私生子的牌子")
+	hud._open_actions()
+	check(click_row("立为合法"))
+	check(click_row("立为合法"), "点两次")
+	check(kid.can_inherit())
+	no_meta("私生子的人物窗口")
+
+
+func test_bastard_twins_asked_once() -> void:
+	main.play_as("mercia")
+	var k := hud.me()
+	var q := noble(true, 25)
+	var ev := []
+	var a := world.love.child_born(q, k, null, main.clock.day, ev)
+	var b := world.love.child_born(q, k, null, main.clock.day, ev)
+	eq(ev.size(), 1, "双胞胎只问一次")
+	main.handle_events(ev)
+	has_text(hud.popup.title, "两个私生")
+	click_hud(Hud.ASK_BUTTONS[0].get_center())
+	eq(hud.popup.get("kind", ""), "birth", "先给第一个起名")
+	hud._pick_typed("老大")
+	eq(hud.popup.get("kind", ""), "birth", "再给第二个起名")
+	hud._pick_typed("老二")
+	eq([a.name, b.name], ["老大", "老二"])
+	check(a.father == k.id and b.father == k.id, "两个都认了")
+	check(hud.popup.is_empty())
+
+
+func test_spouse_affair_popup_and_expose() -> void:
+	main.play_as("mercia")
+	var k := hud.me()
+	var wife := k.living_spouse()
+	var a := noble(false, 30)
+	wife.last_birth = main.clock.day
+	world.love.begin(a, wife, main.clock.day, [])
+	wife.secrets[0].known.append(k.id)
+	main.handle_events([{"type": "affair_found", "owner": wife.id, "lover": a.id, "spouse": k.id, "day": main.clock.day}])
+	has_text(hud.popup.title, wife.name)
+	hud.close_popup()
+	hud.show_person(wife.id)
+	hud._open_actions()
+	var label := "揭发: %s跟%s偷情" % [wife.name, a.name]
+	check(row_names().has(label), "知道了能揭发")
+	check(click_row(label))
+	check(click_row(label))
+	check(wife.has_trait("adulterer"), "传出去了")
+	main.handle_events([{"type": "blackmail_ask", "viewer": a.id, "owner": k.id, "secret": "lover", "target": "没有", "secret_day": 0, "day": main.clock.day}])
+	check(hud.popup.is_empty(), "没有这个秘密就不弹")
+
+
+# ---- 派系和造反 (第 11 块) ----
+
+## 让你的封臣都恨你, 拉起一个派系
+func angry_faction(kind := "liberty") -> Dictionary:
+	var k := hud.me()
+	k.dread = 0.0
+	var vs := world.vassals_of(k).filter(func(v: Person) -> bool: return v.adult(main.clock.day))
+	for v in vs:
+		v.memories = []
+		v.traits = []
+		v.contract = 1
+		v.remember(k.id, "测试", -60, main.clock.day + 9999)
+	world.factions.create(vs[0], kind, "", main.clock.day, [])
+	var f := world.factions.faction_of(vs[0].id)
+	for v in vs.slice(1):
+		world.factions.join(v, f, [])
+	return f
+
+
+# ---- 宫廷 (第 10 块) ----
+
+func test_court_window() -> void:
+	main.play_as("wessex")
+	var k: Person = hud.me()
+	k.gold = 200.0
+	k.prestige = 200.0
+	click_hud(Vector2(1898, Hud.RIGHT_MENU_Y[2]))
+	eq(hud.window.get("kind", ""), "court")
+	eq(hud._win_pages(), 1, "十一个职位一页放得下")
+	check(hud._win_row_rect(10).end.y <= Hud.WINDOW.end.y - 4, "最后一行没出框")
+	eq(hud.window.rows.size(), Household.POSITIONS.size())
+	no_meta("宫廷窗口")
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(hud.window.kind, "court_pick")
+	no_meta("挑医生")
+	var n: int = hud.window.rows.size()
+	var doc: Person = hud.window.rows[n - 2].person
+	hud._do_action(n - 2)
+	eq(world.household.holders(k, "physician"), [doc], "请来一个好医生")
+	near_gold(k.gold, 170.0)
+	eq(hud.window.kind, "court", "挑完回到宫廷窗口")
+	has_text(hud.window.rows[0].name, doc.name)
+	hud._open_window("court_pick", 0, {"pos": "physician"})
+	hud._do_action(0)
+	hud._do_action(0)
+	check(world.household.holders(k, "physician").is_empty(), "点两次撤掉")
+	hud._open_court_window()
+	click_hud(Hud.MATCH_MATRI.get_center())
+	eq(hud.window.kind, "courtiers")
+	no_meta("住在宫廷的人")
+
+
+func near_gold(a: float, b: float) -> void:
+	check(absf(a - b) < 0.5, "%.1f 应该是 %.1f" % [a, b])
+
+
+func test_guest_and_hostage_actions() -> void:
+	main.play_as("wessex")
+	var k: Person = hud.me()
+	k.gold = 100.0
+	var ev := []
+	world.household._arrive(k, main.clock.day, ev)
+	main.handle_events(ev)
+	var g: Person = world.people[ev[0].person]
+	g.traits = []
+	g.memories = []
+	hud._open_window("courtiers")
+	hud._do_action(hud.window.rows.map(func(r: Dictionary) -> Person: return r.person).find(g))
+	eq(hud.window.kind, "actions", "点开看他能做什么")
+	no_meta("客人")
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name == "请他留下":
+			hud._do_action(i)
+			break
+	eq(g.guest_until, 0, "留下了")
+	var foe := world.ruler("gwynedd")
+	var kid := world.household.hostage_pick(foe)
+	if kid == null:
+		return
+	ev = []
+	world.household.take_hostage(k, foe, main.clock.day, ev)
+	main.handle_events(ev)
+	hud.show_person(kid.id)
+	has_text(hud._status_line(kid), "当人质")
+	hud._open_actions()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name == "送他回家":
+			hud._do_action(i)
+			break
+	eq(kid.hostage_of, "", "送回家了")
+	main.handle_events([{"type": "hostage", "person": kid.id, "from": k.id, "to": foe.id, "day": main.clock.day}])
+	has_text(hud.popup.get("title", ""), "人质")
+	no_meta("孩子被带去当人质")
+
+
+# ---- 宗教 (第 13 块) ----
+
+func test_faith_window() -> void:
+	main.play_as("great_army")
+	var k: Person = hud.me()
+	k.traits.erase("zealous")
+	click_hud(Vector2(1898, Hud.RIGHT_MENU_Y[7]))
+	eq(hud.window.get("kind", ""), "faith")
+	no_meta("宗教窗口")
+	var i := -1
+	for j in hud.window.rows.size():
+		if hud.window.rows[j].name == "改信罗马教派":
+			i = j
+	check(i >= 0, "能改信罗马教派")
+	check(not hud.window.rows[i].ok, "虔诚不够")
+	k.piety = 300.0
+	hud._open_faith_window()
+	click_hud(hud._win_row_rect(i).get_center())
+	eq(k.own_rite(), "norse", "点一次还没改")
+	click_hud(hud._win_row_rect(i).get_center())
+	eq(k.own_rite(), "roman", "点两次就改了")
+	eq(int(k.piety), 50)
+	hud.close_window()
+	click_hud(Vector2(22, Hud.LEFT_SQUARES_Y[1]))
+	eq(hud.window.get("kind", ""), "faith", "左边的十字也能打开")
+
+
+func test_tenet_window() -> void:
+	main.play_as("wessex")
+	var k: Person = hud.me()
+	hud._open_faith_window()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name.begins_with("你的信条"):
+			hud._do_action(i)
+			break
+	eq(hud.window.kind, "tenet")
+	no_meta("挑信条")
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name == "布道":
+			click_hud(hud._win_row_rect(i).get_center())
+			break
+	eq(k.tenet, "mendicant")
+	eq(hud.window.kind, "faith", "挑完回到宗教窗口")
+
+
+func test_found_rite() -> void:
+	main.play_as("mercia")
+	var k: Person = hud.me()
+	k.piety = 5000.0
+	hud._open_faith_window()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name == "立新教派":
+			hud._do_action(i)
+			break
+	eq(hud.window.kind, "rite")
+	no_meta("立新教派")
+	check(not hud.window.rows[0].ok, "还没改")
+	eq(hud.window.rows.size(), 9, "一页放得下")
+	click_hud(hud._win_row_rect(2).get_center())
+	has_text(hud.window.rows[2].name, "男女平等")
+	click_hud(hud._win_row_rect(6).get_center())
+	check(hud.window.rows[0].ok, hud.window.rows[0].why)
+	click_hud(hud._win_row_rect(0).get_center())
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(hud.popup.get("kind", ""), "rite_name", "给教派起名")
+	no_meta("给教派起名")
+	hud.name_edit.text = "塔姆沃思教派"
+	click_hud(Hud.NAME_OK.get_center())
+	check(hud.popup.is_empty())
+	eq(Rites.rite_name(k.own_rite()), "塔姆沃思教派")
+	check(k.equal_rite())
+	map.set_mode(MapView.Mode.FAITH)
+	check(map.overlay._groups().any(func(g: Dictionary) -> bool: return g.text == "塔姆沃思教派"), "地图上有它")
+	hud._open_realm_window()
+	hud._open_window("grant", 0, {"county": world.lands_of(k).filter(func(c: Dictionary) -> bool: return c.id != world.realms.mercia.capital)[0].id})
+	check(hud.window.rows.any(func(r: Dictionary) -> bool: return r.person.female), "能封给女人")
+
+
+func test_excommunicate_action() -> void:
+	main.play_as("wessex")
+	var k: Person = hud.me()
+	k.piety = 1000.0
+	var t := world.ruler("mercia")
+	t.traits = ["adulterer", "sadistic"]
+	t.piety = 0.0
+	hud.show_person(t.id)
+	hud._open_actions()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name == "请教会逐出他":
+			hud._do_action(i)
+			hud._do_action(i)
+			break
+	check(Church.is_out(t))
+	hud.show_person(t.id)
+	main.handle_events([{"type": "excommunicated", "person": k.id, "by": t.id, "day": main.clock.day}])
+	eq(hud.popup.get("title", ""), "你被逐出了教会")
+	no_meta("被逐出教会")
+
+
+# ---- 活动 (第 18 块) ----
+
+## 点名字以这个开头的那一行
+func tap(prefix: String) -> bool:
+	var i := row_named(prefix)
+	return i >= 0 and click_row(hud.window.rows[i].name)
+
+
+func test_acts_window() -> void:
+	main.new_game({"wars": "off"}, 5)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("wessex")
+	var ac := world.activities
+	var m: Person = hud.me()
+	m.gold = 300.0
+	check(click_hud(Hud.BOTTOM_ROW[4][0]), "左下角最右边的「活动」")
+	eq(hud.window.get("kind", ""), "acts")
+	no_meta("活动")
+	eq(row_names(), ["宴会", "打猎", "朝圣"])
+	click_row("打猎")
+	eq(hud.window.kind, "act_plan")
+	no_meta("安排打猎")
+	tap("在哪里")
+	eq(hud.window.kind, "act_place")
+	no_meta("在哪里")
+	var j := -1
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name != world.by_id[hud.act_draft.place].name and world.activities.trip_days(m, world.activities.places(m, "hunt")[i]) > 0.0:
+			j = i
+	var where: String = world.activities.places(m, "hunt")[j]
+	hud._choose_row(j)
+	eq(hud.act_draft.place, where)
+	eq(hud.window.kind, "act_plan")
+	tap("排场")
+	eq(int(hud.act_draft.style), 1)
+	tap("护卫")
+	eq(hud.act_draft.kit, ["guards"])
+	tap("护卫")
+	eq(hud.act_draft.kit, [])
+	tap("请 ")
+	eq(hud.window.kind, "act_guests")
+	no_meta("请谁")
+	var n: int = hud.act_draft.guests.size()
+	hud._choose_row(0)
+	eq(hud.act_draft.guests.size(), n - 1, "不请他了")
+	hud._open_window("act_plan")
+	var gold := m.gold
+	tap("发请帖")
+	check(ac.current(m).is_empty(), "点一下还不算")
+	tap("发请帖")
+	var a := ac.current(m)
+	check(not a.is_empty(), "办起来了")
+	eq(a.place, where)
+	check(m.gold < gold)
+	eq(hud.window.kind, "acts")
+	no_meta("在路上")
+	has_text(hud._status_line(m), world.by_id[where].name + "打猎的路上")
+	check(hud.alerts_now().any(func(x: Dictionary) -> bool: return x.kind == "act"))
+	map.focus(world.by_id[where].seat, 1.0)
+	map.overlay.queue_redraw()
+	tap("心思")
+	eq(hud.window.kind, "act_target")
+	no_meta("心思")
+	hud._choose_row(1)
+	eq(a.intent, "friend")
+	click_row("不办了")
+	click_row("不办了")
+	check(ac.current(m).is_empty())
+
+
+func test_invited() -> void:
+	main.new_game({"wars": "off"}, 5)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("wessex")
+	var ac := world.activities
+	var m: Person = hud.me()
+	var foe := world.ruler("mercia")
+	foe.gold = 200.0
+	var ev := []
+	var r := ac.host(foe, "feast", world.realms.mercia.capital, 0, [], [m.id], world.today, ev)
+	check(r.ok, r.text)
+	main.handle_events(ev)
+	has_text(hud.popup.get("title", ""), "请你赴宴")
+	hud.popup.on_yes.call()
+	hud.close_popup()
+	check(not m.journey.is_empty(), "上路了")
+	eq(ac.current(m).id, r.act)
+	hud._open_acts()
+	no_meta("去赴宴")
+	check(row_names().has("先走"))
+	main.handle_events([{"type": "act_end", "kind": "feast", "host": foe.id, "place": "伦敦", "lines": ["威望 +10, 压力 -20"], "day": world.today}])
+	has_text(hud.popup.get("title", ""), "散场")
+	hud.close_popup()
+	main.handle_events([{"type": "act_home", "day": world.today}, {"type": "act_cancel", "kind": "feast", "host": foe.id, "who": [m.id], "why": "打仗了", "day": world.today}])
+	check(hud._notes.any(func(x: Array) -> bool: return x[0].contains("到家了")))
+
+
+## 活动里和路上的每一件事都弹一遍: 字合规矩, 每个办法都能选
+func test_activity_events_popup() -> void:
+	main.new_game({"wars": "off"}, 5)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("wessex")
+	var m: Person = hud.me()
+	var foe := world.ruler("mercia")
+	for d in ActivityEvents.defs() + [ActivityEvents._robbers(), ActivityEvents._storm(), ActivityEvents._fog(), ActivityEvents._flood(), ActivityEvents._pedlar(), ActivityEvents._well(), ActivityEvents._known(), ActivityEvents._fork()]:
+		for i in d.options.size():
+			m.gold = 100.0
+			m.traits = m.traits.filter(func(t: String) -> bool: return not t in World.WOUNDS)
+			m.journey = {"act": 1, "to": "dorset", "path": [["dorset", 5.0, false]], "leg": 0.0, "at": "wiltshire", "back": false, "kit": [], "kind": "hunt"}
+			var act := {"id": 1, "kind": "feast", "host": foe.id if d.get("host", true) == false else m.id, "place": "dorset", "site": "", "guests": [], "host_here": true, "lines": [], "game": "", "style": 0}
+			var c := {"w": world, "me": m, "day": world.today, "events": [], "act": act, "who": foe.id, "where": "多塞特"}
+			var s := world.story.build(d, c)
+			main.handle_events([{"type": "story", "story": s, "day": world.today}])
+			if i == 0:
+				no_meta("事件「%s」" % d.title)
+			hud.close_popup()
+			if i < s.options.size():
+				check(world.story.choose(s, i) != "", "%s 第 %d 个办法有结果" % [d.title, i + 1])
+			check(m.alive, d.title)
+	var q := ActivityEvents.quarry(world, m, {"id": 1, "kind": "hunt", "host": m.id, "place": "dorset", "site": "", "guests": [], "host_here": true, "lines": [], "game": "", "style": 1}, world.today)
+	eq(q.options.size(), 4)
+	world.story.choose(q, 1)
+	eq(q.ctx.act.game, "deer")
+	m.journey = {}
+
+
+func test_strain_shown() -> void:
+	main.play_as("wessex")
+	var m: Person = hud.me()
+	m.traits = ["greedy", "compassionate"]
+	var v: Person = world.vassals_of(m)[0]
+	hud.show_person(v.id)
+	hud._open_actions()
+	for r in hud.window.rows:
+		if r.name == "送礼" or r.name == "关进大牢":
+			has_text(r.desc, "你压力 +")
+
+
+func test_faith_map_mode() -> void:
+	click_hud(Hud.MODE_SMALL[5])
+	eq(map.mode, MapView.Mode.FAITH)
+	var texts: Array = map.overlay._groups().map(func(g: Dictionary) -> String: return g.text)
+	for t in ["罗马教派", "海岛教派", "北欧旧神"]:
+		check(texts.has(t), "地图上写着" + t)
+
+
+func test_concubine_window() -> void:
+	main.play_as("orkney")
+	var k: Person = hud.me()
+	k.birth_day = main.clock.day - 30 * GameDate.YEAR_DAYS
+	hud.show_person(k.id)
+	check(hud._person_buttons(k).any(func(b: Array) -> bool: return b[0] == "纳妾"))
+	hud._open_window("match", 0, {"concubine": true})
+	check(hud.window.rows.size() >= 3)
+	for r in hud.window.rows:
+		check(r.person.age(main.clock.day) >= 18, "都满 18 岁")
+	check(hud.window.rows[0].acc.total > 0, "有肯的")
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(k.concubines.size(), 1)
+	main.play_as("wessex")
+	check(not hud._person_buttons(hud.me()).any(func(b: Array) -> bool: return b[0] == "纳妾"), "基督徒没有这个按钮")
+
+
+func test_divorce_action() -> void:
+	main.play_as("mercia")
+	var k: Person = hud.me()
+	var s := k.living_spouse()
+	hud.show_person(s.id)
+	var find := func() -> Dictionary: return hud._actions_for(s).filter(func(a: Dictionary) -> bool: return a.name == "离婚")[0]
+	check(not find.call().ok, "没有理由不能离")
+	s.traits.append("adulterer")
+	hud._open_actions()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].name == "离婚":
+			hud._do_action(i)
+			hud._do_action(i)
+			break
+	check(not k.married(), "离了")
+
+
+func test_baptism_popup() -> void:
+	main.play_as("great_army")
+	var k: Person = hud.me()
+	k.prestige = 9999.0
+	k.gold = 100.0
+	var foe := world.ruler("mercia")
+	for answer in [1, 0]:
+		var war := world.warfare.war_between(k.id, foe.id)
+		if war.is_empty():
+			world.warfare.truces.clear()
+			var opts := world.warfare.cb_options(k, foe).filter(func(o: Dictionary) -> bool: return o.ok)
+			if opts.is_empty():
+				foe = world.ruler("northumbria")
+				war = world.warfare.war_between(k.id, foe.id)
+				if war.is_empty():
+					opts = world.warfare.cb_options(k, foe).filter(func(o: Dictionary) -> bool: return o.ok)
+			if war.is_empty():
+				check(not opts.is_empty(), "能开战")
+				world.warfare.declare(k, opts[0], main.clock.day, [])
+				war = world.warfare.war_between(k.id, foe.id)
+		while not hud.popup.is_empty():
+			hud.close_popup()
+		main.handle_events([{"type": "baptism_ask", "war": war.id, "winner": foe.id, "day": main.clock.day}])
+		eq(hud.popup.get("kind", ""), "ask")
+		no_meta("要你受洗")
+		click_hud(Hud.ASK_BUTTONS[answer].get_center())
+		check(not world.warfare.wars.has(war), "仗打完了")
+		eq(k.own_rite(), "roman" if answer == 0 else "norse")
+
+
+func test_force_baptism_row() -> void:
+	main.play_as("northumbria")
+	var war := world.warfare.war_between(hud.player_id, world.ruler("great_army").id)
+	check(not war.is_empty(), "开局就在打")
+	var row: Dictionary = hud._war_rows(hud.me(), int(war.id)).filter(func(r: Dictionary) -> bool: return r.name == "逼他受洗")[0]
+	check(not row.ok, "还没打赢")
+	var dane := world.ruler("great_army")
+	row.do.call([])
+	eq(dane.own_rite(), "roman")
+
+
+func test_faction_window() -> void:
+	main.play_as("wessex")
+	hud._open_factions_window()
+	check(hud.window.rows.is_empty(), "没有派系")
+	var f := angry_faction()
+	f.discontent = 50.0
+	hud._update_alerts()
+	check(hud.alerts.any(func(a: Dictionary) -> bool: return a.kind == "faction"), "提醒派系快闹事了")
+	hud._open_factions_window()
+	eq(hud.window.rows.size(), 1)
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(hud.window.kind, "faction", "点开看这个派系")
+	eq(hud.window.rows.size(), f.members.size(), "列出参加的人")
+	no_meta("派系窗口")
+
+
+func test_ultimatum_yes() -> void:
+	main.play_as("wessex")
+	var f := angry_faction()
+	var v: Person = world.people[f.leader]
+	main.handle_events([{"type": "ultimatum", "faction": f.id, "realm": f.realm, "day": main.clock.day}])
+	eq(hud.popup.get("title", ""), "最后通牒")
+	click_hud(Hud.ASK_BUTTONS[0].get_center())
+	eq(v.contract, 0, "答应了: 合同降一档")
+	check(world.warfare.wars_of(hud.player_id).is_empty())
+
+
+func test_ultimatum_no_starts_war() -> void:
+	main.play_as("wessex")
+	var f := angry_faction()
+	main.handle_events([{"type": "ultimatum", "faction": f.id, "realm": f.realm, "day": main.clock.day}])
+	click_hud(Hud.ASK_BUTTONS[1].get_center())
+	eq(hud.popup.get("title", ""), "打内战了")
+	hud.close_popup()
+	var war: Dictionary = world.warfare.wars_of(hud.player_id)[0]
+	hud._open_war(int(war.id))
+	has_text(hud._war_title(war), "造反的封臣")
+	check(not row_names().any(func(n: String) -> bool: return n.begins_with("花钱求和")), "造反的不收钱")
+	hud._open_factions_window()
+	has_text(hud.window.rows[0].name, "造反", "派系窗口里也看得到")
+
+
+func test_ultimatum_claimant_ends_game() -> void:
+	main.play_as("wessex")
+	var k := hud.me()
+	var q: Person = world.people["alfred"]
+	q.claims = ["realm:wessex"]
+	var vs := world.vassals_of(k).filter(func(v: Person) -> bool: return v.adult(main.clock.day))
+	k.dread = 0.0
+	vs[0].memories = []
+	vs[0].traits = []  # 怯懦的人吓坏了拉不了派系
+	vs[0].remember(k.id, "测试", -90, main.clock.day + 9999)
+	check(world.factions.create(vs[0], "claimant", q.id, main.clock.day, []).ok)
+	var f := world.factions.faction_of(vs[0].id)
+	main.handle_events([{"type": "ultimatum", "faction": f.id, "realm": f.realm, "day": main.clock.day}])
+	click_hud(Hud.ASK_BUTTONS[0].get_center())
+	eq(hud.popup.get("title", ""), "你的王位被抢走了")
+	hud.close_popup()
+	eq(hud.player_id, "", "可以换一个人")
+
+
+func test_vassal_makes_faction() -> void:
+	main.play_as("wulfhere_wiltshire")
+	var m := hud.me()
+	m.traits = []  # 怯懦的人永远吓坏了, 拉不了派系
+	m.contract = 1
+	hud._open_factions_window()
+	check(row_names().has("拉派系: 争取少交") and row_names().has("拉派系: 独立"), "封臣能自己拉派系")
+	check(click_row("拉派系: 独立"))
+	var f := world.factions.faction_of(m.id)
+	eq(f.get("kind", ""), "independence")
+	hud._open_faction(int(f.id))
+	check(row_names().has("送最后通牒"), "带头的能送最后通牒")
+	check(click_row("退出"))
+	check(world.factions.faction_of(m.id).is_empty())
+
+
+func test_vassal_leads_revolt() -> void:
+	main.play_as("wulfhere_wiltshire")
+	var m := hud.me()
+	var k := world.liege_of(m)
+	k.traits = ["brave", "arrogant", "stubborn"]
+	m.traits = []
+	m.contract = 1
+	world.factions.create(m, "independence", "", main.clock.day, [])
+	var f := world.factions.faction_of(m.id)
+	hud._open_faction(int(f.id))
+	check(click_row("送最后通牒"))
+	check(click_row("送最后通牒"), "点两次")
+	check(not world.warfare.wars_of(m.id).is_empty() or m.realm != "", "国王不答应就打起来, 答应就独立")
+	hud._open_army_window()
+	hud._update_alerts()
+
+
+# ---- 生活方式 (第 12 块) ----
+
+func test_life_window() -> void:
+	main.play_as("mercia")
+	var m := hud.me()
+	var n := Lifestyle.by_age(m.age(main.clock.day))
+	eq(Lifestyle.total_points(m), n, "开局的点数自己挑")
+	check(hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "way"), "提醒挑重点")
+	check(hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "perk" and a.count == n), "提醒能学技能")
+	click_hud(Vector2(1898, Hud.RIGHT_MENU_Y[6]))
+	eq(hud.window.get("kind", ""), "life")
+	click_hud(hud._win_tab_rect(1, 5).get_center())
+	eq(hud.window.tab, 1, "换到军事")
+	click_hud(hud.life_way_rect(2).get_center())
+	eq(m.way, "strategy", "第一次挑重点点一下就行")
+	click_hud(hud.life_way_rect(0).get_center())
+	eq(m.way, "strategy", "五年里不能换")
+	has_text(hud._toast, "才能换")
+	var first := hud.life_perk_rect(0, 3, 0).get_center()
+	click_hud(first)
+	eq(m.perks.size(), 0, "点一下还没学")
+	has_text(hud._toast, "再点一次")
+	click_hud(first)
+	eq(m.perks, ["strategist0"])
+	eq(Lifestyle.total_points(m), n - 1)
+	click_hud(hud.life_perk_rect(0, 3, 8).get_center())
+	has_text(hud._toast, "要先学")
+	click_hud(hud.life_reset_rect().get_center())
+	click_hud(hud.life_reset_rect().get_center())
+	eq(m.perks.size(), 0, "洗掉了")
+	check(m.perks_reset)
+	no_meta("生活方式窗口")
+	click_hud(Vector2(22, Hud.LEFT_SQUARES_Y[0]))
+	eq(hud.window.get("kind", ""), "life", "头像左边的蜡烛也能打开")
+
+
+func test_life_actions() -> void:
+	main.play_as("wessex")
+	var m := hud.me()
+	m.points = {"any": 40}
+	m.gold = 500.0
+	var q := world.ruler("mercia")
+	hud.show_person(q.id)
+	hud._open_actions()
+	check(not row_names().has("交朋友"), "没学就没有")
+	for t in ["patriarch", "schemer", "diplomat"]:
+		for i in 9:
+			check(world.lifestyle.learn(m, Lifestyle.perk_id(t, i)).ok)
+	hud._open_actions()
+	for n in ["交朋友", "造把柄", "绑架", "买停战"]:
+		check(row_names().has(n), n)
+	check(click_row("交朋友"))
+	eq(world.intrigue.scheme_on(m.id, "friend", q.id).get("target", ""), q.id)
+	hud._open_schemes_window()
+	check(row_names().has("跟%s交朋友" % q.name), str(row_names()))
+	no_meta("阴谋窗口")
+	hud.show_person(q.id)
+	hud._open_actions()
+	click_row("绑架")
+	click_row("绑架")
+	eq(hud.window.get("kind", ""), "scheme", "点两次, 打开这个阴谋")
+	world.lifestyle.befriend(m, q)
+	hud.show_person(m.id)
+	check(hud._family.has(q.id), "朋友在家人那一排")
+	check(hud._person_badges(m).has("life_schemer"), "特点显示出来")
+
+
+func test_life_messages() -> void:
+	main.play_as("wessex")
+	var m := hud.me()
+	var q := world.ruler("mercia")
+	var day: int = main.clock.day
+	m.doom = day + 300
+	main.handle_events([{"type": "foretold", "person": m.id, "day": day}])
+	eq(hud.popup.get("title", ""), "你知道自己时候到了")
+	hud.close_popup()
+	main.handle_events([{"type": "abduct", "owner": q.id, "target": m.id, "ok": true, "found": true, "blocked": false, "chance": 50, "day": day}])
+	eq(hud.popup.get("title", ""), "你被绑架了")
+	hud.close_popup()
+	for e in [{"type": "perk_point", "person": m.id, "path": "martial"}, {"type": "life_scheme", "kind": "friend", "owner": m.id, "target": q.id, "ok": true},
+			{"type": "life_scheme", "kind": "hook", "owner": q.id, "target": m.id, "ok": false}, {"type": "pact", "a": q.id, "b": world.ruler("alba").id},
+			{"type": "martyr", "owner": q.id, "target": m.id, "lover": world.ruler("alba").id, "found": true}]:
+		e.day = day
+		hud._notes.clear()
+		main.handle_events([e])
+		eq(hud._notes.size(), 1, e.type)
+	hud.show_popup({"kind": "story", "story": world.story.build(LifeEvents.defs()[0], {"w": world, "me": m, "day": day, "events": []})})
+	no_meta("生活方式的事件")
+	hud._pick_story(1)
+	check(hud.popup.is_empty())
+
+
+func test_pact_ask() -> void:
+	main.play_as("wessex")
+	var q := world.ruler("alba")
+	for yes in [false, true]:
+		main.handle_events([{"type": "pact_ask", "owner": q.id, "target": hud.player_id, "day": main.clock.day}])
+		has_text(hud.popup.get("title", ""), "想跟你结盟")
+		no_meta("结盟的窗口")
+		click_hud(Hud.ASK_BUTTONS[0 if yes else 1].get_center())
+		eq(world.allies("wessex").has("alba"), yes)
+	has_text(hud._toast, world.realm_name("alba"))
+
+
+func test_became_vassal() -> void:
+	main.play_as("gwent")
+	var m := hud.me()
+	var ev := []
+	world.subjugate(m, world.ruler("mercia"), main.clock.day, ev)
+	main.handle_events(ev)
+	eq(hud.popup.get("title", ""), "你成了封臣")
+	hud.close_popup()
+	eq(hud.player, "mercia", "接着玩封臣")
+	check(world.is_landed(hud.me()))
+	hud._open_realm_window()
+	hud._open_army_window()
+	hud._open_council_window()
+	for i in 3:
+		main.handle_events(world.advance(30, main.clock.day + 30 * (i + 1)))
+
+
+# ---- 领地建设 (第 15 块) ----
+
+func test_land_window() -> void:
+	main.play_as("wessex")
+	var m := hud.me()
+	m.gold = 400.0
+	var c: Dictionary = world.by_id.hampshire
+	main._on_county_clicked(c.index)
+	click_hud(Vector2(400, 915))
+	eq(hud.window.get("kind", ""), "land", "领地窗口里点「聚落和建筑」")
+	check(row_names().has("村庄") and row_names().has("港口"), str(row_names()))
+	no_meta("聚落窗口")
+	check(click_row("村庄"))
+	eq(hud.window.kind, "land_district")
+	check(row_names().has("麦田"))
+	no_meta("一个区的窗口")
+	check(click_row("麦田"))
+	eq(hud.window.kind, "land", "盖上以后回到聚落窗口")
+	eq(c.places[0].work.get("id", ""), "field")
+	check(absf(m.gold - 370.0) < 0.5, "花了 30 金币: %.1f" % m.gold)
+	check(row_names().has("正在盖: 麦田"))
+	click_row("正在盖: 麦田")
+	check(click_row("正在盖: 麦田"), "点两次不盖了")
+	check(c.places[0].work.is_empty())
+	click_hud(hud._win_tab_rect(1, 3).get_center())
+	eq(hud.window.tab, 1, "建新聚落")
+	click_row("建一座堡寨")
+	check(click_row("建一座堡寨"))
+	eq(c.founding.get("kind", ""), "burh")
+	check(row_names().has("正在建: 汉普郡堡寨"), str(row_names()))
+
+
+func test_land_new_district() -> void:
+	main.play_as("wessex")
+	var m := hud.me()
+	m.gold = 400.0
+	var c: Dictionary = world.lands_of(m).filter(func(x: Dictionary) -> bool: return x.id != "hampshire")[0]
+	hud._open_land(c.id)
+	check(click_row("空地"))
+	eq(hud.window.kind, "land_new")
+	eq(hud.window.rows.size(), Land.DISTRICTS.size() - 1, "除了村庄都列出来")
+	check(click_row("住宅"))
+	eq(c.places[0].work.get("id", ""), "housing")
+	hud._update_alerts()
+	check(hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "build"), "有钱有空地就提醒")
+	main.handle_events([{"type": "built", "county": c.id, "place": 0, "text": "盖好了", "payer": m.id, "day": main.clock.day}])
+	eq(hud._notes[0][0], "盖好了")
+
+
+func test_land_before_choosing() -> void:
+	main._on_county_clicked(world.by_id.london.index)
+	hud._open_county_land()
+	eq(hud.window.get("kind", ""), "land", "还没选人也能看")
+	hud.close_window()
+	var q := world.ruler("mercia")
+	main.play_as("wessex")
+	hud._open_land(world.lands_of(q)[0].id)
+	for r in hud.window.rows:
+		r.do.call([])  # 别人的地: 看得到, 盖不了
+		hud._open_land(world.lands_of(q)[0].id)
+	hud._open_window("land_new", 0, {"county": world.lands_of(q)[0].id, "place": 0})
+	check(hud.window.rows.all(func(r: Dictionary) -> bool: return not r.ok), "别人的地盖不了")
+
+
+func test_realm_window_opens_capital() -> void:
+	main.play_as("wessex")
+	hud._open_realm_window()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].type == "county" and hud.window.rows[i].capital:
+			hud._choose_row(i)
+			break
+	eq(hud.window.get("kind", ""), "land")
+	eq(hud.window.get("county", ""), world.realms.wessex.capital)
+
+
+# ---- 市场 (第 15 块第二版) ----
+
+func test_market_window() -> void:
+	main.play_as("wessex")
+	var tr := world.trade
+	hud._open_realm_window()
+	for i in hud.window.rows.size():
+		if hud.window.rows[i].type == "markets":
+			hud._choose_row(i)
+			break
+	eq(hud.window.get("kind", ""), "markets", "领地窗口里有市场")
+	eq(hud.window.rows.size(), 3, "威塞克斯、肯特、萨塞克斯")
+	no_meta("市场列表")
+	check(click_row("威塞克斯的市场"))
+	eq(hud.window.kind, "market")
+	no_meta("一个市场")
+	check(click_row("市场税 2%"))
+	eq(int(tr.tolls.wessex), 3, "点一下加 1%")
+	eq(hud.window.kind, "market", "还在市场窗口")
+	check(click_row("跟别的市场连起来"))
+	eq(hud.window.kind, "market_link")
+	no_meta("连哪个市场")
+	check(click_row("萨塞克斯"))
+	eq(tr.links.size(), 1)
+	eq(hud.window.kind, "market", "连上以后回到市场")
+	check(row_names().has("断开跟萨塞克斯的调货"), str(row_names()))
+	check(not hud.window.rows[-1].ok, "小国王只能连一条")
+	click_row("断开跟萨塞克斯的调货")
+	check(click_row("断开跟萨塞克斯的调货"), "点两次断开")
+	eq(tr.links.size(), 0)
+
+
+func test_market_of_others() -> void:
+	main.play_as("wessex")
+	hud._open_land("hampshire")
+	click_hud(Hud.MATCH_MATRI.get_center())
+	eq(hud.window.get("kind", ""), "market", "聚落窗口里点「市场」")
+	hud._open_market("munster")
+	for r in hud.window.rows:
+		check(not r.ok, "别国的市场只能看: " + r.name)
+	main.handle_events([{"type": "road", "realm": "wessex", "text": "路修好了", "day": main.clock.day}, {"type": "link_lost", "a": "wessex", "b": "kent", "day": main.clock.day}])
+	check(hud._notes.any(func(n: Array) -> bool: return n[0] == "路修好了"))
+	check(hud._notes.any(func(n: Array) -> bool: return n[0].contains("连不上")))
+	hud.show_person(world.ruler("munster").id)
+	hud.close_window()
+
+
+# ---- 常备兵、骑士、雇佣兵 (第 17 块) ----
+
+func test_army_tabs() -> void:
+	main.play_as("wessex")
+	var tr := world.troops
+	var m := hud.me()
+	m.gold = 500.0
+	hud._open_army_window()
+	no_meta("军队")
+	click_hud(hud._win_tab_rect(1, 4).get_center())
+	eq(hud.window.tab, 1)
+	no_meta("常备兵")
+	var n := tr.of(m).size()
+	eq(hud.window.rows.size(), n + 1, "一队一行, 加上招新的")
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(hud.window.kind, "reg")
+	no_meta("一队兵")
+	var was := int(tr.of(m)[0].size)
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(int(tr.of(m)[0].size), was + 1, "扩了一倍")
+	eq(hud.window.kind, "army")
+	eq(hud.window.tab, 1, "回到常备兵")
+	click_hud(hud._win_row_rect(0).get_center())
+	click_row("解散这一队")
+	eq(tr.of(m).size(), n, "点一下还不算")
+	click_row("解散这一队")
+	eq(tr.of(m).size(), n - 1)
+	click_row("招一队新的")
+	eq(hud.window.kind, "recruit")
+	no_meta("招兵")
+	check(click_row("弓箭手, 20 金币"), str(row_names()))
+	eq(tr.of(m).size(), n)
+	eq(tr.of(m)[n - 1].type, "bow")
+
+
+func test_knight_tab() -> void:
+	main.play_as("wessex")
+	var tr := world.troops
+	var m := hud.me()
+	hud._open_window("army", 2)
+	no_meta("骑士")
+	var first: Person = tr.knights_of(m)[0]
+	eq(hud.window.rows[0].person, first)
+	click_hud(hud._win_row_rect(0).get_center())
+	check(not tr.knights_of(m).has(first), "点一下不让他上场")
+	eq(hud.window.tab, 2)
+	var i := -1
+	for k in hud.window.rows.size():
+		if hud.window.rows[k].person == first:
+			i = k
+	has_text(hud.window.rows[i].desc, "你不让他上场")
+	hud._choose_row(i)
+	check(tr.knights_of(m).has(first), "再点一下点名上场")
+
+
+func test_band_tab() -> void:
+	main.play_as("wessex")
+	var tr := world.troops
+	var m := hud.me()
+	m.gold = 300.0
+	hud._open_window("army", 3)
+	no_meta("雇佣兵")
+	eq(hud.window.rows.size(), Troops.BANDS.size())
+	click_hud(hud._win_row_rect(3).get_center())
+	eq(tr.hired(m).size(), 0, "点一下还不算")
+	click_hud(hud._win_row_rect(3).get_center())
+	eq(tr.hired(m), ["man"])
+	eq(m.gold, 260.0)
+	no_meta("雇了")
+	main.handle_events([{"type": "band_ask", "band": "man", "day": main.clock.day}])
+	eq(hud.popup.get("kind", ""), "ask")
+	var until: int = tr.bands.man.until
+	hud.popup.on_yes.call()
+	eq(int(tr.bands.man.until), until + 3 * GameDate.YEAR_DAYS, "续了三年")
+	hud.close_popup()
+	main.handle_events([{"type": "band_left", "band": "man", "day": main.clock.day}])
+	check(hud._notes.any(func(x: Array) -> bool: return x[0].contains("回家了")))
+
+
+func test_battle_row() -> void:
+	main.new_game({"wars": "off"}, 3)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("wessex")
+	var wf := world.warfare
+	var m := hud.me()
+	var foe := world.ruler("mercia")
+	world.troops.regs[m.id] = [{"type": "spear", "size": 1, "men": 100.0, "fled": 0.0}]
+	world.troops.regs[foe.id] = [{"type": "heavy", "size": 1, "men": 100.0, "fled": 0.0}]
+	wf.declare(m, {"cb": "punitive", "target": "", "targets": [], "claimant": "", "cost": 0.0, "label": "x", "defender": foe.id, "ok": true, "why": "", "truce": false}, world.today, [], true)
+	for p in [m, foe]:
+		wf.raise(p, world.today)
+		wf.army_of(p.id).loc = "oxford"
+		wf.army_of(p.id).gather = 0
+	wf._check_battle(wf.army_of(m.id), world.today, [])
+	hud._open_window("army", 0)
+	var r: Dictionary = hud.window.rows[0]
+	check(r.name.begins_with("这一仗"), r.name)
+	has_text(r.desc, "你的长矛兵少打 45%")
+	no_meta("打仗时的军队窗口")
+	map.hovered_army = int(wf.army_of(m.id).id)
+	hud.redraw()
+
+
+# ---- 王朝 (第 16 块) ----
+
+func test_dynasty_window() -> void:
+	main.play_as("wessex")
+	var dy := world.dynasties
+	check(click_hud(Vector2(1898, Hud.RIGHT_MENU_Y[9])))
+	eq(hud.window.get("kind", ""), "dynasty")
+	check(row_names().has("塞尔迪克家族"), str(row_names()))
+	no_meta("王朝")
+	click_hud(hud._win_tab_rect(1, 4).get_center())
+	eq(hud.window.tab, 1)
+	no_meta("传承")
+	hud._pick_legacy("war", 0)
+	has_text(hud._toast, "名望不够")
+	dy.all.cerdicing.renown = 9000.0
+	check(hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "legacy"), "有提醒")
+	hud._open_dynasty_window(1)
+	click_hud(hud.legacy_rect(0, 0).get_center())
+	eq(dy.learned("cerdicing", "war"), 0, "点一下还不算")
+	click_hud(hud.legacy_rect(0, 0).get_center())
+	eq(dy.learned("cerdicing", "war"), 1)
+	eq(hud.window.tab, 1)
+	for i in 3:
+		hud._pick_legacy("blood", i)
+		hud._pick_legacy("blood", i)
+	hud._pick_legacy("blood", 3)
+	eq(hud.window.kind, "look")
+	no_meta("家族相")
+	click_row("聪明")
+	check(click_row("聪明"), "点两次")
+	eq(dy.all.cerdicing.look, "intellect_good_1")
+	eq(hud.window.kind, "dynasty")
+	click_hud(hud._win_tab_rect(2, 4).get_center())
+	no_meta("族人")
+	check(hud.window.rows.size() >= 4)
+	click_hud(hud._win_tab_rect(3, 4).get_center())
+	no_meta("恩怨")
+	hud._choose_row(0)
+	check(hud.window.house != "cerdicing", "点一家看那一家")
+	click_hud(Hud.BOTTOM_ROW[0][0])
+	eq(int(hud.window.tab), 2, "左下角的家族: 看族人")
+
+
+func test_marriage_news_when_realm_is_gone() -> void:
+	main.play_as("wessex")
+	var h := world.ruler("mercia")
+	main._on_marriage({"husband": h.id, "wife": h.spouse, "alliance": ["dublin_27", "wessex"], "history": "", "day": world.today})
+	check(hud._notes.size() > 0 and not hud._notes[-1][0].contains("同盟"), "有一国已经没了: 不说结盟")
+
+
+func test_kin_actions() -> void:
+	main.play_as("wessex")
+	hud.show_person("alfred")
+	hud._open_actions()
+	check(row_names().has("剥夺继承权") and row_names().has("当众谴责"), str(row_names()))
+	no_meta("对族人")
+	hud.show_person(world.ruler("mercia").id)
+	hud._open_actions()
+	check(not row_names().has("剥夺继承权"), "别家的人没有")
+
+
+func test_name_new_house() -> void:
+	main.play_as("gwynedd")
+	hud.show_popup({"kind": "house_name", "house": "merfyn"})
+	check(hud.name_edit != null)
+	hud._pick_typed("测试家族")
+	eq(world.house_name("merfyn"), "测试家族")
+	check(hud.popup.is_empty())
+
+
+# ---- 文化 (第 14 块) ----
+
+func test_culture_window() -> void:
+	main.play_as("mercia")
+	var cu := world.cultures
+	eq(cu.head_of("anglo_saxon"), hud.me(), "麦西亚的地最多, 是盎格鲁-撒克逊的文化首领")
+	hud._open_culture_window()
+	eq(hud.window.get("kind", ""), "culture")
+	check(row_names().has("贤人会议") and row_names().has("精神: 重文书"), str(row_names()))
+	no_meta("传统")
+	click_hud(hud._win_tab_rect(1, 4).get_center())
+	eq(hud.window.tab, 1)
+	no_meta("发明")
+	hud._choose_row(2)
+	eq(hud.window.tab, 1, "挑了发明还在这一页")
+	check(cu.all.anglo_saxon.focus != "")
+	check(hud.window.rows.any(func(r: Dictionary) -> bool: return r.name.contains("专心学")))
+	click_hud(hud._win_tab_rect(2, 4).get_center())
+	no_meta("别的文化")
+	hud._choose_row(0)
+	check(hud.window.culture != "anglo_saxon", "点一族看那一族的文化")
+	hud._open_culture_window(3)
+	no_meta("学话")
+	check(click_row("学诺斯话"))
+	eq(hud.me().learning.get("lang", ""), "norse")
+	hud.me().prestige = 1000.0
+	hud._open_culture_window(0)
+	check(click_row("加一条传统"))
+	eq(hud.window.kind, "tradition")
+	no_meta("加传统")
+	click_row("老矿工")
+	check(click_row("老矿工"), "点两次加上")
+	eq(cu.all.anglo_saxon.adding.id, "miners")
+	eq(int(hud.me().prestige), 500)
+	eq(hud.window.kind, "culture")
+	check(row_names().has("正在传开: 老矿工"))
+
+
+func test_culture_not_head() -> void:
+	main.play_as("wessex")
+	hud._open_culture_window(1)
+	var before: String = world.cultures.all.anglo_saxon.focus
+	hud._choose_row(3)
+	eq(world.cultures.all.anglo_saxon.focus, before, "不是首领, 点了没用")
+	hud._open_window("tradition", 0, {"culture": "anglo_saxon"})
+	check(hud.window.rows.all(func(r: Dictionary) -> bool: return not r.ok))
+	check(not hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "invent"))
+	main.play_as("mercia")
+	world.cultures.all.anglo_saxon.focus = ""
+	hud._update_alerts()
+	check(hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "invent"), "首领没挑发明就提醒")
+	main.handle_events([{"type": "culture_news", "culture": "anglo_saxon", "text": "学会了", "day": main.clock.day}, {"type": "map_changed", "day": main.clock.day},
+			{"type": "tongue", "person": hud.player_id, "text": "会说了", "day": main.clock.day}])
+	check(hud._notes.any(func(n: Array) -> bool: return n[0] == "学会了"))
+	check(hud._notes.any(func(n: Array) -> bool: return n[0] == "会说了"))
+
+
+func test_promote_target() -> void:
+	main.play_as("great_army")
+	var m := hud.me()
+	if world.council.council_of(m).get("steward", {}).get("who", "") == "":
+		var c := world.council.candidates(m, "steward")
+		world.council.appoint(m, "steward", c[0], main.clock.day)
+	hud._open_window("council_task", 0, {"seat": "steward"})
+	check(row_names().has("推广文化"), str(row_names()))
+	check(world.council.set_task(m, "steward", "promote").ok)
+	hud._open_window("council_target", 0, {"seat": "steward"})
+	check(hud.window.rows.size() > 0)
+	has_text(hud.window.rows[0].desc, "盎格鲁-撒克逊人")
+	no_meta("推广到哪")
+	hud._choose_row(0)
+
+
+func test_culture_map() -> void:
+	click_hud(Hud.MODE_SMALL[4])
+	eq(main.map.mode, MapView.Mode.CULTURE)
+	main.map.show_all()
+	hud.redraw()
+
+
+func test_terrain_map() -> void:
+	click_hud(Hud.MODE_SMALL[3])
+	eq(map.mode, MapView.Mode.TERRAIN)
+	check(map.overlay._groups().is_empty())
+	hud.set_map_hover(world.by_id.badenoch.index)
+
+
+func test_county_mood_shown() -> void:
+	main._on_county_clicked(world.by_id.york.index)
+	has_text(hud._mood_spot.tooltip_text, "信仰不同", "约克的民心写着为什么低")

@@ -45,7 +45,165 @@ func _run() -> void:
 		k.stress = 150.0
 		hud.show_person(k.id)
 		await _frame()
-		for kind in ["realm", "army", "schemes", "decisions", "council"]:
+		for v in w.vassals_of(k).slice(0, 5):  # 派系: 让几个封臣拉一个
+			v.contract = 1
+			if w.factions.faction_of(v.id).is_empty():
+				w.factions.create(v, "liberty" if randf() < 0.7 else "independence", "", main.clock.day, [])
+		for f in w.factions.against(rid):
+			hud._open_faction(int(f.id))
+			await _frame()
+		k.points = {"any": 200}  # 生活方式: 五个方向都画, 学满几棵树, 互动里就有新的做法
+		k.xp = {"diplomacy": 999.0, "martial": 999.0, "stewardship": 999.0, "intrigue": 999.0, "learning": 999.0}
+		for t in Lifestyle.TREES:
+			for i in Lifestyle.NEEDS.size():
+				w.lifestyle.learn(k, Lifestyle.perk_id(t, i))
+		for i in Lifestyle.PATHS.size():
+			hud._open_window("life", i)
+			await _frame()
+		if not w.lands_of(k).is_empty():  # 领地建设: 聚落、每种区、新聚落
+			var home: Dictionary = w.lands_of(k)[0]
+			home.places[0].size = 950.0
+			for id in Land.DISTRICTS:
+				if not Land.has_district(home.places[0], id):
+					home.places[0].districts.append(Land._new_district(id))
+				home.places[0].districts[-1].lv = 2
+				for b in Land.DISTRICTS[home.places[0].districts[-1].id].builds:
+					home.places[0].districts[-1].builds[b] = 1 + randi() % 2
+			w.land.refresh(home)
+			for tab in 2:
+				hud._open_land(home.id, tab)
+				await _frame()
+				hud._turn_page(1)
+				await _frame()
+			for d in home.places[0].districts.size():
+				hud._open_window("land_district", 0, {"county": home.id, "place": 0, "d": d})
+				await _frame()
+			var other: Dictionary = w.lands_of(k)[-1]
+			hud._open_window("land_new", 0, {"county": other.id, "place": 0})
+			await _frame()
+			main._on_county_clicked(home.index)
+			await _frame()
+			main.close_panel()
+			for tab in 4:  # 文化: 四个标签, 每页都看
+				hud._open_culture_window(tab)
+				await _frame()
+				for turn in hud._win_pages() - 1:
+					hud._turn_page(1)
+					await _frame()
+			if k.house != "":  # 王朝: 四个标签, 挑家族相, 起名
+				var dy := w.dynasties
+				var dn := dy.dyn_of(k.house)
+				dy._entry(dn).head = k.id
+				dy.all[dn].renown = 99999.0
+				for t in Dynasties.TRACKS:
+					for i in 1 + randi() % 5:
+						dy.learn(k, t, "intellect_good_1")
+				for tab in 4:
+					hud._open_dynasty_window(tab)
+					await _frame()
+					for turn in hud._win_pages() - 1:
+						hud._turn_page(1)
+						await _frame()
+				hud._open_window("look")
+				await _frame()
+				hud.show_popup({"kind": "house_name", "house": k.house})
+				await _frame()
+				hud.close_popup()
+			hud._open_window("tradition", 0, {"culture": k.culture})
+			await _frame()
+			hud._turn_page(1)
+			await _frame()
+			hud._open_window("markets")  # 市场
+			await _frame()
+			for d in [home.duchy, "munster"]:
+				hud._open_market(d)
+				await _frame()
+			var ms := w.trade.markets_of(k)
+			if k.realm != "" and ms.size() > 1:
+				w.trade.link(k, ms[0], ms[1])
+				hud._open_market(ms[0])
+				await _frame()
+				hud._open_window("market_link", 0, {"duchy": ms[0]})
+				await _frame()
+			if w.council.set_task(k, "steward", "promote").ok:
+				hud._open_window("council_target", 0, {"seat": "steward"})
+				await _frame()
+			for seat in ["steward", "marshal"]:
+				w.council.set_task(k, seat, {"steward": "prosper", "marshal": "train"}[seat])
+				hud._open_window("council_target", 0, {"seat": seat})
+				await _frame()
+		if w.realm_order.size() > 1:
+			w.lifestyle.befriend(k, w.ruler(w.realm_order[(w.realm_order.find(rid) + 1) % w.realm_order.size()]))
+			hud.show_person(w.ruler(w.realm_order[(w.realm_order.find(rid) + 2) % w.realm_order.size()]).id)
+			hud._open_actions()
+			await _frame()
+			hud._open_window("declare")
+			await _frame()
+		k.stress = 150.0  # 活动 (第 18 块): 每种都安排一遍, 办一个, 每件事都弹
+		k.gold = 900.0
+		hud._open_acts()
+		await _frame()
+		for kind in w.activities.kinds(k):
+			hud._plan_act(kind)
+			hud.act_draft.style = randi() % 3
+			for what in ["act_plan", "act_place", "act_guests"]:
+				hud._open_window(what)
+				await _frame()
+		var spots: Array = w.activities.places(k, "feast")
+		if not spots.is_empty() and w.activities.problem(k, "feast") == "":
+			var got: Dictionary = w.activities.host(k, "feast", spots[spots.size() - 1], 1, [], w.activities.pick_guests(k, "feast", spots[spots.size() - 1], 1), main.clock.day, [])
+			if got.ok:
+				for what in ["acts", "act_target"]:
+					hud._open_window(what)
+					await _frame()
+				var act: Dictionary = w.activities.by_id(int(got.act))
+				for d in ActivityEvents.defs() + [ActivityEvents._robbers(), ActivityEvents._storm(), ActivityEvents._fog(), ActivityEvents._flood(), ActivityEvents._pedlar(), ActivityEvents._well(), ActivityEvents._known(), ActivityEvents._fork()]:
+					var guest: String = act.guests[randi() % act.guests.size()].id if not act.guests.is_empty() else k.id
+					main.handle_events([{"type": "story", "story": w.story.build(d, {"w": w, "me": k, "day": main.clock.day, "events": [], "act": act, "who": guest, "where": w.by_id[spots[0]].name}), "day": main.clock.day}])
+					await _frame()
+					hud.close_popup()
+				var quarry := ActivityEvents.quarry(w, k, {"id": 1, "kind": "hunt", "host": k.id, "place": spots[0], "site": "", "guests": [], "lines": [], "game": "", "style": 1}, main.clock.day)
+				main.handle_events([{"type": "story", "story": quarry, "day": main.clock.day}])
+				await _frame()
+				hud.close_popup()
+				w.activities.cancel(act, "打仗了", main.clock.day, [])
+		k.journey = {}
+		k.gold = 900.0  # 军队的四个标签、一队兵、招兵、雇船队、续约 (第 17 块)
+		for id in w.troops.bands:
+			if w.troops.hire(k, id).ok:
+				main.handle_events([{"type": "band_ask", "band": id, "day": main.clock.day}])
+				await _frame()
+				hud.close_popup()
+				break
+		w.warfare.raise(k, main.clock.day)
+		for i in 4:
+			hud._open_window("army", i)
+			await _frame()
+		if not w.troops.of(k).is_empty():
+			hud._open_window("reg", 0, {"reg": 0})
+			await _frame()
+		hud._open_window("recruit")
+		await _frame()
+		for kind in ["realm", "army", "schemes", "decisions", "council", "factions", "faith", "tenet", "court", "courtiers"]:
+			hud._open_window(kind)
+			await _frame()
+		if w.faith.can_keep(k) == "":
+			hud._open_window("match", 0, {"concubine": true})
+			await _frame()
+		hud.draft = {"doctrines": Rites.info(k.own_rite()).doctrines.duplicate(), "tenets": Rites.info(k.own_rite()).tenets.duplicate()}
+		for turn in 5:  # 立新教派: 每条都点几下, 各种写法都画到
+			hud._open_window("rite")
+			await _frame()
+			for i in range(1, hud.window.rows.size()):
+				hud.window.rows[i].do.call([])
+		k.gold = 300.0
+		for pos in Household.POSITIONS:  # 宫廷: 每个职位挑人, 再都填上
+			hud._open_window("court_pick", 0, {"pos": pos})
+			await _frame()
+			if randf() < 0.7:
+				w.household.appoint(k, pos, w.household.stranger(k, pos, randf() < 0.5, w.household.rng), main.clock.day)
+		w.household._arrive(k, main.clock.day, [])
+		for kind in ["court", "courtiers"]:
 			hud._open_window(kind)
 			await _frame()
 		for seat in Councils.SEATS:
@@ -70,7 +228,7 @@ func _run() -> void:
 				await _frame()
 				hud.close_window()
 		# 事件: 能出的都弹一遍
-		for d in StoryEvents.defs():
+		for d in StoryEvents.defs() + LifeEvents.defs():
 			var ctx := {"w": w, "me": k, "day": main.clock.day, "events": []}
 			if d.has("window"):
 				ctx.day = int(d.window[0])
@@ -108,7 +266,12 @@ func _run() -> void:
 			main.play_as(heir.id)
 		if m % 6 == 0:
 			var me: Person = hud.me()
-			for kind in ["realm", "army", "schemes", "decisions"]:
+			for i in range(1, 4):
+				hud._open_window("army", i)
+				await _frame()
+			hud._open_acts()
+			await _frame()
+			for kind in ["realm", "army", "schemes", "decisions", "factions", "faith", "court", "courtiers"]:
 				hud._open_window(kind)
 				await _frame()
 			for war in w.warfare.wars_of(me.id):

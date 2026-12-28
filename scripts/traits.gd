@@ -29,6 +29,15 @@ static func data() -> Dictionary:
 		for t in _data.get("stress", []):
 			t.kind = "stress"  # 崩溃得重了才有的 (忧郁、疯癫)
 			_by_id[t.id] = t
+		for t in _data.get("status", []):
+			t.kind = "status"  # 名声和出身: 通奸、私通、私生子…… (第 12 块)
+			_by_id[t.id] = t
+		for t in _data.get("lifestyle", []):
+			t.kind = "lifestyle"  # 学满一棵技能树 (第 12 块)
+			_by_id[t.id] = t
+		for t in _data.get("feats", []):
+			t.kind = "feat"  # 打猎、赴宴、朝圣多了的名声 (第 18 块)
+			_by_id[t.id] = t
 		for t in _data.get("physical", []):
 			t.kind = "physical"  # 受伤、瞎了、被阉 (对犯人的处置)
 			_by_id[t.id] = t
@@ -93,20 +102,21 @@ static func random_personality(rng: RandomNumberGenerator, count := 3, forced: A
 
 
 ## 随机天生的特点: 每一组 (聪明、长相、身体……) 最多一个, 大多数人一个都没有
-static func random_congenital(rng: RandomNumberGenerator, skip: Dictionary = {}) -> Array:
+static func random_congenital(rng: RandomNumberGenerator, skip: Dictionary = {}, luck: Dictionary = {}) -> Array:
 	var chosen := []
 	var used := skip.duplicate()
 	for t in data().congenital:
 		if used.has(t.group) or float(t.chance) <= 0.0:
 			continue
-		if rng.randf() * 100.0 < float(t.chance):
+		if rng.randf() * 100.0 < float(t.chance) * (float(luck.good if t.good else luck.bad) if not luck.is_empty() else 1.0):
 			chosen.append(t.id)
 			used[t.group] = true
 	return chosen
 
 
 ## 孩子天生的特点: 先看爸妈遗传 (爸妈一个有, 孩子有 inherit% 的机会也有; 两个都有翻倍), 没遗传到的组再照常随机
-static func inherit_congenital(rng: RandomNumberGenerator, father: Person, mother: Person) -> Array:
+## luck: 传承「血脉」(Dynasties.blood_luck; 空 = 没有)
+static func inherit_congenital(rng: RandomNumberGenerator, father: Person, mother: Person, luck: Dictionary = {}) -> Array:
 	var chosen := []
 	var used := {}
 	var groups := {}  # 组 -> 爸妈身上这一组的特点
@@ -120,10 +130,18 @@ static func inherit_congenital(rng: RandomNumberGenerator, father: Person, mothe
 	for g in groups:
 		var have: Array = groups[g]
 		var chance := float(get_trait(have[0]).inherit) * have.size() / 100.0
+		if not luck.is_empty():
+			chance *= float(luck.good if get_trait(have[0]).good else luck.bad)
 		if rng.randf() < chance:
-			chosen.append(have[rng.randi_range(0, have.size() - 1)])
+			var got: String = have[rng.randi_range(0, have.size() - 1)]
+			if not luck.is_empty() and have.size() == 2 and get_trait(got).good and got.contains("_good_") and int(got.right(1)) < 3 and rng.randf() < float(luck.better):
+				got = got.left(got.length() - 1) + str(int(got.right(1)) + 1)  # 爸妈都有: 传得更好一档
+			chosen.append(got)
 			used[g] = true
-	return chosen + random_congenital(rng, used)
+	if luck.get("look", "") != "" and not used.has(get_trait(luck.look).group) and rng.randf() < float(luck.look_chance):
+		chosen.append(luck.look)
+		used[get_trait(luck.look).group] = true
+	return chosen + random_congenital(rng, used, luck)
 
 
 # ---- 小时候 (第 4 块) ----

@@ -28,7 +28,7 @@ func test_start_murder() -> void:
 	p.stress = 0.0
 	var r := ig.start(p, t, "murder", w.today, [])
 	check(r.ok, r.text)
-	eq(p.stress, 120.0, "仁慈、诚实的人搞暗杀涨压力 (80 + 40)")
+	eq(p.stress, 108.0, "仁慈、诚实的人搞暗杀涨压力 (80 + 40), 两样都是美德, 心安, 少一成")
 	check(ig.start_problem(p, king("alba"), "murder") != "", "暗杀同时只能搞一个")
 	check(ig.start_problem(p, p, "sway") != "", "不能对自己")
 	var kid: Person = w.children_of(king("gwynedd"))[0]

@@ -17,7 +17,9 @@ const FLAME_CORE := Color("fff0a0")
 ## 所有图标的名字 (测试用)
 const NAMES := ["coins", "crown", "coronet", "imperial_crown", "cross", "tree", "helmet", "tower", "swords",
 		"throne", "council", "intrigue", "torch", "quill", "chalice", "book", "candle", "banner", "bust",
-		"decree", "house", "mountain", "plus", "rings", "cradle"]
+		"decree", "house", "mountain", "plus", "rings", "cradle", "rose", "broken_heart", "herbs", "hammer", "wheat", "anvil", "ship", "hut",
+		"g_cattle", "g_fish", "g_salt", "g_honey", "g_wool", "g_cloth", "g_leather", "g_wood", "g_stone", "g_iron", "g_lead",
+		"t_light", "t_bow", "t_spear", "t_heavy", "t_horse", "t_guard", "t_engine"]
 
 
 static func draw(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color) -> void:
@@ -52,6 +54,48 @@ static func draw(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color)
 			_line(ci, t, Vector2(-0.24, 0.1), Vector2(-0.06, 0.1), OUTLINE, 0.06)
 			_line(ci, t, Vector2(0.06, 0.1), Vector2(0.24, 0.1), OUTLINE, 0.06)
 			_line(ci, t, Vector2(0, -0.05), Vector2(0, 0.36), col.darkened(0.35), 0.08)
+		"t_light":  # 轻步兵: 两根投枪和小圆盾
+			for x in [-0.16, 0.2]:
+				_line(ci, t, Vector2(x - 0.12, 0.44), Vector2(x + 0.1, -0.3), WOOD, 0.05)
+				_poly(ci, t, [Vector2(x + 0.13, -0.46), Vector2(x + 0.17, -0.26), Vector2(x + 0.03, -0.29)], STEEL)
+			_circle(ci, t, Vector2(-0.04, 0.14), 0.22, col)
+			_circle(ci, t, Vector2(-0.04, 0.14), 0.07, STEEL)
+		"t_bow":  # 弓箭手: 弓和搭着的箭
+			ci.draw_arc(t * Vector2(-0.16, 0.0), 0.42 * t.get_scale().x, -PI * 0.42, PI * 0.42, 24, col, maxf(2.0, t.get_scale().x * 0.08), true)
+			_line(ci, t, Vector2(-0.06, -0.4), Vector2(-0.06, 0.4), PARCHMENT, 0.03)
+			_line(ci, t, Vector2(-0.34, 0.0), Vector2(0.34, 0.0), WOOD, 0.05)
+			_poly(ci, t, [Vector2(0.46, 0.0), Vector2(0.3, -0.09), Vector2(0.3, 0.09)], STEEL)
+			_line(ci, t, Vector2(-0.42, -0.08), Vector2(-0.32, 0.0), PARCHMENT, 0.04)
+			_line(ci, t, Vector2(-0.42, 0.08), Vector2(-0.32, 0.0), PARCHMENT, 0.04)
+		"t_spear":  # 长矛兵: 三根竖着的长矛
+			for x in [-0.24, 0.0, 0.24]:
+				_line(ci, t, Vector2(x, 0.46), Vector2(x, -0.24), WOOD, 0.06)
+				_poly(ci, t, [Vector2(x, -0.48), Vector2(x + 0.09, -0.24), Vector2(x - 0.09, -0.24)], STEEL)
+			_line(ci, t, Vector2(-0.34, 0.16), Vector2(0.34, 0.16), col, 0.08)
+		"t_heavy":  # 重步兵: 大圆盾后面一把剑
+			_line(ci, t, Vector2(-0.36, 0.4), Vector2(0.38, -0.44), STEEL, 0.09)
+			_circle(ci, t, Vector2(0, 0.04), 0.33, col)
+			_circle(ci, t, Vector2(0, 0.04), 0.25, WAX)
+			_line(ci, t, Vector2(-0.25, 0.04), Vector2(0.25, 0.04), col, 0.05)
+			_line(ci, t, Vector2(0, -0.21), Vector2(0, 0.29), col, 0.05)
+			_circle(ci, t, Vector2(0, 0.04), 0.09, STEEL)
+		"t_horse":  # 骑兵: 马头
+			_poly(ci, t, [Vector2(-0.3, 0.44), Vector2(-0.26, 0.08), Vector2(-0.1, -0.24), Vector2(0.02, -0.46), Vector2(0.1, -0.3), Vector2(0.3, -0.06), Vector2(0.4, 0.12),
+					Vector2(0.3, 0.22), Vector2(0.12, 0.12), Vector2(0.1, 0.26), Vector2(0.2, 0.44)], col)
+			_line(ci, t, Vector2(-0.32, 0.3), Vector2(-0.12, -0.24), WOOD, 0.08)
+			_circle(ci, t, Vector2(0.09, -0.12), 0.035, OUTLINE)
+			_line(ci, t, Vector2(0.13, 0.1), Vector2(0.24, -0.1), WAX, 0.04)
+		"t_guard":  # 亲兵: 长柄大斧
+			_line(ci, t, Vector2(-0.22, 0.46), Vector2(0.1, -0.44), WOOD, 0.07)
+			_poly(ci, t, [Vector2(0.02, -0.34), Vector2(0.3, -0.42), Vector2(0.38, -0.16), Vector2(0.26, 0.06), Vector2(-0.04, -0.14)], STEEL)
+			_line(ci, t, Vector2(0.3, -0.42), Vector2(0.38, -0.16), col, 0.05)
+			_line(ci, t, Vector2(0.38, -0.16), Vector2(0.26, 0.06), col, 0.05)
+		"t_engine":  # 投石机: 木架子和甩石头的长臂
+			_line(ci, t, Vector2(-0.4, 0.4), Vector2(0.4, 0.4), WOOD, 0.1)
+			_line(ci, t, Vector2(-0.26, 0.4), Vector2(0.02, -0.08), WOOD, 0.08)
+			_line(ci, t, Vector2(0.3, 0.4), Vector2(0.02, -0.08), WOOD, 0.08)
+			_line(ci, t, Vector2(0.34, 0.16), Vector2(-0.3, -0.34), col, 0.07)
+			_circle(ci, t, Vector2(-0.32, -0.36), 0.11, STEEL)
 		"tower":
 			_poly(ci, t, [Vector2(-0.28, -0.22), Vector2(0.28, -0.22), Vector2(0.28, 0.45), Vector2(-0.28, 0.45)], col)
 			for x in [-0.28, -0.07, 0.14]:
@@ -144,6 +188,100 @@ static func draw(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color)
 			ci.draw_arc(t * Vector2(-0.13, 0.08), 0.24 * s, 0, TAU, 32, col.darkened(0.2), maxf(2.0, s * 0.09), true)
 			ci.draw_arc(t * Vector2(0.13, 0.08), 0.24 * s, 0, TAU, 32, col, maxf(2.0, s * 0.09), true)
 			_poly(ci, t, [Vector2(0.13, -0.3), Vector2(0.22, -0.2), Vector2(0.13, -0.1), Vector2(0.04, -0.2)], WAX)
+		"rose":  # 一枝红玫瑰 (勾引)
+			_line(ci, t, Vector2(0.02, 0.0), Vector2(-0.06, 0.46), Color("5f8f52"), 0.06)
+			_poly(ci, t, [Vector2(-0.03, 0.26), Vector2(0.2, 0.1), Vector2(0.26, 0.26), Vector2(0.08, 0.34)], Color("6fa45f"))
+			_circle(ci, t, Vector2(0, -0.17), 0.27, Color("b8323c"))
+			_ellipse(ci, t, Vector2(-0.1, -0.12), Vector2(0.13, 0.17), Color("cf4a52"))
+			_ellipse(ci, t, Vector2(0.11, -0.14), Vector2(0.12, 0.16), Color("a42832"))
+			_circle(ci, t, Vector2(0, -0.23), 0.1, Color("e0707a"))
+		"broken_heart":  # 裂开的心 (分手)
+			_poly(ci, t, _heart_pts(), Color("b8323c"))
+			for k in 3:
+				var zig := [Vector2(0.02, -0.27), Vector2(-0.09, -0.08), Vector2(0.07, 0.08), Vector2(-0.02, 0.3)]
+				_line(ci, t, zig[k], zig[k + 1], Color("1c1410"), 0.07)
+		"hammer":  # 雷神的锤子 (北欧旧神): 锤头朝下, 上面一个环
+			_poly(ci, t, [Vector2(-0.07, -0.26), Vector2(0.07, -0.26), Vector2(0.07, 0.1), Vector2(-0.07, 0.1)], col.darkened(0.15))
+			_poly(ci, t, [Vector2(-0.34, 0.06), Vector2(0.34, 0.06), Vector2(0.4, 0.2), Vector2(0.32, 0.34), Vector2(0.1, 0.34), Vector2(0.0, 0.42), Vector2(-0.1, 0.34), Vector2(-0.32, 0.34), Vector2(-0.4, 0.2)], col)
+			ci.draw_arc(t * Vector2(0, -0.34), 0.09 * s, 0.0, TAU, 20, col, maxf(1.5, s * 0.05), true)
+		"wheat":  # 一捆麦子 (繁荣、村庄)
+			for x in [-0.2, 0.0, 0.2]:
+				_line(ci, t, Vector2(x * 0.35, 0.44), Vector2(x, -0.1), Color("b08c3a"), 0.05)
+				for k in 4:
+					for side in [-1.0, 1.0]:
+						_ellipse(ci, t, Vector2(x * 1.25 + side * 0.06, -0.04 - k * 0.1), Vector2(0.05, 0.075), Color("e6c35a") if k % 2 == 0 else Color("d4ab45"))
+			_line(ci, t, Vector2(-0.13, 0.2), Vector2(0.13, 0.2), WOOD, 0.09)
+		"anvil":  # 铁砧和锤子 (盖东西、作坊)
+			_poly(ci, t, [Vector2(-0.42, 0.02), Vector2(-0.2, -0.06), Vector2(0.32, -0.06), Vector2(0.32, 0.08), Vector2(0.12, 0.16), Vector2(0.12, 0.28), Vector2(0.26, 0.42), Vector2(-0.22, 0.42), Vector2(-0.08, 0.28), Vector2(-0.08, 0.16), Vector2(-0.24, 0.1)], col)
+			_line(ci, t, Vector2(0.06, -0.14), Vector2(0.34, -0.42), WOOD, 0.07)
+			_poly(ci, t, [Vector2(-0.12, -0.24), Vector2(0.02, -0.4), Vector2(0.16, -0.27), Vector2(0.02, -0.1)], STEEL)
+		"g_cattle":  # 牛头
+			for side in [-1.0, 1.0]:
+				_poly(ci, t, [Vector2(side * 0.16, -0.18), Vector2(side * 0.42, -0.42), Vector2(side * 0.34, -0.1)], PARCHMENT)
+				_ellipse(ci, t, Vector2(side * 0.3, -0.02), Vector2(0.12, 0.06), Color("8a5a3a"))
+			_poly(ci, t, [Vector2(-0.22, -0.22), Vector2(0.22, -0.22), Vector2(0.18, 0.2), Vector2(0.0, 0.4), Vector2(-0.18, 0.2)], Color("a06a42"))
+			_ellipse(ci, t, Vector2(0, 0.26), Vector2(0.13, 0.09), Color("e0b898"))
+			for side in [-1.0, 1.0]:
+				_circle(ci, t, Vector2(side * 0.1, -0.02), 0.035, OUTLINE)
+		"g_fish":  # 一条鱼
+			_poly(ci, t, [Vector2(0.18, 0.0), Vector2(0.44, -0.2), Vector2(0.44, 0.2)], Color("7fa0b8"))
+			_ellipse(ci, t, Vector2(-0.08, 0.0), Vector2(0.34, 0.18), Color("a8c4d4"))
+			_circle(ci, t, Vector2(-0.26, -0.04), 0.035, OUTLINE)
+			_line(ci, t, Vector2(-0.12, -0.14), Vector2(-0.12, 0.14), Color("7fa0b8"), 0.03)
+		"g_salt":  # 一堆盐
+			_poly(ci, t, [Vector2(-0.4, 0.3), Vector2(-0.12, -0.16), Vector2(0.02, -0.28), Vector2(0.16, -0.14), Vector2(0.4, 0.3)], Color("eef0f2"))
+			_line(ci, t, Vector2(-0.44, 0.34), Vector2(0.44, 0.34), WOOD, 0.08)
+			for x in [-0.14, 0.04, 0.18]:
+				_circle(ci, t, Vector2(x, 0.1), 0.03, Color("c4ccd4"))
+		"g_honey":  # 一罐蜂蜜
+			_poly(ci, t, [Vector2(-0.26, -0.18), Vector2(0.26, -0.18), Vector2(0.32, 0.12), Vector2(0.22, 0.4), Vector2(-0.22, 0.4), Vector2(-0.32, 0.12)], Color("d99a2e"))
+			_line(ci, t, Vector2(-0.28, -0.24), Vector2(0.28, -0.24), WOOD.lightened(0.2), 0.12)
+			_line(ci, t, Vector2(0.06, -0.24), Vector2(0.28, -0.46), WOOD, 0.05)
+		"g_wool":  # 一只羊
+			for x in [-0.16, 0.12]:
+				_line(ci, t, Vector2(x, 0.14), Vector2(x, 0.4), Color("5a4a40"), 0.06)
+			for p in [Vector2(-0.2, 0.0), Vector2(0.0, -0.1), Vector2(0.18, 0.0), Vector2(-0.04, 0.08)]:
+				_circle(ci, t, p, 0.19, Color("eee6d4"))
+			_ellipse(ci, t, Vector2(0.34, -0.08), Vector2(0.11, 0.14), Color("5a4a40"))
+		"g_cloth":  # 一卷布
+			_poly(ci, t, [Vector2(-0.36, -0.1), Vector2(0.24, -0.3), Vector2(0.38, 0.06), Vector2(-0.24, 0.3)], Color("8a4a5a"))
+			_poly(ci, t, [Vector2(-0.24, 0.3), Vector2(0.38, 0.06), Vector2(0.36, 0.2), Vector2(-0.2, 0.42)], Color("6c3646"))
+			_circle(ci, t, Vector2(-0.3, 0.1), 0.11, Color("b87a88"))
+		"g_leather":  # 一张皮
+			_poly(ci, t, [Vector2(-0.12, -0.42), Vector2(0.12, -0.42), Vector2(0.2, -0.2), Vector2(0.42, -0.28), Vector2(0.28, 0.02), Vector2(0.4, 0.34), Vector2(0.12, 0.26), Vector2(0.0, 0.42), Vector2(-0.12, 0.26), Vector2(-0.4, 0.34), Vector2(-0.28, 0.02), Vector2(-0.42, -0.28), Vector2(-0.2, -0.2)], Color("9a6238"))
+		"g_wood":  # 三根木头
+			for p in [Vector2(-0.18, 0.2), Vector2(0.18, 0.2), Vector2(0.0, -0.1)]:
+				_circle(ci, t, p, 0.19, WOOD.lightened(0.1))
+				_circle(ci, t, p, 0.12, Color("d8b080"))
+				_circle(ci, t, p, 0.05, WOOD)
+		"g_stone":  # 几块石头
+			_poly(ci, t, [Vector2(-0.42, 0.36), Vector2(-0.38, 0.04), Vector2(-0.06, 0.02), Vector2(0.0, 0.36)], Color("9a9a96"))
+			_poly(ci, t, [Vector2(0.02, 0.36), Vector2(0.06, 0.06), Vector2(0.38, 0.02), Vector2(0.42, 0.36)], Color("84847f"))
+			_poly(ci, t, [Vector2(-0.22, 0.02), Vector2(-0.16, -0.3), Vector2(0.18, -0.32), Vector2(0.24, 0.02)], Color("b0b0ab"))
+		"g_iron", "g_lead":  # 两块金属锭 (铁发亮, 铅发暗)
+			var metal := STEEL if name == "g_iron" else Color("6a6e78")
+			for o in [Vector2(0.06, 0.14), Vector2(-0.08, -0.14)]:
+				_poly(ci, t, [o + Vector2(-0.32, 0.14), o + Vector2(-0.22, -0.08), o + Vector2(0.22, -0.08), o + Vector2(0.32, 0.14)], metal)
+				_line(ci, t, o + Vector2(-0.18, -0.03), o + Vector2(0.18, -0.03), metal.lightened(0.35), 0.03)
+		"hut":  # 茅草顶的木屋 (住宅、城镇、庄园)
+			_poly(ci, t, [Vector2(-0.3, -0.02), Vector2(0.3, -0.02), Vector2(0.3, 0.4), Vector2(-0.3, 0.4)], WOOD.lightened(0.15))
+			_poly(ci, t, [Vector2(-0.44, 0.04), Vector2(-0.22, -0.4), Vector2(0.22, -0.4), Vector2(0.44, 0.04)], col)
+			_arch(ci, t, Vector2(0.02, 0.4), 0.09, 0.26, OUTLINE)
+			for x in [-0.2, 0.0, 0.2]:
+				_line(ci, t, Vector2(x * 0.8, -0.36), Vector2(x * 1.5, 0.0), col.darkened(0.3), 0.03)
+		"ship":  # 一条单桅船 (港口)
+			_line(ci, t, Vector2(0, 0.16), Vector2(0, -0.44), WOOD, 0.05)
+			_poly(ci, t, [Vector2(-0.26, -0.36), Vector2(0.26, -0.36), Vector2(0.3, 0.04), Vector2(-0.3, 0.04)], PARCHMENT)
+			for x in [-0.14, 0.02, 0.18]:
+				_line(ci, t, Vector2(x - 0.02, -0.34), Vector2(x - 0.02, 0.02), WAX, 0.05)
+			_poly(ci, t, [Vector2(-0.46, 0.1), Vector2(-0.34, 0.18), Vector2(0.34, 0.18), Vector2(0.46, 0.1), Vector2(0.32, 0.4), Vector2(-0.32, 0.4)], col)
+		"herbs":  # 扎成一把的草药 (避孕)
+			for x in [-0.2, 0.0, 0.2]:
+				_line(ci, t, Vector2(x * 0.3, 0.42), Vector2(x, -0.3), Color("5f8f52"), 0.05)
+				for y in [-0.3, -0.12, 0.04]:
+					_ellipse(ci, t, Vector2(x * (0.75 - y) - 0.07, y), Vector2(0.08, 0.05), Color("7fb56c"))
+					_ellipse(ci, t, Vector2(x * (0.75 - y) + 0.07, y), Vector2(0.08, 0.05), Color("7fb56c"))
+			_line(ci, t, Vector2(-0.14, 0.2), Vector2(0.14, 0.2), PARCHMENT, 0.08)
 		"cradle":  # 木摇篮, 里面躺着包好的婴儿
 			_half_ellipse(ci, t, Vector2(0, -0.02), Vector2(0.42, -0.34), WOOD)
 			_poly(ci, t, [Vector2(-0.42, -0.06), Vector2(-0.3, -0.36), Vector2(-0.22, -0.06)], WOOD.darkened(0.15))
@@ -171,6 +309,7 @@ const BADGE := {
 	"coping": [Color("362e44"), Color("9a86b8")],   # 排解压力的毛病 (第 8 块)
 	"stress": [Color("40222e"), Color("b0607a")],   # 崩溃得重了才有的 (忧郁、疯癫)
 	"skill": [Color("2a2c33"), Color("8a7a5a")],
+	"lifestyle": [Color("3a3014"), Color("e0b850")],   # 学满一棵技能树 (第 12 块)
 }
 const SKILL_ICONS := {
 	"diplomacy": "decree", "martial": "swords", "stewardship": "coins",
@@ -189,6 +328,10 @@ static func trait_icon(ci: CanvasItem, what: Variant, c: Vector2, size: float) -
 	if info.get("kind", "") in ["personality", "childhood", "coping", "stress"]:
 		_badge(ci, info.kind, c, size)
 		draw(ci, "p_" + String(what), c, size * 0.72, INK)
+		return
+	if info.get("kind", "") in ["lifestyle", "feat"]:
+		_badge(ci, "lifestyle" if info.kind == "lifestyle" else "good", c, size)
+		draw(ci, info.icon, c, size * 0.66, INK)
 		return
 	var good: bool = info.get("good", false)
 	_badge(ci, "good" if good else "bad", c, size)
@@ -252,11 +395,7 @@ static func _pictogram(ci: CanvasItem, name: String, t: Transform2D, col: Color)
 			_poly(ci, t, [Vector2(-0.36, -0.28), Vector2(-0.06, -0.06), Vector2(-0.08, 0.08), Vector2(-0.26, -0.02)], col)
 			_poly(ci, t, [Vector2(0.36, -0.28), Vector2(0.06, -0.06), Vector2(0.08, 0.08), Vector2(0.26, -0.02)], col)
 		"p_lustful", "p_compassionate":  # 红心 (仁慈的心上有个白十字)
-			var pts := []
-			for k in 24:
-				var a := TAU * k / 24.0
-				pts.append(Vector2(16 * pow(sin(a), 3), -(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))) * 0.025 + Vector2(0, -0.02))
-			_poly(ci, t, pts, Color("c83a3a") if name == "p_lustful" else Color("e07a8a"))
+			_poly(ci, t, _heart_pts(), Color("c83a3a") if name == "p_lustful" else Color("e07a8a"))
 			if name == "p_compassionate":
 				_line(ci, t, Vector2(0, -0.14), Vector2(0, 0.12), Color("fff4ec"), 0.06)
 				_line(ci, t, Vector2(-0.11, -0.03), Vector2(0.11, -0.03), Color("fff4ec"), 0.06)
@@ -588,6 +727,44 @@ static func _pictogram(ci: CanvasItem, name: String, t: Transform2D, col: Color)
 			var n: int = {"p_wounded": 1, "p_severely_injured": 2, "p_brutally_mauled": 3}[name]
 			for k in n:
 				_circle(ci, t, [Vector2(0.0, 0.0), Vector2(-0.24, 0.3), Vector2(0.26, -0.28)][k], 0.08, Color("b02a22"))
+		# ---- 名声和出身 (第 12 块): 盾牌上一条从左下到右上的斜杠是欧洲纹章里私生子的记号 ----
+		"p_bastard", "p_legitimized", "p_disputed", "p_concubine_child":
+			var sh := [Vector2(-0.34, -0.36), Vector2(0.34, -0.36), Vector2(0.34, 0.02), Vector2(0.2, 0.28), Vector2(0, 0.44), Vector2(-0.2, 0.28), Vector2(-0.34, 0.02)]
+			if name == "p_disputed":  # 来历有争议: 左右两半颜色不一样, 中间裂开
+				_poly(ci, t, [Vector2(-0.38, -0.36), Vector2(-0.04, -0.36), Vector2(-0.1, -0.1), Vector2(-0.02, 0.1), Vector2(-0.06, 0.42), Vector2(-0.24, 0.28), Vector2(-0.38, 0.02)], Color("4a78b0"))
+				_poly(ci, t, [Vector2(0.06, -0.36), Vector2(0.38, -0.36), Vector2(0.38, 0.02), Vector2(0.24, 0.28), Vector2(0.04, 0.42), Vector2(0.08, 0.1), Vector2(0.0, -0.1)], Color("a8402f"))
+			else:
+				_poly(ci, t, sh, Color("4a78b0"))
+				if name == "p_concubine_child":  # 妾生的: 盾牌上一颗小星
+					_circle(ci, t, Vector2(0.0, -0.02), 0.15, Color("ece6d6"))
+				else:
+					_line(ci, t, Vector2(-0.24, 0.2), Vector2(0.3, -0.3), Color("ece6d6"), 0.12)
+				if name == "p_legitimized":  # 立为合法: 上面加一顶小王冠
+					_crown(ci, Transform2D(0.0, t.get_scale() * 0.5, 0.0, t * Vector2(0, -0.36)), GOLD, 0)
+		"p_disinherited":  # 剥夺继承权: 王冠上一道红杠
+			_crown(ci, t, GOLD, 1)
+			_line(ci, t, Vector2(-0.38, 0.34), Vector2(0.38, -0.34), Color("c0392b"), 0.12)
+		"p_denounced":  # 被族里谴责: 光秃秃的树
+			_line(ci, t, Vector2(0, 0.44), Vector2(0, -0.1), WOOD, 0.1)
+			_line(ci, t, Vector2(0, 0.1), Vector2(-0.28, -0.2), WOOD, 0.06)
+			_line(ci, t, Vector2(0, 0.0), Vector2(0.28, -0.3), WOOD, 0.06)
+			_line(ci, t, Vector2(0, -0.1), Vector2(-0.08, -0.42), WOOD, 0.06)
+			_line(ci, t, Vector2(-0.16, -0.08), Vector2(-0.34, -0.02), WOOD, 0.04)
+			_line(ci, t, Vector2(0.16, -0.18), Vector2(0.34, -0.08), WOOD, 0.04)
+		"p_excommunicated":  # 被逐出教会: 十字架上一道红杠
+			_poly(ci, t, [Vector2(-0.07, -0.44), Vector2(0.07, -0.44), Vector2(0.07, 0.44), Vector2(-0.07, 0.44)], Color("ece6d6"))
+			_poly(ci, t, [Vector2(-0.28, -0.22), Vector2(0.28, -0.22), Vector2(0.28, -0.08), Vector2(-0.28, -0.08)], Color("ece6d6"))
+			_line(ci, t, Vector2(-0.38, 0.34), Vector2(0.38, -0.34), Color("c0392b"), 0.12)
+		"p_adulterer":  # 通奸: 断成两半的结婚戒指
+			var wd := maxf(2.0, t.get_scale().x * 0.1)
+			ci.draw_arc(t * Vector2(-0.1, 0.02), 0.3 * t.get_scale().x, PI * 0.62, PI * 1.42, 20, GOLD, wd, true)
+			ci.draw_arc(t * Vector2(0.1, 0.02), 0.3 * t.get_scale().x, -PI * 0.38, PI * 0.42, 20, GOLD, wd, true)
+			_poly(ci, t, [Vector2(0.0, -0.46), Vector2(0.09, -0.36), Vector2(0.0, -0.26), Vector2(-0.09, -0.36)], WAX)
+		"p_fornicator":  # 私通: 面具
+			_poly(ci, t, [Vector2(-0.44, -0.2), Vector2(-0.14, -0.24), Vector2(0, -0.14), Vector2(0.14, -0.24), Vector2(0.44, -0.2), Vector2(0.36, 0.12), Vector2(0.16, 0.2), Vector2(0, 0.06), Vector2(-0.16, 0.2), Vector2(-0.36, 0.12)], Color("7a3a5a"))
+			_ellipse(ci, t, Vector2(-0.2, -0.02), Vector2(0.09, 0.06), Color("1c1410"))
+			_ellipse(ci, t, Vector2(0.2, -0.02), Vector2(0.09, 0.06), Color("1c1410"))
+			_line(ci, t, Vector2(0.36, 0.1), Vector2(0.42, 0.42), GOLD, 0.05)
 		"p_round_shield":  # 圆盾 (武力)
 			_circle(ci, t, Vector2.ZERO, 0.42, Color("8a5a3a"))
 			for k in 6:
@@ -695,6 +872,14 @@ static func charge_color(field: Color, i: int) -> Color:
 
 
 # ---- 画图用的小工具 (坐标是 -0.5 到 0.5 的方块里) ----
+
+static func _heart_pts() -> Array:
+	var pts := []
+	for k in 24:
+		var a := TAU * k / 24.0
+		pts.append(Vector2(16 * pow(sin(a), 3), -(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))) * 0.025 + Vector2(0, -0.02))
+	return pts
+
 
 static func _poly(ci: CanvasItem, t: Transform2D, pts: Array, col: Color, outline := true) -> void:
 	var p := PackedVector2Array()

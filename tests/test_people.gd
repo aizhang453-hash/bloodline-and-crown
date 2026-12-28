@@ -98,12 +98,12 @@ func test_stress_levels_and_recovery() -> void:
 	eq(p.stress, Person.MAX_STRESS, "压力最多 300")
 	p.stress = 100.0
 	p.pass_days(365)
-	check(absf(p.stress - 85.0) < 0.01, "一年降 15")
+	check(absf(p.stress - 95.0) < 0.01, "一年降 5")
 	var calm := person(["calm"])
 	calm.stress = 100.0
 	calm.pass_days(365)
-	check(absf(calm.stress - 70.0) < 0.01, "冷静的人降两倍")
-	p.stress = 5.0
+	check(absf(calm.stress - 90.0) < 0.01, "冷静的人降两倍")
+	p.stress = 3.0
 	p.pass_days(3650)
 	eq(p.stress, 0.0, "不会降到 0 以下")
 
@@ -112,13 +112,13 @@ func test_opinion() -> void:
 	var a := person(["brave", "zealous", "honest"])
 	var b := person(["brave", "cynical", "beauty_good_2"])
 	var o := a.opinion_of(b)
-	eq(o.total, 10 - 10 + 10 + 10, "都勇敢 +10, 虔信对愤世 -10, 他美貌 +10, 同文化 +10")
-	eq(o.parts.size(), 4)
+	eq(o.total, 10 - 10 + 10 + 10 + 10, "都勇敢 +10, 虔信对愤世 -10, 他美貌 +10, 同文化 +10, 勇敢是美德 (武装朝圣) +10")
+	eq(o.parts.size(), 5)
 	var c := person(["brave"], 30, "norse")
-	eq(a.opinion_of(c).total, 10, "不同文化不加")
+	eq(a.opinion_of(c).total, 10 - 30, "都勇敢 +10, 不同文化不加, 信仰不同 -30")
 	var cruel := person(["sadistic"])
 	var kind := person(["compassionate"])
-	eq(kind.opinion_of(cruel).total, -10 + 10)
+	eq(kind.opinion_of(cruel).total, -10 + 10 - 10, "仁慈对残忍 -10, 同文化 +10, 残忍是罪过 -10")
 
 
 func test_world_rulers_have_traits_and_skills() -> void:

@@ -1,5 +1,5 @@
 {
- "说明": "人物的特点 (第 2 块, 照三代的分法, 名字和数字是我们自己定的, 试玩再调)。skills 是加减哪项本事 (all = 六项都加); health 是加减健康; opinion 是别人对他的好感加减。性格一样的人互相 +10, 相反的互相 -10。 inherit 是爸妈一个有这个天生特点时孩子也有的机会 (百分之几, 两个都有翻倍; 第 4 块)。childhood 是 3 岁有的「小时候的性格」(照三代的五种): focus 是学哪样学得好, grows_into 是长大以后容易有的性格。 coping 是压力崩溃时染上的排解压力的毛病 (第 8 块, 照三代): 每个让压力降得快 20%, 带一个解压的决议 (decision: 名字、说明、降多少压力、三年一次); stress 是崩溃得重了才有的特点 (忧郁、疯癫)。 physical 是受了伤、被刺瞎、被阉这些身体上的 (照三代的数字; 第 9 块以后「对犯人的处置」): fertility 是生育乘多少, recover 是每年好一档的机会, no_heir 不能继承也不能有宣称, no_marry 不能再结婚。",
+ "说明": "人物的特点 (第 2 块, 照三代的分法, 名字和数字是我们自己定的, 试玩再调)。skills 是加减哪项本事 (all = 六项都加); health 是加减健康; opinion 是别人对他的好感加减。性格一样的人互相 +10, 相反的互相 -10。 inherit 是爸妈一个有这个天生特点时孩子也有的机会 (百分之几, 两个都有翻倍; 第 4 块)。childhood 是 3 岁有的「小时候的性格」(照三代的五种): focus 是学哪样学得好, grows_into 是长大以后容易有的性格。 coping 是压力崩溃时染上的排解压力的毛病 (第 8 块, 照三代): 每个让压力降得快 20%, 带一个解压的决议 (decision: 名字、说明、降多少压力、三年一次); stress 是崩溃得重了才有的特点 (忧郁、疯癫)。 physical 是受了伤、被刺瞎、被阉这些身体上的 (照三代的数字; 第 9 块以后「对犯人的处置」): fertility 是生育乘多少, recover 是每年好一档的机会, no_heir 不能继承也不能有宣称, no_marry 不能再结婚。 lifestyle 是学满一棵技能树得的特点 (第 12 块, 照三代的数字; 别的好处写在 scripts/lifestyle.gd): icon 是图标的名字。",
  "skills": [
   {
    "id": "diplomacy",
@@ -1043,6 +1043,330 @@
    },
    "opinion": -10,
    "desc": "疯疯癫癫, 有时候说胡话、做怪事"
+  }
+ ],
+ "status": [
+  {
+   "id": "adulterer",
+   "name": "通奸",
+   "desc": "结了婚还跟别人偷情, 大家都知道了",
+   "about": "他通奸",
+   "opinion": -5
+  },
+  {
+   "id": "fornicator",
+   "name": "私通",
+   "desc": "没结婚就跟人偷情, 大家都知道了",
+   "about": "他跟人私通",
+   "opinion": -5
+  },
+  {
+   "id": "bastard",
+   "name": "私生子",
+   "desc": "爸妈没结婚就生了他",
+   "about": "他是私生子",
+   "skills": {
+    "diplomacy": -1
+   },
+   "house_opinion": -15
+  },
+  {
+   "id": "legitimized",
+   "name": "立为合法",
+   "good": true,
+   "desc": "生下来是私生子, 后来立为合法了",
+   "about": "他生下来是私生子",
+   "skills": {
+    "diplomacy": -1
+   },
+   "house_opinion": -10
+  },
+  {
+   "id": "concubine_child",
+   "name": "妾生的",
+   "desc": "他母亲是妾",
+   "about": "他是妾生的",
+   "skills": {
+    "diplomacy": -1
+   }
+  },
+  {
+   "id": "excommunicated",
+   "name": "被逐出教会",
+   "desc": "教会不认他了, 同一个宗教的人都疏远他",
+   "about": "他被逐出了教会"
+  },
+  {
+   "id": "disputed",
+   "name": "来历有争议",
+   "desc": "都说他的亲生父亲另有其人",
+   "about": "他来历有争议",
+   "skills": {
+    "diplomacy": -1
+   },
+   "house_opinion": -10
+  },
+  {
+   "id": "disinherited",
+   "name": "剥夺继承权",
+   "desc": "王朝长不让他继承",
+   "about": "他被剥夺了继承权"
+  },
+  {
+   "id": "denounced",
+   "name": "被族里谴责",
+   "desc": "王朝长当众说他丢了全族的脸",
+   "about": "他被族里谴责",
+   "skills": {
+    "diplomacy": -1
+   },
+   "house_opinion": -15
+  }
+ ],
+ "lifestyle": [
+  {
+   "id": "life_diplomat",
+   "name": "外交家",
+   "good": true,
+   "icon": "decree",
+   "desc": "会跟人打交道, 走到哪里都有人说好话",
+   "skills": {
+    "diplomacy": 2
+   }
+  },
+  {
+   "id": "life_august",
+   "name": "威严",
+   "good": true,
+   "icon": "crown",
+   "desc": "往那里一站, 大家就安静了",
+   "skills": {
+    "diplomacy": 2,
+    "martial": 1
+   }
+  },
+  {
+   "id": "life_patriarch",
+   "name": "一家之主",
+   "good": true,
+   "icon": "house",
+   "desc": "家里大事小事都听他的"
+  },
+  {
+   "id": "life_strategist",
+   "name": "谋略家",
+   "good": true,
+   "icon": "swords",
+   "desc": "仗还没打, 心里已经打过三遍",
+   "skills": {
+    "martial": 2,
+    "diplomacy": 1
+   }
+  },
+  {
+   "id": "life_overseer",
+   "name": "镇守",
+   "good": true,
+   "icon": "tower",
+   "desc": "守得住地, 管得住人",
+   "skills": {
+    "martial": 2,
+    "stewardship": 1
+   }
+  },
+  {
+   "id": "life_gallant",
+   "name": "勇武",
+   "good": true,
+   "icon": "helmet",
+   "desc": "冲在最前面, 回来得最晚",
+   "skills": {
+    "martial": 1,
+    "prowess": 3
+   }
+  },
+  {
+   "id": "life_avaricious",
+   "name": "敛财",
+   "good": true,
+   "icon": "coins",
+   "desc": "一枚铜钱也不会从他手里漏掉",
+   "skills": {
+    "stewardship": 2
+   }
+  },
+  {
+   "id": "life_architect",
+   "name": "建筑师",
+   "good": true,
+   "icon": "anvil",
+   "desc": "走到哪里都要量一量、敲一敲",
+   "skills": {
+    "stewardship": 2
+   }
+  },
+  {
+   "id": "life_administrator",
+   "name": "当家",
+   "good": true,
+   "icon": "council",
+   "desc": "什么事该谁管, 他心里有数",
+   "skills": {
+    "diplomacy": 1,
+    "stewardship": 2
+   }
+  },
+  {
+   "id": "life_schemer",
+   "name": "谋士",
+   "good": true,
+   "icon": "p_dagger",
+   "desc": "说出来的话, 总比想的少一半",
+   "skills": {
+    "intrigue": 2
+   }
+  },
+  {
+   "id": "life_seducer",
+   "name": "风流",
+   "good": true,
+   "icon": "rose",
+   "desc": "见过他的人, 多半忘不掉",
+   "skills": {
+    "intrigue": 2
+   }
+  },
+  {
+   "id": "life_torturer",
+   "name": "酷吏",
+   "good": true,
+   "icon": "p_sadistic",
+   "desc": "没人敢从他的地牢门口过",
+   "skills": {
+    "prowess": 3
+   }
+  },
+  {
+   "id": "life_body",
+   "name": "养生",
+   "good": true,
+   "icon": "herbs",
+   "desc": "懂得怎么吃、怎么睡、怎么不生气",
+   "health": 0.3
+  },
+  {
+   "id": "life_scholar",
+   "name": "学者",
+   "good": true,
+   "icon": "book",
+   "desc": "书看得多, 话说得慢",
+   "skills": {
+    "learning": 2
+   }
+  },
+  {
+   "id": "life_theologian",
+   "name": "神学",
+   "good": true,
+   "icon": "cross",
+   "desc": "讲起神的事, 教士都要坐直了听",
+   "skills": {
+    "learning": 2
+   }
+  }
+ ],
+ "feats": [
+  {
+   "id": "hunter_1",
+   "name": "猎人",
+   "desc": "打过几回猎, 知道往哪边走",
+   "about": "他爱打猎",
+   "icon": "t_bow",
+   "skills": {
+    "prowess": 1
+   }
+  },
+  {
+   "id": "hunter_2",
+   "name": "好猎手",
+   "desc": "猎犬认得他的脚步声",
+   "about": "他爱打猎",
+   "icon": "t_bow",
+   "skills": {
+    "prowess": 2
+   },
+   "health": 0.1
+  },
+  {
+   "id": "hunter_3",
+   "name": "老猎手",
+   "desc": "林子里的事他闭着眼睛都知道",
+   "about": "他爱打猎",
+   "icon": "t_bow",
+   "skills": {
+    "prowess": 3,
+    "learning": 1
+   },
+   "health": 0.25
+  },
+  {
+   "id": "reveler_1",
+   "name": "爱热闹",
+   "desc": "有酒席的地方就有他",
+   "about": "他爱热闹",
+   "icon": "chalice",
+   "skills": {
+    "intrigue": 1
+   }
+  },
+  {
+   "id": "reveler_2",
+   "name": "酒席上的人",
+   "desc": "每家的椅子他都坐过",
+   "about": "他爱热闹",
+   "icon": "chalice",
+   "skills": {
+    "intrigue": 1,
+    "diplomacy": 1
+   }
+  },
+  {
+   "id": "reveler_3",
+   "name": "人人都认识他",
+   "desc": "没有他, 主人就说还差一个人",
+   "about": "他爱热闹",
+   "icon": "chalice",
+   "skills": {
+    "intrigue": 2,
+    "diplomacy": 2
+   }
+  },
+  {
+   "id": "pilgrim_1",
+   "name": "朝圣者",
+   "desc": "走过远路, 去过圣地",
+   "about": "他去朝过圣",
+   "icon": "cross"
+  },
+  {
+   "id": "pilgrim_2",
+   "name": "老朝圣者",
+   "desc": "鞋底补过好几回",
+   "about": "他去朝过圣",
+   "icon": "cross",
+   "skills": {
+    "learning": 1
+   }
+  },
+  {
+   "id": "pilgrim_3",
+   "name": "走遍圣地的人",
+   "desc": "各处的修士都认得他",
+   "about": "他去朝过圣",
+   "icon": "cross",
+   "skills": {
+    "learning": 2
+   }
   }
  ],
  "physical": [

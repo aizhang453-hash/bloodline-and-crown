@@ -17,10 +17,10 @@ const SEAT_INFO := {
 }
 const TASKS := {
 	"chancellor": ["domestic", "foreign", "integrate"],
-	"marshal": ["organize", "train"],
-	"steward": ["taxes"],
+	"marshal": ["organize", "train", "order"],
+	"steward": ["taxes", "prosper", "promote"],
 	"spymaster": ["disrupt", "support", "secrets"],
-	"chaplain": ["fabricate"],
+	"chaplain": ["relations", "convert", "fabricate"],
 }
 const TASK_INFO := {
 	"domestic": {"name": "内政", "icon": "council", "desc": "直属封臣对你的好感 +0.5/点本事, 暴政降得快 1%/点"},
@@ -28,11 +28,17 @@ const TASK_INFO := {
 	"integrate": {"name": "整合头衔", "icon": "crown", "target": "duchy",
 		"desc": "你手里的公国头衔不在你王国里的, 改成你王国法理上的地 (每月 1% + 0.1%/点)"},
 	"organize": {"name": "整顿军队", "icon": "helmet", "desc": "养兵的钱 -1%/点, 兵补得快 +2%/点, 守军 +2%/点"},
-	"train": {"name": "训练将领", "icon": "swords", "desc": "你的兵打仗 +1%/点; 每月 0.5%/点 的机会让家里一个带兵的人军事 +1"},
+	"train": {"name": "训练将领", "icon": "swords", "desc": "骑士和常备兵厉害 1%/点; 每月 0.5%/点 的机会让家里一个带兵的人军事 +1"},
+	"order": {"name": "恢复掌控", "icon": "tower", "target": "county", "desc": "让一块掌控低的地快些恢复, 每月多 0.3 + 0.05/点"},
 	"taxes": {"name": "收税", "icon": "coins", "desc": "直辖领地的钱 +0.5%/点"},
+	"prosper": {"name": "兴旺一方", "icon": "wheat", "target": "county", "desc": "让一块地更繁荣, 每月进度 2% + 0.6%/点; 盖东西快 1%/点"},
+	"promote": {"name": "推广文化", "icon": "book", "target": "county", "desc": "让一块地的人变成你的文化, 每月进度 0.25% + 0.05%/点; 繁荣的、大的地方慢"},
 	"disrupt": {"name": "破坏阴谋", "icon": "intrigue", "desc": "别人害你和你家里人的阴谋: 攒机会慢 5 天 + 0.5 天/点, 保密 -1/点 (更容易被发现)"},
 	"support": {"name": "支持阴谋", "icon": "p_dagger", "desc": "你的阴谋攒机会快 1 天/点, 成功率 +5% + 0.5%/点"},
 	"secrets": {"name": "打探秘密", "icon": "torch", "desc": "每年 5%/点 的机会查出你国家里某个人的秘密"},
+	"relations": {"name": "宗教关系", "icon": "cross", "desc": "每月虔诚 +0.05/点"},
+	"convert": {"name": "传教", "icon": "chalice", "target": "county",
+		"desc": "让你国家里一块信别的教的地改信你的 (每月 0.5% + 0.1%/点)"},
 	"fabricate": {"name": "编造宣称", "icon": "quill", "target": "county",
 		"desc": "对挨着你国家的一块别人的地编造宣称: 每月 3% + 0.2%/点, 编好了能拿来宣战"},
 }
@@ -99,7 +105,7 @@ func council_of(p: Person) -> Dictionary:
 
 
 func seat_name(p: Person, seat: String) -> String:
-	if seat == "chaplain" and p != null and Marriage.faith_of(p.culture) != "christian":
+	if seat == "chaplain" and p != null and p.faith() != "christian":
 		return "祭司"
 	return SEAT_INFO[seat].name
 
@@ -119,7 +125,8 @@ func task_skill(owner: Person, task: String) -> int:
 	for seat in SEATS:
 		var s: Dictionary = c.get(seat, {})
 		if s.get("task", "") == task and s.get("who", "") != "" and w.people.has(s.who):
-			return w.people[s.who].skill(SEAT_INFO[seat].skill, w.today)
+			var v: int = w.people[s.who].skill(SEAT_INFO[seat].skill, w.today)
+			return roundi(v * (1.0 + owner.mod("task_" + task) + owner.mod("task_all"))) if not owner.mods.is_empty() else v
 	return 0
 
 
@@ -136,7 +143,7 @@ func protector(t: Person) -> Person:
 
 ## 有实力的封臣: 直属封臣里兵最多的几个 (国王有王国头衔 5 个, 小国王 4 个, 封臣 3 个; 照三代 王 5、公 4、伯 3)
 func powerful_vassals(owner: Person) -> Array:
-	var vs: Array = w.vassals_of(owner).filter(func(v: Person) -> bool: return v.alive and not v.female and v.adult(w.today))
+	var vs: Array = w.vassals_of(owner).filter(func(v: Person) -> bool: return v.alive and (not v.female or owner.equal_rite()) and v.adult(w.today))
 	var memo := {}
 	vs.sort_custom(func(a: Person, b: Person) -> bool:
 		var la: int = w.income(a, memo).levy
@@ -175,13 +182,15 @@ func problem(owner: Person, seat: String, q: Person) -> String:
 		return "不能是你自己"
 	if not q.alive:
 		return "已经去世了"
-	if q.female:
+	if q.female and not owner.equal_rite():
 		return "女人只能当心腹 (配偶)"
 	if not q.adult(w.today):
 		return "还没成年"
 	if q.prisoner_of != "":
 		return "关在大牢里"
-	if seat == "chaplain" and Marriage.faith_of(q.culture) != Marriage.faith_of(owner.culture):
+	if w.household != null and w.household.job_of(owner, q) != "":
+		return "已经是你的%s了" % Household.title(owner, w.household.job_of(owner, q))
+	if seat == "chaplain" and Rites.apart(owner.own_rite(), q.own_rite()):
 		return "跟你不是一个信仰"
 	if q.realm != "":
 		return "是别国的国王"
@@ -217,6 +226,7 @@ func make_local(owner: Person, seat: String, r: RandomNumberGenerator) -> Person
 	q.id = w._new_person_id()
 	q.female = false
 	q.culture = owner.culture
+	q.rite = owner.own_rite()
 	q.name = w.random_name(r, q.culture, false)
 	q.birth_day = w.today - r.randi_range(22, 50) * GameDate.YEAR_DAYS - r.randi_range(0, 364)
 	q.birth_estimated = true
@@ -228,7 +238,7 @@ func make_local(owner: Person, seat: String, r: RandomNumberGenerator) -> Person
 	q.base_skills[sk] = maxi(int(q.base_skills.get(sk, 0)), r.randi_range(5, 11))
 	q.homeland = owner.homeland
 	if seat == "chaplain":
-		q.clergy = Marriage.faith_of(q.culture) == "christian"
+		q.clergy = q.faith() == "christian"
 		q.rank = ""
 	else:
 		q.rank = "noble"
@@ -267,6 +277,7 @@ func appoint(owner: Person, seat: String, q: Person, day: int) -> Dictionary:
 		_fired(owner, w.people[old.who], day)
 	var task: String = old.get("task", DEFAULT_TASK[seat])
 	c[seat] = {"who": q.id, "task": task, "progress": float(old.get("progress", 0.0)), "target": old.get("target", "")}
+	q.guest_until = 0  # 客人进了议会就留下了
 	refresh_opinions()
 	return {"ok": true, "text": "%s当了你的%s" % [q.name, seat_name(owner, seat)]}
 
@@ -326,9 +337,18 @@ func task_problem(owner: Person, task: String) -> String:
 		"fabricate":
 			if target_options(owner, task).is_empty():
 				return "挨着你的地都有宣称了, 或者没有挨着的别人的地"
+		"convert":
+			if target_options(owner, task).is_empty():
+				return "你的地都跟你信一样的教"
+		"promote":
+			if target_options(owner, task).is_empty():
+				return "你的地都是你这一族的人"
 		"foreign":
 			if owner.realm == "":
 				return "只有独立的国王能办外交"
+		"order":
+			if target_options(owner, task).is_empty():
+				return "你的地掌控都不低"
 	return ""
 
 
@@ -342,6 +362,17 @@ func target_options(owner: Person, task: String) -> Array:
 			if ks.is_empty():
 				return []
 			return r.titles.filter(func(d: String) -> bool: return not ks.has(w.duchies[d].kingdom))
+		"convert":
+			var lands: Array = w.counties_of(owner.realm) if owner.realm != "" else w.lands_of(owner)
+			return lands.filter(func(c: Dictionary) -> bool: return c.rite != owner.own_rite()).map(func(c: Dictionary) -> String: return c.id)
+		"promote":
+			var lands: Array = w.counties_of(owner.realm) if owner.realm != "" else w.lands_of(owner)
+			return lands.filter(func(c: Dictionary) -> bool: return c.folk != owner.culture).map(func(c: Dictionary) -> String: return c.id)
+		"prosper", "order":
+			var lands: Array = w.counties_of(owner.realm) if owner.realm != "" else w.lands_of(owner)
+			if task == "order":
+				lands = lands.filter(func(c: Dictionary) -> bool: return c.control < w.land.control_base(c).total - 0.5)
+			return lands.map(func(c: Dictionary) -> String: return c.id)
 		"fabricate":
 			var rid := w.realm_of_person(owner)
 			if rid == "":
@@ -375,6 +406,28 @@ func best_target(owner: Person, task: String) -> String:
 	var opts := target_options(owner, task)
 	if opts.is_empty():
 		return ""
+	if task == "convert":
+		# 先传信别的宗教的、你自己直辖的
+		var order := func(id: String) -> int:
+			var c: Dictionary = w.by_id[id]
+			return (2 if Rites.apart(owner.own_rite(), c.rite) else 0) + (1 if c.lord == owner.id else 0)
+		var pick: String = opts[0]
+		for id in opts:
+			if order.call(id) > order.call(pick):
+				pick = id
+		return pick
+	if task == "promote":
+		var own: Array = opts.filter(func(id: String) -> bool: return w.by_id[id].lord == owner.id)  # 先推广自己直辖的
+		return own[0] if not own.is_empty() else opts[0]
+	if task in ["prosper", "order"]:
+		# 兴旺都城 (自己的头一块地); 恢复掌控先去最低的
+		var mine: Array = opts.filter(func(id: String) -> bool: return w.by_id[id].lord == owner.id)
+		var from: Array = mine if not mine.is_empty() else opts
+		var pick: String = from[0]
+		for id in from:
+			if (task == "order" and w.by_id[id].control < w.by_id[pick].control) or (task == "prosper" and owner.realm != "" and id == w.realms[owner.realm].capital):
+				pick = id
+		return pick
 	if task != "fabricate":
 		return opts[0]
 	var mine_duchies := w.realm_duchies(w.realm_of_person(owner))
@@ -400,6 +453,10 @@ func monthly_progress(task: String, skill: int) -> float:
 			return INTEGRATE_BASE + INTEGRATE_PER * skill
 		"fabricate":
 			return FABRICATE_BASE + FABRICATE_PER * skill
+		"convert":
+			return Faith.MISSION_BASE + Faith.MISSION_PER * skill
+		"promote":
+			return Cultures.PROMOTE_BASE + Cultures.PROMOTE_PER * skill
 	return 0.0
 
 
@@ -458,8 +515,8 @@ func _work(owner: Person, c: Dictionary, day: int, events: Array) -> void:
 		match s.task:
 			"foreign":
 				if owner.realm != "":
-					owner.prestige += FOREIGN_PRESTIGE * sk
-			"integrate", "fabricate":
+					owner.prestige += FOREIGN_PRESTIGE * sk * (1.0 + owner.mod("task_foreign"))
+			"integrate", "fabricate", "convert", "promote":
 				if s.task == "fabricate" and owner.id != w.player and ai_has_spare_claim(owner):
 					continue
 				if s.target == "" or not target_options(owner, s.task).has(s.target):
@@ -467,11 +524,17 @@ func _work(owner: Person, c: Dictionary, day: int, events: Array) -> void:
 					s.progress = 0.0
 				if s.target == "":
 					continue
-				s.progress = float(s.progress) + monthly_progress(s.task, sk)
+				s.progress = float(s.progress) + (w.cultures.promote_rate(w.by_id[s.target], sk) if s.task == "promote" else monthly_progress(s.task, sk)) * (w.faith.mission_rate(owner, w.by_id[s.target]) if s.task == "convert" else (1.0 + owner.mod("fabricate") if s.task == "fabricate" else 1.0))
 				if float(s.progress) >= 100.0:
 					_finish(owner, s, day, events)
+			"prosper", "order":  # 真的干活在 Land (每月看谁在这块地); 这里只管目标, 进度就是那块地的
+				if s.target == "" or not target_options(owner, s.task).has(s.target):
+					s.target = best_target(owner, s.task)
+				if s.target != "":
+					var c2: Dictionary = w.by_id[s.target]
+					s.progress = c2.prosper_xp if s.task == "prosper" else c2.control
 			"secrets":
-				if w.rng.randf() < SECRETS_PER_YEAR * sk / 12.0:
+				if w.rng.randf() < SECRETS_PER_YEAR * sk * (1.0 + owner.mod("task_secrets")) / 12.0:
 					_find_secret(owner, day, events)
 			"train":
 				if w.rng.randf() < TRAIN_CHANCE * sk:
@@ -493,10 +556,20 @@ func _finish(owner: Person, s: Dictionary, day: int, events: Array) -> void:
 			var r: Dictionary = w.realms[owner.realm]
 			w._set_dejure(s.target, r.kingdoms[0])
 			text = "%s整合进了%s" % [w.title_name("duchy", s.target), w.title_name("kingdom", r.kingdoms[0])]
+		"convert":
+			w.by_id[s.target].rite = owner.own_rite()
+			text = "%s的人改信了%s" % [w.by_id[s.target].name, Rites.rite_name(owner.own_rite())]
+			if owner.id != w.player:
+				events.append({"type": "county_rite", "county": s.target, "day": day})
+		"promote":
+			w.cultures.promoted(owner, w.by_id[s.target])
+			text = "%s的人现在是%s了" % [w.by_id[s.target].name, Cultures.culture_name(owner.culture)]
+			if owner.id != w.player:
+				events.append({"type": "county_culture", "county": s.target, "day": day})
 	s.progress = 0.0
 	s.target = best_target(owner, s.task)
 	if owner.id == w.player:
-		events.append({"type": "council_done", "text": text, "day": day, "map": s.task == "integrate"})
+		events.append({"type": "council_done", "text": text, "day": day, "map": s.task in ["integrate", "convert", "promote"]})
 
 
 ## 打探秘密: 你国家里某个人的一个你还不知道的秘密
@@ -507,7 +580,7 @@ func _find_secret(owner: Person, day: int, events: Array) -> void:
 		if p == owner or p.secrets.is_empty() or w.home_realm(p) != rid:
 			continue
 		for sec in p.secrets:
-			if not sec.exposed and not sec.known.has(owner.id):
+			if not sec.exposed and not sec.known.has(owner.id) and not w.love.involved(owner, sec):
 				found.append([p, sec])
 	if found.is_empty():
 		return
@@ -558,12 +631,34 @@ func _ai_tasks(owner: Person) -> void:
 			set_task(owner, "chancellor", want)
 	var sp: Dictionary = c.get("spymaster", {})
 	if not sp.is_empty():
-		var want := "support" if not w.intrigue.scheme_of(owner.id, "murder").is_empty() else "disrupt"
+		var want := "support" if Schemes.HOSTILE.any(func(k: String) -> bool: return not w.intrigue.scheme_of(owner.id, k).is_empty()) else "disrupt"
 		if sp.task != want:
 			set_task(owner, "spymaster", want)
+	var st: Dictionary = c.get("steward", {})
+	if not st.is_empty():
+		var want := "taxes" if owner.gold < 60.0 or absi(hash(owner.id)) % 3 == 0 else "prosper"  # 缺钱先收税 (第 15 块)
+		if owner.gold >= 20.0 and absi(hash(owner.id)) % 3 != 0 and target_options(owner, "promote").any(func(id: String) -> bool: return w.by_id[id].lord == owner.id and w.cultures.accepted(owner.culture, w.by_id[id].folk) < 50.0):
+			want = "promote"  # 自己直辖的地是处不来的文化, 先推广 (第 14 块)
+		if st.task != want:
+			set_task(owner, "steward", want)
+	var ma: Dictionary = c.get("marshal", {})
+	if not ma.is_empty():
+		var low := target_options(owner, "order").any(func(id: String) -> bool: return w.by_id[id].lord == owner.id and w.by_id[id].control < 30.0)
+		var want := "order" if low and not w.warfare.is_at_war(owner.id) else "organize"
+		if ma.task != want:
+			set_task(owner, "marshal", want)
 	var cp: Dictionary = c.get("chaplain", {})
-	if not cp.is_empty() and cp.task == "fabricate" and cp.target == "":
-		cp.target = best_target(owner, "fabricate")
+	if not cp.is_empty():
+		# 基督徒国王先给信旧神的地传教; 手里有没用上的宣称就办宗教关系, 不然编造宣称
+		var want := "fabricate"
+		if owner.faith() == "christian" and target_options(owner, "convert").any(func(id: String) -> bool: return Rites.apart(owner.own_rite(), w.by_id[id].rite)):
+			want = "convert"
+		elif ai_has_spare_claim(owner) and (cp.task != "fabricate" or float(cp.progress) <= 0.0):
+			want = "relations"  # 编了一半的先留着
+		if cp.task != want and task_problem(owner, want) == "":
+			set_task(owner, "chaplain", want)
+		if cp.task == "fabricate" and cp.target == "":
+			cp.target = best_target(owner, "fabricate")
 
 
 ## 电脑手里还有没用上的、编造来的领地宣称 (对别国的地): 有就先不编新的 (不然小国被吞得太快; 我们定的)
@@ -609,10 +704,18 @@ func refresh_opinions() -> void:
 					_add_opinion(w.ruler(rid), owner, "首相在办外交", int(FOREIGN_OPINION * fo))
 		var seated := {}
 		for seat in councils[key]:
-			seated[councils[key][seat].get("who", "")] = true
+			var who: String = councils[key][seat].get("who", "")
+			seated[who] = true
+			if w.people.has(who) and not owner.mods.is_empty():  # 重点和技能: 大臣更喜欢你
+				_add_opinion(w.people[who], owner, "会用人", int(owner.mod("council_liked")))
+				if seat == "chaplain":
+					_add_opinion(w.people[who], owner, "政教一家", int(owner.mod("chaplain_liked")))
 		for v in powerful_vassals(owner):
+			_add_opinion(v, owner, "共治", int(owner.mod("power_liked")))
 			if not seated.has(v.id):
 				_add_opinion(v, owner, "我有实力, 却没让我进议会", POWERFUL_OPINION)
+	if w.household != null:
+		w.household.court_opinions()
 
 
 func _add_opinion(p: Person, about: Person, text: String, value: int) -> void:

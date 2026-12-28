@@ -10,14 +10,15 @@ const ADULT := 16
 const STRESS_PER_LEVEL := 100.0
 const MAX_STRESS := 400.0     # 照三代: 0–400, 100 一档, 第 3 档是 300 以上 (第 8 块从 300 改成 400)
 const COPING_DECAY := 0.2     # 每个排解压力的毛病让压力降得快 20% (照三代)
-const STRESS_DECAY := 15.0  # 每年自己降多少 (冷静的人降两倍)
+const STRESS_DECAY := 5.0   # 每年自己降多少 (冷静的人降两倍); 第 18 块从 15 改成 5 (用户 2026-12-27 同意), 压力主要靠活动降
 const CULTURE_NAMES := {
 	"anglo_saxon": "盎格鲁-撒克逊人", "norse": "诺斯人", "norse_gael": "诺斯-盖尔人", "gaelic": "盖尔人",
-	"welsh": "威尔士人", "cornish": "康沃尔人", "cumbric": "坎布里亚人",
+	"welsh": "威尔士人", "cornish": "康沃尔人", "cumbric": "坎布里亚人", "pictish": "皮克特人", "danelaw": "丹麦法区人",
 }
 const HEALTH_BANDS := [[1.0, "很差"], [2.5, "差"], [4.0, "一般"], [5.5, "好"], [INF, "很好"]]
 const SPOUSE_SHARE := 5       # 国王的配偶: 本事的五分之一加给国王
 # 小孩身子弱 (第 4 块: 用户定的大约五个孩子里一个长不到 16 岁; 史实大约三分之一)。开局设置「孩子夭折」能换 (Rules.CHILD_HEALTH)
+static var now := 0           # 今天 (World.today 跟着改; 好感里看年纪要用)
 static var child_health := [-1.5, -0.8, 0.0, 0.0]  # 不满 1 岁, 1 到 4 岁, 5 到 9 岁, 10 到 15 岁
 const DUNGEON_HEALTH := -1.5  # 关在地牢里 (照三代: 地牢伤身体)
 
@@ -77,6 +78,38 @@ var court := ""               # 请来住在谁的宫廷 (第 9 块: 当大臣�
 var clergy := false           # 修士 (第 9 块: 基督徒的宫廷牧师请来的修士, 不结婚)
 var council_opinion := {}     # 议会带来的好感 (不存档, World 每月重算): 对谁 -> [[说明, 加减], ...]
 var matrilineal := false      # 这门婚事是随母婚 (女的这边记: 孩子算她的家族; 照三代)
+var lovers: Array = []        # 情人的 id (两边都记; 第 12 块, 见 Love)
+var avoid: Array = []         # 跟谁避孕
+var real_father := ""         # 亲生父亲, 跟大家以为的不一样、或者没认的时候才写 (大家以为的写在 father)
+var acknowledged := false     # 私生子: 父亲认了
+var rite := ""                # 教派 (第 13 块, 见 Faith; World 放进世界时按文化补上)
+var piety := 0.0              # 虔诚
+var hostage_of := ""          # 在哪个国家当人质 (第 10 块, 见 Household)
+var guest_until := 0          # 来做客, 住到哪天 (0 = 不是客人)
+var care := 0.0               # 宫廷的医生、奶妈照顾: 健康加多少 (不存档, 每月重算)
+var awe := 0.0                # 宫廷的勇士: 平常的恐惧加多少 (不存档)
+var tenet := ""               # 个人信条 (第 13 块第二版, 见 Church; 数据在 Rites.TENETS)
+var peace := 0.0              # 心安里做过的事那一份 (朝圣、被逐出教会……), 每月淡掉
+var journey := {}             # 出门在外 (第 18 块, 见 Activities): {act 哪个活动, to, path, leg, at, back, kit, kind}; 旧存档是 {to, until}
+var feats := {}               # 办过、去过几次: {hunt, feast, pilgrim}
+var concubines: Array = []    # 妾的 id (信北欧旧神的男人)
+var concubine_of := ""        # 她是谁的妾
+var fresh := 0.0              # 刚继位: 封臣好感减多少, 每月慢慢没了 (第 11 块, 见 Factions.FRESH)
+var way := ""                 # 生活方式的重点 (第 12 块, 见 Lifestyle.WAYS)
+var way_day := -100000        # 哪天选的 (五年能换一次)
+var xp := {}                  # 每个方向攒了多少经验
+var points := {}              # 每个方向还有几点没用 ("any" 哪个方向都能用)
+var perks: Array = []         # 学会的技能 ("树的 id + 第几项")
+var perks_reset := false      # 洗掉重学过了
+var life_begun := false       # 按年纪补过技能了
+var friends: Array = []       # 朋友的 id (两边都记)
+var celibate := false         # 守贞
+var doom := 0                 # 寿数到了的那天 (技能「知天命」提前一年知道; 0 = 不知道)
+var dark := {}                # 用刑学来的本事: {intrigue / prowess: 加过几次}
+var tongues: Array = []      # 学会的别国的话 (第 14 块; 自己的话不写)
+var learning := {}           # 正在学的话 {lang, done}
+var mods := {}                # 重点和技能的好处加总 (不存档, Lifestyle.refresh 重算)
+var life_skills := {}         # 重点和技能加的本事: 本事 -> [[说明, 加多少]] (不存档)
 var dread := 0.0              # 恐惧 (照三代 0–100): 酷刑、刺瞎、阉割、处死会涨, 每月往「本来的恐惧」走 0.5
 
 
@@ -89,6 +122,25 @@ func age(day: int) -> int:
 
 func adult(day: int) -> bool:
 	return age(day) >= ADULT
+
+
+func own_rite() -> String:
+	return rite if rite != "" else Rites.default_rite(culture)
+
+
+## 信仰: "christian" 基督教、"norse" 北欧旧神
+func faith() -> String:
+	return Rites.faith_of(own_rite())
+
+
+## 重点和技能给的一样好处加了多少 (没有就是 0; 名字见 Lifestyle)
+func mod(k: String) -> float:
+	return mods.get(k, 0.0)
+
+
+## 他的教派讲不讲男女平等
+func equal_rite() -> bool:
+	return Rites.rule(own_rite(), "gender") == "equal"
 
 
 ## 画头像要的东西
@@ -118,14 +170,27 @@ func coping() -> Array:
 	return _of_kind("coping")
 
 
+const STATUS_TRAITS := ["adulterer", "fornicator", "bastard", "legitimized", "concubine_child", "excommunicated", "disputed", "disinherited", "denounced"]  # traits.json 里 status 那一类
+
+
+## 名声和出身 (私生子、通奸……)
+func status() -> Array:
+	return _of_kind("status")
+
+
+## 学满一棵技能树得的特点 (第 12 块)
+func mastered() -> Array:
+	return _of_kind("lifestyle")
+
+
 ## 身体上的 (受伤、瞎了、被阉)
 func physical() -> Array:
 	return _of_kind("physical")
 
 
-## 能不能继承、有宣称 (阉人、修士不能; 照三代)
+## 能不能继承、有宣称 (阉人、修士不能, 照三代; 私生子看当地习惯, 见 Love.can_inherit)
 func can_inherit() -> bool:
-	return not clergy and not has_trait("eunuch") and not has_trait("beardless_eunuch")
+	return not clergy and not traits.has("disinherited") and not has_trait("eunuch") and not has_trait("beardless_eunuch") and Love.can_inherit(self)
 
 
 ## 本来的恐惧 (照三代: 残忍 +35、易怒 +20、仁慈 -15), 恐惧每月往这里走
@@ -137,7 +202,7 @@ func natural_dread() -> float:
 		v += 20.0
 	if has_trait("compassionate"):
 		v -= 15.0
-	return clampf(v, 0.0, 100.0)
+	return clampf(v + awe + mod("dread_base"), 0.0, 100.0)
 
 
 ## 胆量 (三代藏起来的 boldness; 数字我们定的): 恐惧比胆量高 20 就「怕你」, 高 45 就「吓坏了」
@@ -192,7 +257,15 @@ func stress_level() -> int:
 
 
 func add_stress(amount: float) -> void:
-	stress = clampf(stress + amount, 0.0, MAX_STRESS)
+	stress = clampf(stress + stress_gain(amount), 0.0, MAX_STRESS)
+
+
+## 压力真的会变多少: 涨的时候看心安 (见 Church.PEACE_LEVELS), 降的时候不变
+func stress_gain(amount: float) -> float:
+	if amount <= 0.0:
+		return amount
+	var k := 1.0 + mod("stress_gain") - minf(0.25, mod("friend_calm") * friends.size()) - (0.1 if celibate else 0.0)
+	return amount * Church.stress_factor(self) * maxf(0.2, k)
 
 
 # ---- 存档 ----
@@ -202,7 +275,9 @@ const SAVE_FIELDS := ["id", "name", "female", "birth_day", "birth_estimated", "c
 	"traits", "education", "base_skills", "stress", "father", "mother", "spouse", "former_spouses", "secondary", "homeland",
 	"betrothed", "pregnant", "last_birth", "focus", "guardian", "edu_points", "edu_years", "taught", "house", "alive",
 	"death_day", "prestige", "liege_realm", "contract", "gold", "tyranny", "prisoner_of", "dungeon", "crimes", "memories",
-	"claims", "weak_claims", "levy_ratio", "secrets", "hooks", "scheme_blocked", "break_level", "last_break", "conditions", "decision_used", "boons", "court", "clergy", "dread", "matrilineal"]
+	"claims", "weak_claims", "levy_ratio", "secrets", "hooks", "scheme_blocked", "break_level", "last_break", "conditions", "decision_used", "boons", "court", "clergy", "dread", "matrilineal",
+	"lovers", "avoid", "real_father", "acknowledged", "fresh", "rite", "piety", "concubines", "concubine_of", "tenet", "peace", "journey", "feats", "hostage_of", "guest_until",
+	"way", "way_day", "xp", "points", "perks", "perks_reset", "life_begun", "friends", "celibate", "doom", "dark", "tongues", "learning"]
 
 
 func to_save() -> Dictionary:
@@ -234,8 +309,13 @@ static func from_save(d: Dictionary) -> Person:
 
 ## 过了几天: 压力慢慢降 (冷静的人两倍; 每个排解压力的毛病快 20%)
 func pass_days(days: int) -> void:
-	var decay := STRESS_DECAY * (2.0 if has_trait("calm") else 1.0) * (1.0 + COPING_DECAY * coping().size())
+	var decay := STRESS_DECAY * stress_decay()
 	add_stress(-decay * days / float(GameDate.YEAR_DAYS))
+
+
+## 压力降得多快 (1 = 平常)
+func stress_decay() -> float:
+	return (2.0 if has_trait("calm") else 1.0) * (1.0 + COPING_DECAY * coping().size() + mod("stress_loss") + mod("fame_calm") * Lifestyle.fame(self))
 
 
 # ---- 本事 ----
@@ -257,12 +337,16 @@ func skill_parts(skill: String, day: int, with_spouse := true, labels := true) -
 		var v := int(sk.get(skill, 0)) + (int(sk.get("all", 0)))
 		if v != 0:
 			parts.append([info.name, v])
-	if skill == "prowess" and a > 40:
+	if life_skills.has(skill):
+		parts.append_array(life_skills[skill])
+	if skill == "prowess" and a > 40 and not mods.has("grow_old"):
 		parts.append([("年纪 (%d 岁)" % a) if labels else "", -((a - 40) / 5)])
 	elif skill != "prowess" and a > 65:
 		parts.append([("年纪 (%d 岁)" % a) if labels else "", -((a - 65) / 5)])
 	if stress_level() > 0:
 		parts.append([("压力 %d 档" % stress_level()) if labels else "", -stress_level()])
+		if mods.has("chaos") and skill in ["martial", "intrigue", "prowess"]:
+			parts.append(["越乱越狠", stress_level() * (6 if skill == "prowess" else 4)])
 	var partner := living_spouse()
 	if with_spouse and realm != "" and partner != null and skill != "prowess":
 		var help := partner.skill(skill, day, false) / SPOUSE_SHARE
@@ -293,8 +377,8 @@ func health_parts(day: int, labels := true) -> Array:
 		var band := 1 if a < 5 else (2 if a < 10 else 3)
 		if float(child_health[band]) != 0.0:
 			parts.append([("小孩 (%d 岁)" % a) if labels else "", float(child_health[band])])
-	if a > 40:
-		parts.append([("年纪 (%d 岁)" % a) if labels else "", -pow(a - 40, 2) / 400.0])
+	if a > 40 + int(mod("long_life")):
+		parts.append([("年纪 (%d 岁)" % a) if labels else "", -pow(a - 40 - int(mod("long_life")), 2) / 400.0])
 	for t in traits:
 		var info := Traits.get_trait(t)
 		if info.has("health"):
@@ -303,6 +387,10 @@ func health_parts(day: int, labels := true) -> Array:
 		parts.append([("压力 %d 档" % stress_level()) if labels else "", -1.0 if stress_level() == 2 else -2.0])  # 照三代: 第 2 档 -1、第 3 档 -2
 	for c in conditions:
 		parts.append([c.text if labels else "", float(c.health)])
+	if mods.has("health"):
+		parts.append(["技能、文化和传承", mod("health")])
+	if care > 0.0:
+		parts.append(["有人照顾", care])
 	if prisoner_of != "" and dungeon:
 		parts.append(["关在地牢里", DUNGEON_HEALTH])
 	return parts
@@ -339,6 +427,19 @@ func opinion_of(other: Person) -> Dictionary:
 		parts.append(["夫妻", 20])
 	elif other.id == betrothed:
 		parts.append(["订了婚", 10])
+	elif other.id == concubine_of or concubines.has(other.id):
+		parts.append(["妾" if concubines.has(other.id) else "跟着他过", 20])
+	if lovers.has(other.id):
+		parts.append(["情人", Love.OPINION])
+	if friends.has(other.id):
+		parts.append(["朋友", Lifestyle.FRIEND_OPINION])
+	if not other.mods.is_empty():
+		_charmed(other, parts)
+	if other.id == spouse and not other.concubines.is_empty() and Rites.rule(own_rite(), "marriage") != "concubine":
+		parts.append(["他纳了妾", Faith.CONCUBINE_WIFE])
+	parts.append_array(Faith.opinion_parts(self, other))
+	if house != "" and house == other.house and Church.holds(self, "ancestors"):
+		parts.append(["信条「祖先崇拜」", 5])
 	for t in personality():
 		var info := Traits.get_trait(t)
 		if other.has_trait(t):
@@ -351,16 +452,34 @@ func opinion_of(other: Person) -> Dictionary:
 		var info := Traits.get_trait(t)
 		if info.has("opinion"):
 			parts.append(["他%s" % info.name, int(info.opinion)])
+	for t in STATUS_TRAITS:
+		if other.traits.has(t):
+			var about := Traits.get_trait(t)
+			var v := int(about.get("opinion", 0)) + (int(about.get("house_opinion", 0)) if house != "" and house == other.house else 0)
+			if v != 0:
+				parts.append([about.about, v])
 	if culture == other.culture:
 		parts.append(["都是%s" % culture_name(), 10])
+	elif Cultures.now != null:
+		var gap := Cultures.now.dislike(culture, other.culture)
+		if gap > 0:
+			parts.append(["文化不同", -gap])
+		if other.tongues.has(Cultures.language_of(culture)):
+			parts.append(["会说我们的话", Cultures.TONGUE_OPINION])
 	# 第 5 块: 我是他的封臣 (他是我的国王): 暴政、合同
 	if liege_realm != "" and other.realm == liege_realm:
+		if other.fresh >= 1.0:
+			parts.append(["刚继位", -int(other.fresh)])
 		if other.tyranny >= 1.0:
 			parts.append(["暴政 %d" % int(other.tyranny), -int(other.tyranny / 2.0)])
 		if contract != 1:
 			parts.append(["合同: %s" % Feudal.CONTRACTS[contract], 10 if contract == 0 else -15])
 	if other.id == prisoner_of:
 		parts.append(["把我关在%s" % ("地牢里" if dungeon else "大牢里"), -40 if dungeon else -25])
+	if house != "" and house != other.house and Dynasties.now != null:  # 第 16 块: 两家的恩怨
+		var tie := Dynasties.now.tie_level(house, other.house)
+		if tie != 0:
+			parts.append(["两家%s" % Dynasties.TIES[tie], tie * Dynasties.TIE_OPINION])
 	for m in memories:
 		if m.who == other.id:
 			parts.append([m.text, int(m.value)])
@@ -372,10 +491,43 @@ func opinion_of(other: Person) -> Dictionary:
 	return {"total": clampi(total, -100, 100), "parts": parts}
 
 
+## 他的重点和技能让我多喜欢他一些
+func _charmed(other: Person, parts: Array) -> void:
+	if other.mods.has("liked"):
+		parts.append(["外事办得好", int(other.mods.liked)])
+	if other.mods.has("charm") and other.female != female and age(now) >= Love.AGE and other.age(now) >= Love.AGE:
+		parts.append(["会讨异性喜欢", int(other.mods.charm)])
+	if other.mods.has("spouse_liked") and (other.id == spouse or other.secondary.has(id)):
+		parts.append(["恩爱", int(other.mods.spouse_liked)])
+	if other.mods.has("kin_liked") and Lifestyle.is_kin(self, other):
+		parts.append(["家和", int(other.mods.kin_liked)])
+	if other.mods.has("kids_liked") and (other.id == father or other.id == mother):
+		parts.append(["家风好", int(other.mods.kids_liked)])
+	if other.mods.has("dyn_liked") and Dynasties.now != null and Dynasties.now.same(house, other.house):
+		parts.append(["一家人", int(other.mods.dyn_liked)])
+	if other.mods.has("flock_all") and own_rite() == other.own_rite():
+		parts.append(["虔诚世家", int(other.mods.flock_all)])
+	if other.mods.has("rulers_liked") and realm != "" and other.realm != "" and realm != other.realm:
+		parts.append(["会办外交", int(other.mods.rulers_liked)])
+	if other.mods.has("culture_liked") and culture != other.culture:
+		parts.append(["见识广", int(other.mods.culture_liked)])
+	if other.mods.has("faith_liked") and own_rite() != other.own_rite():
+		parts.append(["不认死理", int(other.mods.faith_liked)])
+	if other.mods.has("clergy_liked") and clergy:
+		parts.append(["敬神", int(other.mods.clergy_liked)])
+	if liege_realm != "" and other.realm == liege_realm:
+		if other.mods.has("vassal_liked"):
+			parts.append(["好相处", int(other.mods.vassal_liked)])
+		if other.mods.has("flock_liked") and own_rite() == other.own_rite():
+			parts.append(["护教", int(other.mods.flock_liked)])
+
+
 # ---- 生孩子 (第 4 块) ----
 
 ## 女人能不能怀上的系数 (0 = 不能): 16 岁起, 20 多岁最容易, 35 岁以后越来越难, 45 岁以后不能
 func fertility(day: int) -> float:
+	if celibate:
+		return 0.0
 	var a := age(day)
 	var f := 0.0
 	if female:
@@ -392,6 +544,7 @@ func fertility(day: int) -> float:
 		f *= 0.75
 	if has_trait("inbred"):
 		f *= 0.7
+	f *= 1.0 + mod("fertility")
 	for t in physical():
 		f *= float(Traits.get_trait(t).get("fertility", 1.0))
 	if health(day) < 2.5:
@@ -401,7 +554,7 @@ func fertility(day: int) -> float:
 
 ## 生孩子时母亲死的机会 (健康 5 大约 2%, 越差越危险)
 func childbirth_death_chance(day: int) -> float:
-	return clampf(0.02 * exp(0.4 * (5.0 - health(day))), 0.005, 0.15)
+	return clampf(0.02 * exp(0.4 * (5.0 - health(day))), 0.005, 0.15) * (1.0 - mod("easy_birth"))
 
 
 ## 记住别人对他做的事 (好感里加减): years 年以后忘了; same 一样的事只记最新的一条 (比如送礼)

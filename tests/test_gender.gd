@@ -37,7 +37,7 @@ func test_change_law() -> void:
 	eq(w.heir("gwent", w.today), girl, "男人优先: 没有男人, 女儿继承")
 	check(w.change_gender_law(k, "male_only").ok)
 	eq(k.prestige, 100.0, "往严里改不花")
-	check(w.gender_law_problem(k, "equal") != "", "男女平等要等宗教")
+	check(w.gender_law_problem(k, "equal") != "", "男人主导的教派不能改成男女平等")
 
 
 func test_queen() -> void:
@@ -46,7 +46,7 @@ func test_queen() -> void:
 	w.kill(k, w.today, ev)
 	eq(w.ruler("gwent"), girl, "女儿当了统治者")
 	check(w.title_of(girl).contains("女王"), "叫女王: " + w.title_of(girl))
-	check(not w.warfare.can_command(girl, w.today), "男人主导的信仰: 女王不能亲自带兵")
+	check(not w.warfare.can_command(girl, w.today, w.ruler("wessex")), "男人主导的信仰: 女王不能亲自带兵")
 	var succ: Array = ev.filter(func(e: Dictionary) -> bool: return e.type == "succession")
 	eq(succ[0].heir, girl.id)
 

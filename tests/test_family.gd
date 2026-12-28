@@ -145,7 +145,12 @@ func test_monthly_prestige_and_coming_of_age() -> void:
 	check(kid.personality().is_empty(), "小孩还没有性格")
 	w.rng.seed = 1
 	var p := w.ruler("wessex")
+	Cultures.off = true  # 不算文化、家长给的威望
+	Dynasties.off = true
+	w.lifestyle.refresh(p)
 	w.advance(40, w.start_day + 40)
+	Cultures.off = false
+	Dynasties.off = false
 	if kid.alive:
 		eq(kid.personality().size(), 3, "满 16 岁有了 3 个性格")
 		check(not kid.education.is_empty(), "教育也定了")

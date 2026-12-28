@@ -153,7 +153,7 @@ func test_marrying_up_gives_prestige() -> void:
 	var alba := w.ruler("alba")
 	var before := alba.prestige
 	w.marry(edmund, person("mael_muire"), w.start_day, [])
-	eq(alba.prestige - before, 25.0, "妹妹嫁给国王 (高一档): 阿尔巴国王涨 25 威望")
+	eq(alba.prestige - before, 50.0, "妹妹嫁给国王 (高一档) 25, 他家有点名气 25")
 
 
 func test_spouse_helps_ruler() -> void:
@@ -492,7 +492,7 @@ func test_marriages_respect_rules_over_time() -> void:
 		check(not h.female and wf.female, "一男一女")
 		check(h.age(x[2]) >= 16 and wf.age(x[2]) >= 16, "都满 16 岁")
 		var pair := Marriage.nearest_common(w, h, wf)
-		var strict := "christian" if Marriage.faith_of(h.culture) == "christian" or Marriage.faith_of(wf.culture) == "christian" else "norse"
+		var strict := "christian" if h.faith() == "christian" or wf.faith() == "christian" else "norse"
 		check(not Marriage.kin_forbidden(strict, pair), "%s 和 %s 不是不能结婚的近亲" % [h.name, wf.name])
 	for p in w.living.values():
 		if p.married():

@@ -21,7 +21,7 @@ const RIGHT_MENU_Y := [153, 197, 241, 303, 347, 392, 453, 497, 542, 587]
 const PORTRAIT := Rect2(52, 800, 240, 280)           # 左下角头像 (先空着, 只摆框)
 const LEFT_SQUARES_Y := [850, 902, 953]              # 头像左边三个小方块
 const TITLE_SHIELD := Rect2(5, 1013, 54, 62)         # 左下角: 主要头衔的盾牌 (上面有王冠)
-const BOTTOM_ROW := [[Vector2(90, 1049), 22.0], [Vector2(145, 1049), 22.0], [Vector2(270, 1049), 25.0], [Vector2(330, 1049), 25.0]]
+const BOTTOM_ROW := [[Vector2(90, 1049), 22.0], [Vector2(145, 1049), 22.0], [Vector2(270, 1049), 25.0], [Vector2(330, 1049), 25.0], [Vector2(390, 1049), 25.0]]
 const STRESS_BAR := Rect2(162, 1039, 62, 20)
 const DATE_BAR := Rect2(1322, 1040, 598, 40)         # 右下角: 日期和速度
 const SPEED_BOXES_X := 1752.0
@@ -73,11 +73,23 @@ const ALERT_GAP := 62.0
 const WAR_ICON_X := 1180.0       # 在打的仗: 右上角资源条左边一排 (第 6 块)
 const WAR_ICON_GAP := 48.0
 const WAR_ICON_R := 19.0
+const LIFE_WAY_Y := 156.0         # 生活方式窗口: 重点按钮、技能树从窗口上边往下多少 (第 12 块)
+const LIFE_BAR_Y := 236.0
+const LIFE_TREE_Y := 284.0
+const LIFE_ROW := 106.0
+const LIFE_COL := 82.0
+const LIFE_R := 27.0
+const CULTURE_TABS := ["传统", "发明", "别的文化", "学话"]   # 文化窗口的标签 (第 14 块)
+const DYNASTY_TABS := ["王朝", "传承", "族人", "恩怨"]        # 王朝窗口的标签 (第 16 块)
+const ARMY_TABS := ["军队", "常备兵", "骑士", "雇佣兵"]       # 军队窗口的标签 (第 17 块)
+const LEGACY_TOP := 262.0         # 传承: 从窗口上边往下多少
+const LEGACY_H := 94.0
+const LEGACY_X := 122.0
 const COUNCIL_SPLIT := 390.0      # 议会窗口一行: 左边是人 (点了换人), 右边是活 (点了换活)
 const ASK_BUTTONS := [Rect2(640, 630, 300, 54), Rect2(980, 630, 300, 54)]   # 问你要不要的窗口: 两个按钮
 const STORY := Rect2(510, 190, 900, 700)          # 随机事件的窗口 (第 8 块, 照三代: 正中间, 左边头像, 右边说的事, 下面几个办法)
 const STORY_BOOK := Rect2(1336, 208, 52, 52)      # 事件窗口右上角的书: 鼠标指着看历史背景 (只有照史料来的事件有)
-const STORY_ICONS := {"家里": "house", "宫廷": "throne", "领地": "tower", "身体": "bust", "打仗": "swords", "阴谋": "intrigue", "史料": "quill"}
+const STORY_ICONS := {"家里": "house", "宫廷": "throne", "领地": "tower", "身体": "bust", "打仗": "swords", "阴谋": "intrigue", "史料": "quill", "本事": "candle", "活动": "chalice"}
 
 # 右边一列: [图标, 颜色, 名字, 第几块做]
 const MENU := [
@@ -87,12 +99,12 @@ const MENU := [
 ]
 # 右上角: [图标, 颜色, 名字, 说明]
 const RESOURCES := [
-	["coins", "e8c860", "金钱", "收税得来的钱。送礼、付赎金、养兵、坐船、求和都要钱; 欠钱 (负数) 不能宣战, 打仗吃亏。"],
-	["crown", "e0b850", "威望", "别人有多看得起你。宣战要花威望; 打赢仗、打赢战争会涨。"],
-	["cross", "ece6d6", "虔诚", "你对信仰有多虔诚。第 13 块「宗教」做好了才有。"],
-	["tree", "6fa04a", "名望", "整个王朝的名声。第 16 块「王朝传承」做好了才有。"],
-	["helmet", "b8c0c8", "兵力", "能召集多少兵 (直辖领地的兵 + 封臣交的兵)。征兵在右边一列的「军队」; 征着的兵每 1000 人每月 3 金币。"],
-	["tower", "a8a090", "亲自管的领地", "自己亲手管几块领地 / 最多能管几块 (基础 1 + 头衔 2 + 教育: 差 -1、好 +1、出色 +2)。超过的不出钱、不出兵。"],
+	["coins", "e8c860", "金钱", "欠钱不能宣战, 打仗吃亏"],
+	["crown", "e0b850", "威望", "宣战要花, 打赢会涨"],
+	["cross", "ece6d6", "虔诚", "改信、离婚、圣战要花"],
+	["tree", "6fa04a", "名望", "全王朝一起攒, 学传承、王朝长办事要花"],
+	["helmet", "b8c0c8", "兵力", "征着的兵每 1000 人每月 3 金币"],
+	["tower", "a8a090", "亲自管的领地", "超过上限的不出钱、不出兵"],
 ]
 
 var world: World
@@ -111,6 +123,7 @@ var _hover_spot: Control
 var _county_spots: Array = []
 var _toast := ""
 var _toast_time := 0.0
+var _mood_spot: Spot            # 领地窗口的民心 (指着看为什么)
 var _faces := {}                     # 画好的头像: "人的 id 几岁" -> 图
 var _back := Control.new()           # 最底下一层: 头像框的底色和左下角的头像 (按钮要画在头像上面)
 var _player_face := TextureRect.new()
@@ -126,14 +139,18 @@ var _notes: Array = []           # 右边的消息: [[文字, 还剩几秒], ...
 var _stress_spot: Spot
 var _dec_day := -1               # 提醒里的决议是哪天算的 (一天只算一次)
 var _dec_ready: Array = []
+var _build_day := -1             # 能盖东西的地是哪天算的
+var _build_ready: Array = []
 var _res_spots: Array = []       # 右上角六样资源的方块 (说明跟着数字变)
 var alerts: Array = []           # 现在的提醒: [{kind, icon, color, count, tip, click}]
 var _alert_spots: Array = []
 var _alert_key := ""
 var _rules_spot: Spot
+var draft := {}                  # 正在立的新教派: {doctrines, tenets}
 var window := {}                 # 右边的窗口: {kind: "match" 说亲 / "teacher" 教育, person, tab, page, rows}; 空 = 没开
 var _window_spots: Array = []
 var _window_faces: Array = []
+var act_draft := {}                  # 正在安排的活动: {kind, place, style, kit, guests}
 var _popup_queue: Array = []     # 等着跳出来的窗口 (一次只开一个)
 var name_edit: LineEdit          # 起名窗口里自己写名字的框 (开着起名窗口时才有)
 var _war_spots: Array = []       # 右上角在打的仗的小图标 (第 6 块)
@@ -221,6 +238,16 @@ func show_popup(data: Dictionary) -> void:
 		_make_story_popup(data)
 		redraw()
 		return
+	if data.kind == "house_name":
+		_add_name_edit()
+		name_edit.text = world.house_name(data.house)
+		redraw()
+		return
+	if data.kind == "rite_name":
+		_add_name_edit()
+		name_edit.text = Rites.rite_name(data.rite)
+		redraw()
+		return
 	var e: Dictionary = data.event
 	if data.kind == "birth":
 		_make_birth_popup(data)
@@ -291,12 +318,15 @@ func _make_birth_popup(data: Dictionary) -> void:
 	_popup_faces.append(tex)
 	for i in data.names.size():
 		_spot(_name_rect(i), "就叫%s" % data.names[i], _pick_name.bind(data.names[i]), _popup_spots)
-	# 自己写名字: 打字 (中文用输入法) 再按回车, 或者点「就叫这个」; 什么都不写按回车就用第一个
+	_add_name_edit()
+
+
+## 自己写名字的框: 打字 (中文用输入法) 再按回车, 或者点「就叫这个」; 什么都不写按回车就用第一个
+func _add_name_edit() -> void:
 	var edit := LineEdit.new()
 	edit.position = NAME_EDIT.position
 	edit.size = NAME_EDIT.size
 	edit.max_length = NAME_MAX
-	edit.placeholder_text = "或者自己写一个名字, 写好按回车"
 	edit.add_theme_font_override("font", Look.font("sans"))
 	edit.add_theme_font_size_override("font_size", 22)
 	edit.add_theme_color_override("font_color", Look.TEXT)
@@ -324,7 +354,22 @@ func _name_rect(i: int) -> Rect2:
 ## 用玩家自己写的名字 (前后的空格去掉; 什么都没写就用第一个)
 func _pick_typed(text: String) -> void:
 	var n := text.strip_edges()
-	if popup.is_empty() or popup.kind != "birth":
+	if popup.is_empty():
+		return
+	if popup.kind == "house_name":
+		if n != "":
+			world.houses[popup.house].name = n
+		close_popup()
+		refresh_person()
+		return
+	if popup.kind == "rite_name":
+		world.church.rename(popup.rite, n)
+		close_popup()
+		refresh_person()
+		if window.get("kind", "") == "faith":
+			_open_window("faith")
+		return
+	if popup.kind != "birth":
 		return
 	_pick_name(n if n != "" else popup.names[0])
 
@@ -373,10 +418,10 @@ func alerts_now() -> Array:
 		family.append(m)
 	var mine := family.filter(func(p: Person) -> bool: return p.alive and world.is_player_court(p))
 	# 孩子没有老师 (三代原版有这个提醒)
-	var kids := mine.filter(func(p: Person) -> bool: return p.age(day) >= 6 and not p.adult(day) and p.guardian == "")
+	var kids := mine.filter(func(p: Person) -> bool: return p.age(day) >= 6 and not p.adult(day) and p.guardian == "" and world.household.tutor_for(p) == null)
 	if not kids.is_empty():
 		out.append({"kind": "teacher", "icon": "book", "color": Look.GOLD, "count": kids.size(),
-				"tip": "孩子没有老师: %s\n6 岁起要请老师, 不然只能自己学, 教育会差。\n(点一下: 给%s请老师)" % [_names(kids), kids[0].name],
+				"tip": "孩子没有老师: %s" % _names(kids),
 				"click": func() -> void:
 					show_person(kids[0].id)
 					_open_teacher()})
@@ -385,50 +430,87 @@ func alerts_now() -> Array:
 		return p.adult(day) and not p.married() and p.betrothed == "" and p.prisoner_of == "" and p.age(day) <= (40 if p.female else 60))
 	if not single.is_empty():
 		out.append({"kind": "marry", "icon": "rings", "color": Look.GOLD, "count": single.size(),
-				"tip": "家里有成年人没结婚: %s\n只有你能给他们说亲。\n(点一下: 给%s说亲)" % [_names(single), single[0].name],
+				"tip": "家里有成年人没结婚: %s" % _names(single),
 				"click": func() -> void:
 					show_person(single[0].id)
 					_open_match()})
+	# 生活方式: 还没挑重点、有技能能学 (第 12 块)
+	if not Lifestyle.off and m.adult(day):
+		if m.way == "":
+			out.append({"kind": "way", "icon": "candle", "color": Look.GOLD, "count": 1, "tip": "还没挑生活重点", "click": _open_life_window})
+		var pts := Lifestyle.total_points(m)
+		if pts > 0:
+			out.append({"kind": "perk", "icon": "book", "color": Look.GREEN, "count": pts, "tip": "能学 %d 项技能" % pts, "click": _open_life_window})
+	# 你是文化首领, 还没挑学哪样发明 (第 14 块)
+	if not Cultures.off and world.cultures.all.has(m.culture) and world.cultures.all[m.culture].focus == "" and world.cultures.head_of(m.culture) == m and not world.cultures.learnable(m.culture).is_empty():
+		out.append({"kind": "invent", "icon": "anvil", "color": Look.GOLD, "count": 1, "tip": "%s还没挑专心学哪样发明" % m.culture_name(), "click": _open_culture_window.bind(1)})
+	# 你是王朝长, 名望够学一样传承 (第 16 块)
+	var dyn := world.dynasties
+	if not Dynasties.off and dyn.is_dynasty_head(m) and Dynasties.TRACKS.keys().any(func(t: String) -> bool: return dyn.learn_problem(m, t) == ""):
+		out.append({"kind": "legacy", "icon": "tree", "color": Look.GREEN, "count": 1, "tip": "能学一样传承", "click": _open_dynasty_window.bind(1)})
 	# 直辖领地超过上限
 	var inc := world.income(m)
 	if inc.domain > inc.limit:
 		out.append({"kind": "domain", "icon": "tower", "color": Look.RED, "count": inc.domain - inc.limit,
-				"tip": "直辖领地 %d 块, 超过上限 %d 块: 多出来的 %d 块不出钱、不出兵。\n(点一下: 打开你的国家, 把领地封出去)" % [inc.domain, inc.limit, inc.domain - inc.limit],
+				"tip": "直辖领地 %d 块, 上限 %d 块\n超过的不出钱、不出兵" % [inc.domain, inc.limit],
 				"click": _open_realm_window})
 	# 打仗: 战争分数到了, 能逼对方答应了
 	for war in world.warfare.wars_of(m.id):
 		var lead_side: int = 1 if war.attacker == m.id else (-1 if war.defender == m.id else 0)
 		if lead_side != 0 and world.warfare.score(war).total * lead_side >= 100.0:
 			out.append({"kind": "enforce", "icon": "crown", "color": Look.GREEN, "count": 1,
-					"tip": "%s: 战争分数到 100 了, 可以逼对方答应\n(点一下: 打开这场仗)" % _war_title(war),
+					"tip": "%s: 可以逼对方答应了" % _war_title(war),
 					"click": _open_war.bind(int(war.id))})
 			break
 	# 阴谋: 机会攒够了能动手; 有人在暗害你 (发现了)
 	for sc in world.intrigue.schemes_of(m.id):
-		if sc.kind == "murder" and int(sc.advantages) >= Schemes.READY:
-			out.append({"kind": "scheme_ready", "icon": "p_dagger", "color": Look.GREEN, "count": 1,
-					"tip": "暗杀%s: 机会攒够了, 可以动手 (成功率 %d%%)\n(点一下: 打开这个阴谋)" % [world.people[sc.target].name, int(world.intrigue.success(sc).total)],
+		if sc.kind in Schemes.HOSTILE and int(sc.advantages) >= Schemes.READY:
+			out.append({"kind": "scheme_ready", "icon": Schemes.ICONS[sc.kind], "color": Look.GREEN, "count": 1,
+					"tip": "%s: 可以动手了 (成功率 %d%%)" % [Schemes.title(sc.kind, world.people[sc.target].name), int(world.intrigue.success(sc).total)],
 					"click": _open_scheme.bind(int(sc.id))})
 			break
 	var plots := world.intrigue.known_against(m.id)
 	if not plots.is_empty():
 		out.append({"kind": "plot", "icon": "p_dagger", "color": Look.RED, "count": plots.size(),
-				"tip": "有人在密谋暗杀你: %s\n(点一下: 看他是谁; 他在你的国家里的话, 可以照他的罪关起来)" % "、".join(plots.map(func(x: Dictionary) -> String: return world.people[x.owner].name)),
+				"tip": "有人在密谋害你: %s" % "、".join(plots.map(func(x: Dictionary) -> String: return world.people[x.owner].name)),
 				"click": show_person.bind(plots[0].owner)})
+	# 派系快闹事了 (你是国王)
+	if m.realm != "":
+		var hot := world.factions.against(m.realm).filter(func(f: Dictionary) -> bool: return float(f.discontent) >= 30.0 and world.factions.power(f) >= world.factions.need(f))
+		if not hot.is_empty():
+			out.append({"kind": "faction", "icon": "torch", "color": Look.RED, "count": hot.size(),
+					"tip": "派系快闹事了: %s" % "、".join(hot.map(func(f: Dictionary) -> String: return "%s (不满 %d%%)" % [world.factions.label(f), int(f.discontent)])),
+					"click": _open_faction.bind(int(hot[0].id))})
 	# 决议: 能建立 (篡夺) 的头衔、能做的特别决议 (照三代的「可以建立头衔」提醒); 一天只算一次
 	if _dec_day != day:
 		_dec_day = day
-		_dec_ready = Decisions.list_for(world, m).filter(func(r: Dictionary) -> bool: return r.ok and not String(r.id).begins_with("coping:"))
+		_dec_ready = Decisions.list_for(world, m).filter(func(r: Dictionary) -> bool: return r.ok and not (String(r.id).get_slice(":", 0) in ["coping", "trip", "blot", "life", "branch"]))  # 朝圣、大祭、技能带的决议随时能做, 不提醒
 	if not _dec_ready.is_empty():
 		out.append({"kind": "decision", "icon": "crown", "color": Look.GREEN, "count": _dec_ready.size(),
-				"tip": "能做的决议: %s\n(点一下: 打开决议)" % "、".join(_dec_ready.map(func(r: Dictionary) -> String: return r.name)),
+				"tip": "能做的决议: %s" % "、".join(_dec_ready.map(func(r: Dictionary) -> String: return r.name)),
 				"click": _open_decisions})
+	# 有闲钱、有地方没在盖东西 (第 15 块); 一天只算一次
+	if _build_day != day:
+		_build_day = day
+		_build_ready = _idle_places(m)
+	if not _build_ready.is_empty():
+		out.append({"kind": "build", "icon": "anvil", "color": Look.GOLD, "count": _build_ready.size(),
+				"tip": "能盖东西的地: %s" % "、".join(_build_ready.map(func(c: Dictionary) -> String: return c.name)),
+				"click": func() -> void: _open_land(_build_ready[0].id)})
+	# 正在办的、去的活动; 压力大又能办活动 (第 18 块)
+	var act := world.activities.current(m)
+	if not act.is_empty():
+		out.append({"kind": "act", "icon": Activities.KINDS[act.kind].icon, "color": Look.GOLD, "count": 1, "tip": _act_line(m, act), "click": _open_acts})
+	elif m.stress >= Person.STRESS_PER_LEVEL * 0.6:
+		var can := world.activities.kinds(m).filter(func(k: String) -> bool: return k != "pilgrim" and world.activities.problem(m, k) == "" and m.gold >= world.activities.cost(m, k, "", 0))
+		if not can.is_empty():
+			out.append({"kind": "relax", "icon": "chalice", "color": Look.GREEN, "count": 1, "tip": "压力 %d, 能办: %s" % [int(m.stress), "、".join(can.map(func(k: String) -> String: return Activities.KINDS[k].name))], "click": _open_acts})
 	# 压力到了一档, 有排解压力的决议能做
 	if m.stress >= Person.STRESS_PER_LEVEL:
 		var cope := Decisions.list_for(world, m).filter(func(r: Dictionary) -> bool: return r.ok and String(r.id).begins_with("coping:")) if not m.coping().is_empty() else []
 		if not cope.is_empty():
 			out.append({"kind": "cope", "icon": "candle", "color": Look.RED, "count": 1,
-					"tip": "压力 %d: 可以「%s」排解一下\n(点一下: 打开决议)" % [int(m.stress), cope[0].name], "click": _open_decisions})
+					"tip": "压力 %d, 可以「%s」" % [int(m.stress), cope[0].name], "click": _open_decisions})
 	# 议会有空位子 (第 9 块)
 	if world.council.key_of(m) != "":
 		var empty := []
@@ -437,12 +519,12 @@ func alerts_now() -> Array:
 				empty.append(world.council.seat_name(m, seat))
 		if not empty.is_empty():
 			out.append({"kind": "council", "icon": "council", "color": Look.GOLD, "count": empty.size(),
-					"tip": "议会有空位子: %s (这些活没人干)\n(点一下: 打开议会)" % "、".join(empty), "click": _open_council_window})
+					"tip": "议会有空位子: %s" % "、".join(empty), "click": _open_council_window})
 	# 有人关在你的大牢里
 	var held := world.living.values().filter(func(p: Person) -> bool: return p.alive and p.prisoner_of == m.id)
 	if not held.is_empty():
 		out.append({"kind": "prison", "icon": "helmet", "color": Look.TEXT, "count": held.size(),
-				"tip": "关在你大牢里的人: %s\n可以放了、要赎金、处死……\n(点一下: 看%s)" % [_names(held), held[0].name],
+				"tip": "关在你大牢里的人: %s" % _names(held),
 				"click": func() -> void:
 					show_person(held[0].id)
 					_open_actions()})
@@ -484,7 +566,7 @@ func _alert_click(kind: String) -> void:
 
 ## 某个人现在的头像 (同一个人同一个岁数只画一次)
 func face(p: Person) -> Texture2D:
-	var key := "%s %d %s%s" % [p.id, p.age(clock.day), "b" if p.has_trait("blind") else "", "e" if p.has_trait("beardless_eunuch") else ""]
+	var key := "%s %d %s%s" % [p.id, p.age(clock.day), ("b" if p.has_trait("blind") else "") + p.culture, "e" if p.has_trait("beardless_eunuch") else ""]
 	if not _faces.has(key):
 		_faces[key] = ImageTexture.create_from_image(Portrait.make(p.looks(clock.day)))
 	return _faces[key]
@@ -504,7 +586,7 @@ func _sync_faces() -> void:
 	_update_resource_tips()
 	if player_id != "" and _stress_spot:
 		var me := me()
-		_stress_spot.tooltip_text = "你的压力: %d (第 %d 档)\n100 点一档, 最多三档。做违背性格的事会涨, 每年自己降一些。\n(点一下看你的人物窗口)" % [int(me.stress), me.stress_level()]
+		_stress_spot.tooltip_text = "压力 %d (第 %d 档)" % [int(me.stress), me.stress_level()]
 	_person_face.visible = person_id != ""
 	if _person_face.visible:
 		_person_face.texture = face(world.people[person_id])
@@ -522,16 +604,42 @@ func _update_resource_tips() -> void:
 			var inc := world.income(m)
 			match i:
 				0:
-					tip += "\n——\n现在 %d 金币, 每月 %+.1f:\n  直辖领地 %d 块 (上限 %d) +%.1f\n  封臣交上来 +%.1f" % [int(m.gold), inc.gold, inc.active, inc.limit, inc.own_gold, inc.from_gold]
+					tip += "\n\n现在 %d 金币, 每月 %+.1f:\n  直辖领地 %d 块 (上限 %d) +%.1f\n  封臣交上来 +%.1f" % [int(m.gold), inc.gold, inc.active, inc.limit, inc.own_gold, inc.from_gold]
 					if inc.paid_gold > 0.0:
 						tip += "\n  交给上面 (合同「%s」) -%.1f" % [Feudal.CONTRACTS[m.contract], inc.paid_gold]
+					if inc.wages > 0.0:
+						tip += "\n  宫廷的工资 -%.1f" % inc.wages
+					if inc.guard > 0.0:
+						tip += "\n  常备兵 -%.1f" % inc.guard
 				1:
-					tip += "\n——\n每月 +%s (%s)" % ["1.0" if m.realm != "" else "0.5", "国王" if m.realm != "" else "有领地的封臣"]
+					var fame := world.prestige_gain(m)
+					tip += "\n\n" + _parts_text("每月 %+.1f" % fame.total, fame.parts, true)
+				2:
+					var g := world.faith.piety_gain(m)
+					tip += "\n\n" + _parts_text("每月 %+.1f" % g.total, g.parts, true)
+				3:
+					var dy := world.dynasties
+					if m.house != "":
+						var gain := dy.gain_parts(dy.dyn_of(m.house))
+						tip += "\n\n" + _parts_text("%s每月 %+.1f" % [dy.dyn_name(dy.dyn_of(m.house)), gain.total], _short_parts(gain.parts), true)
 				4:
-					tip += "\n——\n直辖领地 %d 人, 封臣交上来 %d 人%s" % [inc.own_levy, inc.from_levy, ("\n交给上面 %d 人" % inc.paid_levy) if inc.paid_levy > 0 else ""]
+					tip += "\n\n常备兵和雇佣兵 %d 人" % int(world.troops.men_with({"owner": m.id})) if world.troops.men_with({"owner": m.id}) >= 1.0 else ""
+					tip += "\n\n直辖领地 %d 人, 封臣交上来 %d 人%s" % [inc.own_levy, inc.from_levy, ("\n交给上面 %d 人" % inc.paid_levy) if inc.paid_levy > 0 else ""]
 				5:
-					tip += "\n——\n现在 %d 块, 最多 %d 块%s" % [inc.domain, inc.limit, "\n超过了! 多出来的 %d 块不出钱不出兵, 封出去吧 (右边一列的「领地」按钮)" % (inc.domain - inc.limit) if inc.domain > inc.limit else ""]
+					tip += "\n\n现在 %d 块, 最多 %d 块" % [inc.domain, inc.limit]
 		_res_spots[i].tooltip_text = tip
+
+
+## 太长的只列前面大的几样, 剩下的合成一行
+func _short_parts(parts: Array, most := 12) -> Array:
+	var list := parts.duplicate()
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	if list.size() <= most:
+		return list
+	var rest := 0.0
+	for x in list.slice(most - 1):
+		rest += x[1]
+	return list.slice(0, most - 1) + [["别的 %d 样" % (list.size() - most + 1), rest]]
 
 
 func toast(text: String) -> void:
@@ -540,8 +648,8 @@ func toast(text: String) -> void:
 	_root.queue_redraw()
 
 
-func later(name: String, block: int) -> void:
-	toast("「%s」以后才有 (看板上的第 %d 块)" % [name, block])
+func later(name: String, _block: int) -> void:
+	toast("「%s」以后才有" % name)
 
 
 func show_county(index: int) -> void:
@@ -552,6 +660,8 @@ func show_county(index: int) -> void:
 	show_help = false
 	for s in _county_spots:
 		s.visible = true
+	var mb := world.factions.mood_base(world.county_at(index))
+	_mood_spot.tooltip_text = _parts_text("民心 %+d, 慢慢往 %+d 走" % [int(world.county_at(index).mood), int(mb.total)], mb.parts, false)
 	redraw()
 
 
@@ -657,59 +767,75 @@ func _make_spots() -> void:
 	for i in MENU.size():
 		var m: Array = MENU[i]
 		if i == 0:
-			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "领地: 你的直辖领地、封臣, 把领地封出去", _open_realm_window)
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "领地", _open_realm_window)
 		elif i == 1:
-			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "军队: 征兵、解散、谁带兵, 在打的仗", _open_army_window)
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "军队", _open_army_window)
+		elif i == 2:
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "宫廷", _open_court_window)
 		elif i == 3:
-			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "议会: 你的大臣 (首相、元帅、管家、密探头子、宗教大臣) 和他们在干的活", _open_council_window)
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "议会", _open_council_window)
 		elif i == 4:
-			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "阴谋: 你在搞的阴谋、有人在害你、你知道的秘密、你攥着的把柄", _open_schemes_window)
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "阴谋", _open_schemes_window)
+		elif i == 5:
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "派系", _open_factions_window)
+		elif i == 6:
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "生活方式", _open_life_window)
+		elif i == 7:
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "宗教", _open_faith_window)
+		elif i == 8:
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "文化", _open_culture_window)
+		elif i == 9:
+			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), "王朝", _open_dynasty_window)
 		else:
 			_spot(Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40), m[2], later.bind(m[2], m[3]))
 	# 左下角
-	_spot(PORTRAIT, "你玩的这个人 (点一下看人物窗口)", _open_player)
-	_rules_spot = _spot(RULES_BUTTON, "开局设置: 生成家人、铁人模式、孩子夭折多少…… (开始以后不能改)", open_rules)
+	_spot(PORTRAIT, "你的人物窗口", _open_player)
+	_rules_spot = _spot(RULES_BUTTON, "开局设置", open_rules)
 	var squares := [["生活重点", 12], ["信仰", 13], ["文化", 14]]
 	for i in 3:
-		_spot(Rect2(0, LEFT_SQUARES_Y[i] - 20, 45, 40), "你的" + squares[i][0], later.bind(squares[i][0], squares[i][1]))
-	_spot(Rect2(5, 983, 54, 92), "你的主要头衔 (点一下在地图上看你的地)", _focus_player)
-	var bottom := [["家族", 3], ["压力", 2], ["召集军队", 6], ["决议", 8]]
-	for i in 4:
+		_spot(Rect2(0, LEFT_SQUARES_Y[i] - 20, 45, 40), "你的" + squares[i][0], [_open_life_window, _open_faith_window, _open_culture_window][i])
+	_spot(Rect2(5, 983, 54, 92), "在地图上看你的地", _focus_player)
+	var bottom := [["家族", 3], ["压力", 2], ["召集军队", 6], ["决议", 8], ["活动", 18]]
+	for i in 5:
 		var c: Vector2 = BOTTOM_ROW[i][0]
 		var r: float = BOTTOM_ROW[i][1]
 		if i == 1:
 			_stress_spot = _spot(Rect2(c - Vector2(r, r), Vector2(r * 2 + 62, r * 2)), "压力", _open_player)
 		elif i == 2:
-			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), "召集军队 (打开军队窗口)", _open_army_window)
+			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), "召集军队", _open_army_window)
 		elif i == 3:
-			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), "决议: 建立公国、王国 (别人拿着就是篡夺)、当地特别的决议、排解压力", _open_decisions)
+			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), "决议", _open_decisions)
+		elif i == 4:
+			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), "活动", _open_acts)
 		else:
-			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), bottom[i][0], later.bind(bottom[i][0], bottom[i][1]))
+			_spot(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), bottom[i][0], _open_dynasty_window.bind(2))
 	# 右下角: 日期和速度
 	_spot(DATE_BAR, "", Callable())
-	_spot(Rect2(1330, 1042, 34, 36), "菜单: 存档、读档、退出", _menu)
+	_spot(Rect2(1330, 1042, 34, 36), "菜单", _menu)
 	_spot(Rect2(1368, 1042, 34, 36), "操作说明 (F1)", _toggle_help)
-	_spot(Rect2(1410, 1040, 330, 40), "空格: 暂停 / 继续", _toggle_pause)
+	_spot(Rect2(1410, 1040, 330, 40), "暂停 / 继续 (空格)", _toggle_pause)
 	for i in 5:
 		_spot(Rect2(SPEED_BOXES_X + i * 33, 1044, 31, 32),
-				"速度 %d: 每秒 %s 天\n(按 + - 或者数字键 1～5 换速度)" % [i + 1, str(Clock.DAYS_PER_SECOND[i + 1])],
+				"速度 %d: 每秒 %s 天" % [i + 1, str(Clock.DAYS_PER_SECOND[i + 1])],
 				_set_speed.bind(i + 1))
 	# 右下角: 地图模式
 	_spot(MAP_MODES, "", Callable())
 	_spot(Rect2(MODE_BIG - Vector2(22, 22), Vector2(44, 44)), "地图模式: 国家", mode_requested.emit.bind(MapView.Mode.REALM))
-	var small := [["公国 (按法理, 就是名义上本来该归谁)", MapView.Mode.DUCHY], ["王国 (按法理)", MapView.Mode.KINGDOM], ["帝国 (按法理)", MapView.Mode.EMPIRE]]
+	var small := [["公国 (按法理)", MapView.Mode.DUCHY], ["王国 (按法理)", MapView.Mode.KINGDOM], ["帝国 (按法理)", MapView.Mode.EMPIRE]]
 	for i in 3:
 		_spot(Rect2(MODE_SMALL[i] - Vector2(14, 14), Vector2(28, 28)), "地图模式: " + small[i][0], mode_requested.emit.bind(small[i][1]))
-	var later_modes := [["地形", 15], ["文化", 14], ["宗教", 13]]
-	for i in 3:
-		_spot(Rect2(MODE_SMALL[i + 3] - Vector2(13, 13), Vector2(26, 26)), "地图模式: " + later_modes[i][0], later.bind("地图模式: " + later_modes[i][0], later_modes[i][1]))
-	_spot(Rect2(MODE_SMALL[6] - Vector2(13, 13), Vector2(26, 26)), "地图模式: 家族 (每块地按主人的家族上色, 一眼看出哪家管哪里)", mode_requested.emit.bind(MapView.Mode.HOUSE))
+	_spot(Rect2(MODE_SMALL[3] - Vector2(13, 13), Vector2(26, 26)), "地图模式: 地形", mode_requested.emit.bind(MapView.Mode.TERRAIN))
+	_spot(Rect2(MODE_SMALL[4] - Vector2(13, 13), Vector2(26, 26)), "地图模式: 文化", mode_requested.emit.bind(MapView.Mode.CULTURE))
+	_spot(Rect2(MODE_SMALL[6] - Vector2(13, 13), Vector2(26, 26)), "地图模式: 家族", mode_requested.emit.bind(MapView.Mode.HOUSE))
+	_spot(Rect2(MODE_SMALL[5] - Vector2(13, 13), Vector2(26, 26)), "地图模式: 宗教", mode_requested.emit.bind(MapView.Mode.FAITH))
 	# 左边的领地窗口 (开着的时候才有)
 	_spot(SIDE_PANEL, "", Callable(), _county_spots)
-	_spot(PANEL_FACE, "点一下看这个人", _open_holder, _county_spots)
+	_spot(PANEL_FACE, "", _open_holder, _county_spots)
+	_mood_spot = _spot(Rect2(390, 380, 140, 34), "民心", Callable(), _county_spots)
 	_spot(Rect2(SIDE_PANEL.end.x - 52, 14, 38, 38), "关上 (Esc)", close_requested.emit, _county_spots)
 	_spot(Rect2(40, 960, 480, 56), "", _play_this, _county_spots)
-	_spot(Rect2(40, 890, 480, 50), "", _focus_holder, _county_spots)
+	_spot(Rect2(40, 890, 234, 50), "", _focus_holder, _county_spots)
+	_spot(Rect2(286, 890, 234, 50), "", _open_county_land, _county_spots)
 	for s in _county_spots:
 		s.visible = false
 
@@ -745,7 +871,16 @@ func _make_person_spots() -> void:
 	var about := [p.name]
 	if world.title_of(p) != "":
 		about.append(world.title_of(p))
-	about.append("%s · %s" % [p.culture_name(), world.house_name(p.house)])
+	about.append("%s, %s" % [p.culture_name(), world.house_name(p.house)])
+	about.append("信%s, 虔诚 %d" % [Rites.rite_name(p.own_rite()), int(p.piety)] if p.realm != "" or world.is_landed(p) else "信" + Rites.rite_name(p.own_rite()))
+	if p.way != "":
+		about.append("重点是%s, 学会 %d 项技能" % [Lifestyle.WAYS[p.way].name, p.perks.size()])
+	if p.celibate:
+		about.append("守贞")
+	if p.doom > 0 and (p.id == player_id or world.is_player_family(p)):
+		about.append("活不过 %d 年 %d 月" % [GameDate.from_day(p.doom)[0], GameDate.from_day(p.doom)[1]])
+	if p.real_father != "" and player_id != "" and (p.real_father == player_id or p.mother == player_id):
+		about.append("其实是%s的孩子" % ("你" if p.real_father == player_id else world.people[p.real_father].name))
 	_spot(CHAR_NAME, "\n".join(about), Callable(), _person_spots)
 	if not p.alive:
 		_spot(CHAR_HEALTH, "%s已经去世了" % p.name, Callable(), _person_spots)
@@ -753,21 +888,24 @@ func _make_person_spots() -> void:
 		_spot(CHAR_HEALTH, _parts_text("健康: %s (%.1f)\n一年里死的机会大约 %.1f%%" % [p.health_text(day), p.health(day), p.yearly_death_chance(day) * 100.0], p.health_parts(day), true), Callable(), _person_spots)
 	if p.realm != "":
 		var al := world.allies(p.realm).map(func(r: String) -> String: return world.realm_name(r))
-		var tyr := ("\n——\n暴政 %d: 做了不正当的事 (没理由收回领地、关人、让封臣多交、处死), 封臣对他好感 %d, 每月降 %.2f" % [int(p.tyranny), -int(p.tyranny / 2.0), Feudal.TYRANNY_DECAY]) if p.tyranny >= 1.0 else ""
+		var tyr := ("\n\n暴政 %d: 封臣对他好感 %d, 每月降 %.2f" % [int(p.tyranny), -int(p.tyranny / 2.0), Feudal.TYRANNY_DECAY]) if p.tyranny >= 1.0 else ""
 		_spot(CHAR_ALLIES, ("同盟: %s" % "、".join(al) if not al.is_empty() else "还没有同盟") +
-				"\n两个国王的近亲 (本人、父母、子女、兄弟姐妹、祖孙) 结了婚, 两国就是同盟。\n打仗时盟友会来帮忙 (保卫战容易答应)" + tyr, Callable(), _person_spots)
+				"\n两个国王的近亲结了婚, 两国就是同盟" + tyr, Callable(), _person_spots)
 	elif p.alive and _status_line(p) != "":
 		_spot(CHAR_ALLIES, _status_tip(p), (show_person.bind(world.liege_of(p).id) if world.liege_of(p) != null else Callable()), _person_spots)
 	if p.alive and (p.dread >= 1.0 or world.is_landed(p)) and p.pregnant.is_empty():
 		_spot(CHAR_DREAD, _dread_tip(p), Callable(), _person_spots)
 	var cope_n := p.coping().size()
-	_spot(CHAR_STRESS, "压力 %d (第 %d 档, 最多 %d)\n做违背自己性格的事、家里人去世会涨; 每年自己降 %d%s%s。\n100 点一档, 第 2 档起健康变差 (第 2 档 -1、第 3 档 -2);\n涨过 100 / 200 / 300 会崩溃: 染上排解压力的毛病, 第 3 档还可能疯掉、让位、寻死。\n左下角「决议」里有排解压力的法子 (有排解压力的毛病才有)。" % [
-			int(p.stress), p.stress_level(), int(Person.MAX_STRESS), int(Person.STRESS_DECAY * (2 if p.has_trait("calm") else 1)), " (冷静的人降两倍)" if p.has_trait("calm") else "",
-			(", 排解压力的毛病让它降得快 %d%%" % int(cope_n * Person.COPING_DECAY * 100)) if cope_n > 0 else ""],
+	_spot(CHAR_STRESS, "压力 %d (第 %d 档, 最多 %d)\n每年降 %d%s%s\n每涨一档会崩溃一次, 第 2 档起健康变差" % [
+			int(p.stress), p.stress_level(), int(Person.MAX_STRESS), int(Person.STRESS_DECAY * p.stress_decay()), " (冷静)" if p.has_trait("calm") else "",
+			(", 排解压力的毛病再快 %d%%" % int(cope_n * Person.COPING_DECAY * 100)) if cope_n > 0 else ""],
 			Callable(), _person_spots)
 	var badges := _person_badges(p)
 	for i in badges.size():
-		_spot(_badge_rect(i), _trait_tip(badges[i]), Callable(), _person_spots)
+		var more := ""
+		if badges[i] is String and badges[i] == "bastard":
+			more = "\n照当地的习惯, 父亲认了, 能继承" if p.can_inherit() else "\n不能继承"
+		_spot(_badge_rect(i), _trait_tip(badges[i]) + more, Callable(), _person_spots)
 	for i in Traits.SKILLS.size():
 		var sk: String = Traits.SKILLS[i]
 		var info := Traits.skill_info(sk)
@@ -782,10 +920,10 @@ func _make_person_spots() -> void:
 		var h := world.heir(p.realm, day)
 		var tip := "%s: %s" % [Succession.NAMES[law], Succession.DESCS[law]]
 		if h:
-			tip = "继承人: %s\n%s\n(点一下看他)" % [h.name, tip]
+			tip = "继承人: %s\n%s" % [h.name, tip]
 			_spot(CHAR_HEIR, tip, show_person.bind(h.id), _person_spots)
 		else:
-			_spot(CHAR_HEIR, "家族里没有能继承的男人! 他死了家族就丢了这个国家\n" + tip, Callable(), _person_spots)
+			_spot(CHAR_HEIR, "没有能继承的男人, 他死了家族就丢了这个国家\n" + tip, Callable(), _person_spots)
 	_make_family(p)
 	var buttons := _person_buttons(p)
 	for i in buttons.size():
@@ -802,13 +940,15 @@ func _person_buttons(p: Person) -> Array:
 	if _can_arrange(p):
 		var more := p.married()
 		list.append(["再娶一个" if more else "说亲", "rings", _open_match,
-				("爱尔兰古法准许再娶 (正妻加最多两个次妻)" if more else "给%s找对象 (有一个不满 16 岁就先订婚, 都满 16 岁再成亲)" % p.name)])
+				("爱尔兰古法准许再娶 (正妻加最多两个次妻)" if more else "给%s找对象" % p.name)])
+	if p.id == player_id and world.faith.can_keep(p) == "" and p.prisoner_of == "":
+		list.append(["纳妾", "rose", _open_window.bind("match", 0, {"concubine": true}), "最多 %d 个" % Faith.CONCUBINES])
 	if _can_teach(p):
 		list.append(["教育", "book", _open_teacher, "给%s选学什么、请老师" % p.name])
 	if player_id == "" and p.alive and world.is_landed(p):
 		list.append(["玩这个人", "crown", play_requested.emit.bind(p.id), "选%s来玩 (%s)" % [p.name, world.title_of(p)]])
 	elif not _actions_for(p).is_empty():
-		list.append(["互动", "decree", _open_actions, "对%s做事: 送礼、改合同、收回领地、关大牢……" % p.name])
+		list.append(["互动", "decree", _open_actions, "对%s做事" % p.name])
 	return list
 
 
@@ -816,10 +956,32 @@ func _person_buttons(p: Person) -> Array:
 func _status_line(p: Person) -> String:
 	if p.prisoner_of != "" and world.people.has(p.prisoner_of):
 		return "关在%s的%s" % [world.people[p.prisoner_of].name, "地牢里" if p.dungeon else "大牢里 (软禁)"]
+	if p.hostage_of != "" and world.realms.has(p.hostage_of):
+		return "在%s当人质" % world.realm_name(p.hostage_of)
+	if p.guest_until > 0:
+		return "在%s做客" % (world.realm_name(p.court.substr(2)) if p.court.begins_with("r:") and world.realms.has(p.court.substr(2)) else "你这里")
+	if not p.journey.is_empty():
+		return _journey_line(p)
 	var l := world.liege_of(p)
 	if l != null:
-		return "效忠%s · 合同%s" % [l.name, Feudal.CONTRACTS[p.contract]]
+		return "效忠%s, 合同%s" % [l.name, Feudal.CONTRACTS[p.contract]]
 	return ""
+
+
+## 出门在外的人: 去哪、还要几天
+func _journey_line(p: Person) -> String:
+	var j := p.journey
+	if not j.has("act"):
+		return "在去%s朝圣的路上" % Church.PLACES[j.to].name  # 旧存档
+	var left := -float(j.leg)
+	for e in j.path:
+		left += float(e[1])
+	var days := ceili(left / world.activities.speed(p, j.kit))
+	if j.back:
+		return "在回家的路上, 还要 %d 天" % days
+	var where: String = Church.PLACES[j.to].name if j.kind == "pilgrim" else world.by_id[j.to].name
+	var what: String = {"feast": "赴宴", "hunt": "打猎", "pilgrim": "朝圣", "blot": "办大祭", "fair": "参加大会"}[j.kind]
+	return "在去%s%s的路上, 还要 %d 天" % [where, what, days] if not j.path.is_empty() else "在%s%s" % [where, what]
 
 
 func _status_tip(p: Person) -> String:
@@ -831,10 +993,9 @@ func _status_tip(p: Person) -> String:
 		var inc := world.income(p)
 		lines.append(Feudal.kind_desc(world.vassal_kind(p)))
 		lines.append("合同「%s」: 交税 %d%%、交兵 %d%% (每月交 %.1f 金币、%d 个兵)" % [Feudal.CONTRACTS[p.contract], int(Feudal.TAX_SHARE[p.contract] * 100), int(Feudal.LEVY_SHARE[p.contract] * 100), inc.paid_gold, inc.paid_levy])
-		lines.append("(点一下看%s)" % l.name)
 	var crimes := Feudal.crime_text(p, clock.day)
 	if crimes != "":
-		lines.append("犯过的罪: %s (有罪的人关起来、收回领地都不算暴政)" % crimes)
+		lines.append("犯过的罪: %s" % crimes)
 	return "\n".join(lines)
 
 
@@ -859,29 +1020,26 @@ func _school_tip(p: Person) -> String:
 	if a < 6:
 		lines.append("%d 岁, 6 岁开始跟老师学" % a)
 	else:
-		lines.append("学%s, 学了 %d 年 (6 岁学到 15 岁), 攒了 %.1f 分" % [Traits.track_name(p.focus), p.edu_years, p.edu_points])
+		lines.append("学%s, 学了 %d 年, 攒了 %.1f 分" % [Traits.track_name(p.focus), p.edu_years, p.edu_points])
 		if p.guardian != "":
 			var g: Person = world.people[p.guardian]
 			lines.append("老师: %s (%s %d), 带着 %d 个学生" % [g.name, Traits.skill_info(p.focus).name, g.skill(p.focus, clock.day), world.wards_of(g)])
 		else:
-			lines.append("没有老师, 自己学 (一年只攒 0.2 分)")
-		lines.append("每学一年攒「老师这一样本事 ÷ 10」分, 学的合小时候的性格再多 0.2")
-		lines.append("16 岁时: 4 分以下差, 8 分以下一般, 12 分以下好, 再高出色 (聪不聪明、运气也算)")
-		lines.append("老师每年有 10% 的机会把自己的一个性格传给他")
+			lines.append("宫廷的老师%s在教" % world.household.tutor_for(p).name if world.household.tutor_for(p) != null else "没有老师, 自己学")
 	if p.childhood() != "":
 		var info := Traits.get_trait(p.childhood())
 		lines.append("小时候的性格「%s」: 学%s合适" % [info.name, "、".join(info.focus.map(func(s: String) -> String: return Traits.skill_info(s).name))])
-	if _can_teach(p):
-		lines.append("(点一下换老师、换学的东西)")
 	return "\n".join(lines)
 
 
 ## 家人那一排: 父母、配偶、孩子、兄弟姐妹 (最多 8 个), 每个一张小头像, 点了看那个人
 func _make_family(p: Person) -> void:
 	var list := []
-	for id in [p.father, p.mother, p.spouse] + p.secondary + [p.betrothed]:
+	for id in [p.father, p.mother, p.spouse] + p.secondary + p.concubines + [p.concubine_of, p.betrothed]:
 		if id != "" and world.people.has(id):
 			list.append(world.people[id])
+	list.append_array(_known_lovers(p))
+	list.append_array(_plain_friends(p))
 	list.append_array(world.children_of(p))
 	list.append_array(world.siblings_of(p))
 	for i in mini(list.size(), FAMILY_MAX):
@@ -901,10 +1059,29 @@ func _make_family(p: Person) -> void:
 		_root.add_child(tex)
 		_family_faces.append(tex)
 		var state := ("%d 岁" % f.age(clock.day)) if f.alive else ("已故, 享年 %d 岁" % f.age(clock.day))
-		_spot(r, "%s: %s (%s)\n(点一下看这个人)" % [world.relation(p, f), f.name, state], show_person.bind(f.id), _person_spots)
+		_spot(r, "%s: %s (%s)" % [_tie(p, f), f.name, state], show_person.bind(f.id), _person_spots)
 	if list.size() > FAMILY_MAX:
-		var rest := list.slice(FAMILY_MAX).map(func(f: Person) -> String: return "%s: %s" % [world.relation(p, f), f.name])
+		var rest := list.slice(FAMILY_MAX).map(func(f: Person) -> String: return "%s: %s" % [_tie(p, f), f.name])
 		_spot(Rect2(_family_rect(FAMILY_MAX - 1).end.x + 4, FAMILY_Y, 40, FAMILY_FACE.y), "还有:\n" + "\n".join(rest), Callable(), _person_spots)
+
+
+## 不是亲戚的朋友 (亲戚已经在别处列了)
+func _plain_friends(p: Person) -> Array:
+	return world.lifestyle.friends_of(p).filter(func(q: Person) -> bool: return world.relation(p, q) == "")
+
+
+func _tie(p: Person, q: Person) -> String:
+	var r := world.relation(p, q)
+	return "朋友" if r == "" and p.friends.has(q.id) else r
+
+
+## 他的情人里你知道的: 你自己的、传出去的、有人告诉你的
+func _known_lovers(p: Person) -> Array:
+	return p.lovers.filter(func(id: String) -> bool:
+		if player_id != "" and (p.id == player_id or id == player_id):
+			return true
+		return p.secrets.any(func(s: Dictionary) -> bool: return s.type == "lover" and s.target == id and (s.exposed or (player_id != "" and s.known.has(player_id))))
+	).map(func(id: String) -> Person: return world.people[id])
 
 
 func _family_rect(i: int) -> Rect2:
@@ -921,7 +1098,7 @@ func _focus_person_realm() -> void:
 
 ## 一个人身上的特点牌子: 先性格, 再天生的, 最后教育
 func _person_badges(p: Person) -> Array:
-	var list: Array = p.personality() + p._of_kind("stress") + p.coping() + p.physical() + p.congenital()
+	var list: Array = p.personality() + p._of_kind("stress") + p.coping() + p.mastered() + p._of_kind("feat") + p.status() + p.physical() + p.congenital()
 	if p.childhood() != "":
 		list.push_front(p.childhood())
 	if not p.education.is_empty():
@@ -931,14 +1108,11 @@ func _person_badges(p: Person) -> Array:
 
 ## 恐惧的说明 (照三代)
 func _dread_tip(p: Person) -> String:
-	var lines := ["恐惧 %d (本来的恐惧 %d, 每月往那里走 %.1f)" % [int(p.dread), int(p.natural_dread()), World.DREAD_DRIFT],
-		"用刑、刺瞎、阉割、处死会涨; 残忍 +35、易怒 +20、仁慈 -15 是本来的恐惧",
-		"恐惧比一个人的胆量高 20 他就怕你, 高 45 就吓坏了:",
-		"怕你的人不太敢暗害你 (吓坏了的根本不敢), 你关他也更容易抓到 (+25% / +50%)",
-		"勇敢的人永远不怕, 怯懦的人永远吓坏了"]
+	var lines := ["恐惧 %d (每月往 %d 走 %.1f)" % [int(p.dread), int(p.natural_dread()), World.DREAD_DRIFT],
+		"怕你的人不太敢暗害你, 你关他也更容易抓到"]
 	var m := me()
 	if m != null and m != p:
-		lines.append(["——\n他不怕你", "——\n他怕你", "——\n他被你吓坏了"][p.fear_of(m)])
+		lines.append(["他不怕你", "他怕你", "他被你吓坏了"][p.fear_of(m)])
 	return "\n".join(lines)
 
 
@@ -970,8 +1144,15 @@ func _trait_tip(what: Variant) -> String:
 		effects.append("健康 %+.2f" % float(info.health))
 	if info.has("opinion"):
 		effects.append("别人对他的好感 %+d" % int(info.opinion))
+	if info.has("house_opinion"):
+		effects.append("同家族的人对他好感 %+d" % int(info.house_opinion))
 	if not effects.is_empty():
 		lines.append("  ".join(effects))
+	if info.get("kind", "") == "personality" and player_id != "":
+		if Church.virtues(me()).has(what):
+			lines.append("你的信仰里是美德")
+		elif Church.sins(me()).has(what):
+			lines.append("你的信仰里是罪过")
 	if info.get("kind", "") == "personality":
 		var opp := []
 		for o in info.get("opposite", []):
@@ -981,9 +1162,14 @@ func _trait_tip(what: Variant) -> String:
 		var inherit := int(info.get("inherit", 0))
 		lines.append("天生的: 爸妈一个有, 孩子有 %d%% 的机会也有 (两个都有翻倍)" % inherit if inherit > 0 else "天生的 (不遗传)")
 	elif info.get("kind", "") == "coping":
-		lines.append("排解压力的毛病 (压力太大崩溃时染上的): 压力降得快 %d%%;\n左下角「决议」里能「%s」, 三年一次" % [int(Person.COPING_DECAY * 100), info.decision.name])
+		lines.append("排解压力的毛病 (压力太大崩溃时染上的): 压力降得快 %d%%\n能「%s」, 三年一次" % [int(Person.COPING_DECAY * 100), info.decision.name])
 	elif info.get("kind", "") == "stress":
 		lines.append("压力太大崩溃时染上的")
+	elif info.get("kind", "") == "lifestyle":
+		var tree := String(what).trim_prefix("life_")
+		lines.append(Lifestyle.perk(Lifestyle.perk_id(tree, Lifestyle.NEEDS.size() - 1))[1])
+	elif info.get("kind", "") == "feat":
+		lines.append({"hunter": "打猎更容易打着", "reveler": "去的宴席多了", "pilgrim": "出门走得快 5%, 路上安全些"}[String(what).left(-2)])
 	elif info.get("kind", "") == "physical":
 		var rec := float(info.get("recover", 0.0))
 		lines.append(("身上的伤: 每年 %d%% 的机会好一档" % int(rec * 100)) if rec > 0.0 else "好不了")
@@ -997,7 +1183,7 @@ func _trait_tip(what: Variant) -> String:
 
 ## 「标题 + 每一项加了多少」的说明
 func _parts_text(title: String, parts: Array, decimal: bool) -> String:
-	var lines := [title, "——"]
+	var lines := [title, ""]
 	for x in parts:
 		lines.append(("%s  %+.1f" if decimal else "%s  %+d") % [x[0], x[1]])
 	if parts.is_empty():
@@ -1019,12 +1205,14 @@ func _open_teacher() -> void:
 func _open_window(kind: String, tab := 0, extra := {}) -> void:
 	close_window()
 	var pid := person_id if kind in ["match", "teacher", "actions", "declare"] else player_id
+	if pid == "" and kind == "land" and world.by_id.has(extra.get("county", "")):
+		pid = world.by_id[extra.county].lord  # 还没选人也能看
 	if pid == "" or not world.people.has(pid):
 		return
 	var p: Person = world.people[pid]
 	window = {"kind": kind, "person": pid, "tab": tab, "page": 0, "armed": -1}
 	window.merge(extra)
-	if kind == "match" and p.female and (p.realm != "" or world.is_landed(p) or (player != "" and world.heir(player, clock.day) == p)):
+	if kind == "match" and not window.get("concubine", false) and p.female and (p.realm != "" or world.is_landed(p) or (player != "" and world.heir(player, clock.day) == p)):
 		window.matri = true  # 女统治者、女继承人默认随母婚
 	if kind == "teacher" and p.focus == "":
 		p.focus = Traits.pick_focus(world.rng, p.childhood())
@@ -1044,7 +1232,21 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 		"grant":
 			window.rows = _grant_rows(p, extra)
 		"army":
-			window.rows = _army_rows(p)
+			window.rows = [_army_rows, _reg_rows, _knight_rows, _band_rows][tab].call(p)
+		"reg":
+			window.rows = _reg_actions(p, int(extra.get("reg", 0)))
+		"recruit":
+			window.rows = _recruit_rows(p)
+		"acts":
+			window.rows = _acts_rows(p)
+		"act_plan":
+			window.rows = _act_plan_rows(p)
+		"act_place":
+			window.rows = _act_place_rows(p)
+		"act_guests":
+			window.rows = _act_guest_rows(p)
+		"act_target":
+			window.rows = _act_target_rows(p)
 		"war":
 			window.rows = _war_rows(p, int(extra.get("war", -1)))
 		"declare":
@@ -1057,6 +1259,42 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 			window.rows = _scheme_rows(p, int(extra.get("scheme", -1)))
 		"agents":
 			window.rows = _agent_rows(p, int(extra.get("scheme", -1)))
+		"factions":
+			window.rows = _factions_rows(p)
+		"faith":
+			window.rows = _faith_rows(p)
+		"life":
+			window.rows = []
+		"land":
+			window.rows = _land_rows(p)
+		"land_new", "land_district":
+			window.rows = _land_options(p)
+		"markets":
+			window.rows = _markets_rows(p)
+		"market":
+			window.rows = _market_rows(p)
+		"market_link":
+			window.rows = _market_link_rows(p)
+		"culture":
+			window.rows = _culture_rows(p)
+		"tradition":
+			window.rows = _tradition_rows(p)
+		"dynasty":
+			window.rows = _dynasty_rows(p)
+		"look":
+			window.rows = _look_pick_rows(p)
+		"court":
+			window.rows = _court_rows(p)
+		"court_pick":
+			window.rows = _court_pick_rows(p, String(extra.get("pos", "")))
+		"courtiers":
+			window.rows = _courtier_rows(p)
+		"tenet":
+			window.rows = _tenet_rows(p)
+		"rite":
+			window.rows = _rite_rows(p)
+		"faction":
+			window.rows = _faction_rows(p, int(extra.get("faction", -1)))
 		"decisions":
 			window.rows = Decisions.list_for(world, p)
 		"council":
@@ -1090,6 +1328,8 @@ func _clear_window_spots() -> void:
 func _match_rows(p: Person, tab: int) -> Array:
 	var day := clock.day
 	var rows := []
+	if window.get("concubine", false):
+		return _concubine_rows(p, tab)
 	for c in world.living.values():
 		if not c.alive or c.female == p.female or absi(c.age(day) - p.age(day)) > 30:
 			continue
@@ -1099,7 +1339,7 @@ func _match_rows(p: Person, tab: int) -> Array:
 	var a := p.age(day)
 	for i in 3:
 		var age := clampi(a + (-3 - i * 2 if not p.female else 2 + i * 3), 16, 40) if p.adult(day) else clampi(a + i - 1, 0, 15)
-		var n := world.make_noble(p.culture, not p.female, age, day)
+		var n := world.make_noble(p.culture, not p.female, age, day, p.own_rite())
 		n.homeland = p.homeland
 		rows.append({"person": n, "acc": Marriage.acceptance(world, me(), p, n, day), "new": true})
 	for r in rows:
@@ -1110,6 +1350,26 @@ func _match_rows(p: Person, tab: int) -> Array:
 		for sk in Traits.SKILLS:
 			sum += c.skill(sk, day)
 		r.skills = sum
+	_sort_match_rows(rows, tab)
+	return rows
+
+
+## 纳妾的名单: 满 18 岁、没结婚、身份不高的女人, 再加几个本地的
+func _concubine_rows(p: Person, tab: int) -> Array:
+	var rows := []
+	for c in world.living.values():
+		if c.alive and c.female and c.age(clock.day) <= 45 and Marriage.status(world, c) < 2 and world.faith.concubine_problem(p, c) == "":
+			rows.append({"person": c, "acc": world.faith.concubine_acceptance(p, c), "new": false})
+	for i in 3:
+		var n := world.make_noble(p.culture, true, 20 + i * 4, clock.day, p.own_rite())
+		n.homeland = p.homeland
+		rows.append({"person": n, "acc": world.faith.concubine_acceptance(p, n), "new": true})
+	for r in rows:
+		r.history = false
+		r.status = Marriage.status(world, r.person)
+		r.skills = 0
+		for sk in Traits.SKILLS:
+			r.skills += r.person.skill(sk, clock.day)
 	_sort_match_rows(rows, tab)
 	return rows
 
@@ -1146,11 +1406,25 @@ func _row_top() -> float:
 		return WINDOW.position.y + 440  # 上面是战争分数和两边
 	if window.get("kind", "") == "scheme":
 		return WINDOW.position.y + 420  # 上面是成功率、机会、保密、内应
-	return WIN_ROW_Y if window.get("kind", "") in ["match", "teacher"] else WINDOW.position.y + 136
+	if window.get("kind", "") == "faction":
+		return WINDOW.position.y + 270  # 上面是力量、不满、要求
+	if window.get("kind", "") == "land":
+		return WINDOW.position.y + 300  # 上面是聚落、繁荣、掌控、粮食
+	if window.get("kind", "") == "market":
+		return WINDOW.position.y + 440  # 上面是十二种货
+	if window.get("kind", "") == "army":
+		return WINDOW.position.y + 200  # 上面是四个标签和一行字
+	if window.get("kind", "") in ["culture", "dynasty"]:
+		return WINDOW.position.y + 228  # 上面是四个标签和两行介绍
+	if window.get("kind", "") == "court":
+		return WINDOW.position.y + 98  # 十一个职位, 一页放下
+	return WIN_ROW_Y if window.get("kind", "") in ["match", "teacher"] else WINDOW.position.y + 112
 
 
 ## 一页放几行 (下面留出翻页的地方)
 func _win_rows() -> int:
+	if window.get("kind", "") == "court":
+		return Household.POSITIONS.size()  # 不用翻页, 占满整个窗口
 	return mini(WIN_ROWS, int((WINDOW.end.y - 70.0 - _row_top()) / WIN_ROW_H))
 
 
@@ -1170,15 +1444,36 @@ func _make_window_spots() -> void:
 	_spot(Rect2(WINDOW.end.x - 52, WINDOW.position.y + 14, 38, 38), "关上", close_window, _window_spots)
 	if window.kind == "match":
 		for i in MATCH_TABS.size():
-			_spot(_win_tab_rect(i, MATCH_TABS.size()), "换个排法: %s (名单里的人不变)" % MATCH_TABS[i], _set_window_tab.bind(i), _window_spots)
+			_spot(_win_tab_rect(i, MATCH_TABS.size()), "", _set_window_tab.bind(i), _window_spots)
 		if p.female:
-			_spot(MATCH_MATRI, "随母婚 (照三代): 孩子算你家的。\n女统治者、女继承人要这样嫁, 不然孩子算丈夫家, 继承不到她的东西。\n男方不太肯 (肯不肯 %d)\n(点一下: 开 / 关)" % Marriage.MATRI_ACCEPT, _toggle_matri, _window_spots)
+			_spot(MATCH_MATRI, "孩子算你家的, 男方不太肯 (%d)" % Marriage.MATRI_ACCEPT, _toggle_matri, _window_spots)
+	elif window.kind == "land":
+		_make_land_spots()
+		_spot(MATCH_MATRI, "看这里的市场", _open_market.bind(world.by_id[window.county].duchy), _window_spots)
+	elif window.kind == "market":
+		_make_market_spots()
+	elif window.kind == "culture":
+		for i in CULTURE_TABS.size():
+			_spot(_win_tab_rect(i, CULTURE_TABS.size()), "", _open_culture.bind(window.culture, i), _window_spots)
+	elif window.kind == "army":
+		for i in ARMY_TABS.size():
+			_spot(_win_tab_rect(i, ARMY_TABS.size()), "", _open_window.bind("army", i), _window_spots)
+	elif window.kind == "dynasty":
+		for i in DYNASTY_TABS.size():
+			_spot(_win_tab_rect(i, DYNASTY_TABS.size()), "", _open_dynasty.bind(window.house, i), _window_spots)
+		if int(window.tab) == 1:
+			_make_legacy_spots(p)
+	elif window.kind == "court":
+		_spot(MATCH_MATRI, "看谁住在这里", _open_window.bind("courtiers"), _window_spots)
 	elif window.kind == "teacher":
 		var tracks: Array = Traits.data().education.tracks
 		for i in tracks.size():
 			var info := Traits.skill_info(tracks[i].skill)
 			var fits := Traits.focus_fits(p.childhood(), tracks[i].skill)
-			_spot(_win_tab_rect(i, tracks.size()), "学%s: %s%s" % [tracks[i].name, tracks[i].desc, "\n(合他小时候的性格, 学得好一些)" if fits else ""], _set_focus.bind(tracks[i].skill), _window_spots)
+			_spot(_win_tab_rect(i, tracks.size()), "学%s: %s%s" % [tracks[i].name, tracks[i].desc, "\n合他小时候的性格" if fits else ""], _set_focus.bind(tracks[i].skill), _window_spots)
+	if window.kind == "life":
+		_make_life_spots(p)
+		return
 	if window.kind == "council":
 		for i in window.rows.size():
 			var cr: Dictionary = window.rows[i]
@@ -1222,17 +1517,17 @@ func _row_tip(p: Person, r: Dictionary) -> String:
 			return _teacher_tip(p, r)
 		"council_pick":
 			return _council_pick_tip(p, r)
-		"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target":
-			return "%s\n%s%s" % [r.name, r.get("tip", r.desc), ("\n(做不了: %s)" % r.why) if not r.ok else ("\n(要点两次: 第一次点了再点一次才算数)" if r.harsh else "")]
+		"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+			return "%s\n%s%s" % [r.name, r.get("tip", r.desc), ("\n做不了: %s" % r.why) if not r.ok else ("\n要点两次" if r.harsh else "")]
 		"agents":
 			var q: Person = r.person
 			var sc: Dictionary = world.intrigue.schemes.get(int(window.get("scheme", -1)), {})
 			if sc.is_empty():
 				return q.name
-			return _parts_text("%s (%d 岁)\n当内应能让成功率上限 +%d\n%s" % [q.name, q.age(clock.day), int(r.value), "肯不肯: %+d (大于 0 就肯)" % int(r.acc.total)], r.acc.parts, false) + "\n(点一下拉他入伙: %s)" % r.how
+			return _parts_text("%s (%d 岁)\n当内应能让成功率上限 +%d\n%s" % [q.name, q.age(clock.day), int(r.value), "肯不肯: %+d" % int(r.acc.total)], r.acc.parts, false) + "\n%s" % r.how
 		"commander":
 			var c: Person = r.person
-			return "%s (%d 岁)\n军事 %d: 带兵的优势就是他的军事 (国王亲自带 +%d)\n武力 %d: 武力高的打输了不容易被抓、战死\n(点一下让他带兵)" % [
+			return "%s (%d 岁)\n军事 %d (国王亲自带 +%d)\n武力 %d" % [
 					c.name, c.age(clock.day), r.martial, War.ADV_LIEGE, r.prowess]
 		"realm":
 			return _realm_tip(r)
@@ -1252,10 +1547,10 @@ func _actions_for(p: Person) -> Array:
 	var m := me()
 	var acts := []
 	if m == null or p == m or not p.alive:
-		return acts
+		return _add_strain(acts, m, p)
 	var day := clock.day
 	if p.prisoner_of == m.id:
-		acts.append({"name": "放了他", "icon": "plus", "desc": "放%s出来, 他对你好感 +20 (十年)" % p.name,
+		acts.append({"name": "放了他", "icon": "plus", "desc": "他对你好感 +20 (十年)",
 				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return world.release(m, p, day)})
 		var cost := Feudal.ransom(world, p)
 		var payer := p if p.gold >= cost else world.head_of(p)
@@ -1263,18 +1558,19 @@ func _actions_for(p: Person) -> Array:
 				"ok": payer != m and payer.gold >= cost, "why": "他家拿不出 %d 金币" % cost, "harsh": false,
 				"do": func(_ev: Array) -> Dictionary: return world.ransom(m, p, day)})
 		acts.append({"name": "改成软禁" if p.dungeon else "关进地牢", "icon": "tower",
-				"desc": "改成软禁: 不伤身体" if p.dungeon else "地牢: 伤身体 (健康 %.1f)、更难逃跑, 他更恨你" % Person.DUNGEON_HEALTH,
+				"desc": "不伤身体" if p.dungeon else "伤身体 (健康 %.1f)、更难逃跑, 他更恨你" % Person.DUNGEON_HEALTH,
 				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return world.toggle_dungeon(p)})
 		var just := Feudal.has_crime(p, day)
-		acts.append({"name": "处死", "icon": "swords", "desc": "处死%s; 他的家人好感 -50 (三十年); %s" % [p.name, "他有罪, 不算暴政" if just else "暴政 +%d" % int(Feudal.TYRANNY_EXECUTE)],
+		var holy := int(world.sacrifice_piety(m, p))
+		acts.append({"name": "处死", "icon": "swords", "desc": "他的家人好感 -50 (三十年); %s%s" % ["他有罪, 不算暴政" if just else "暴政 +%d" % int(Feudal.TYRANNY_EXECUTE), ", 虔诚 +%d" % holy if holy > 0 else ""],
 				"ok": true, "why": "", "harsh": true, "do": func(ev: Array) -> Dictionary: return world.execute(m, p, day, ev)})
 		# 对犯人的处置 (照三代): 用刑、刺瞎、阉割、逼他出家、流放
 		var dr := int(world.cruelty_dread(m, p))
 		var st := World.cruelty_stress(m)
-		var hurt := "他好感 %d (%d 年)、他家里人 %d; 恐惧 +%d%s" % [World.CRUEL_OPINION, 50, World.CRUEL_FAMILY, dr, ("; 你的压力 %+d" % int(st)) if st != 0.0 else ""]
+		var hurt := "他好感 %d (%d 年)、他家里人 %d; 恐惧 +%d%s" % [World.CRUEL_OPINION, 50, World.CRUEL_FAMILY, dr, ("; 你的压力 %+d" % int(m.stress_gain(st))) if st != 0.0 else ""]
 		var why_t := world.punish_problem(m, p, "torture")
 		acts.append({"name": "用刑", "icon": "torch", "desc": "他会受伤, 伤得最重再用刑会死; 一半机会招出秘密; 恐惧 +%d; %s" % [dr, "他有罪" if just else "没罪: 暴政 +%d" % int(Feudal.TYRANNY_EXECUTE)],
-				"tip": "他会受伤 (受伤 → 重伤 → 遍体鳞伤, 最重了再用刑会死); 一半机会招出一个秘密; %s; %s" % [hurt, "他有罪, 不算暴政" if just else "没罪: 暴政 +%d" % int(Feudal.TYRANNY_EXECUTE)],
+				"tip": "他会受伤 (伤得最重再用刑会死); 一半机会招出一个秘密; %s; %s" % [hurt, "他有罪, 不算暴政" if just else "没罪: 暴政 +%d" % int(Feudal.TYRANNY_EXECUTE)],
 				"ok": why_t == "", "why": why_t, "harsh": true, "do": func(ev: Array) -> Dictionary: return world.torture(m, p, day, ev)})
 		var why_b := world.punish_problem(m, p, "blind")
 		acts.append({"name": "刺瞎", "icon": "p_blind", "desc": "他变成瞎子 (军事 -6、管理 -2、密谋 -2、武力 -10); 恐惧 +%d" % dr,
@@ -1288,13 +1584,17 @@ func _actions_for(p: Person) -> Array:
 		acts.append({"name": "逼他出家", "icon": "cross", "desc": "他肯 (机会 %d%%) 就进修道院当修士: 不结婚、不继承; 不肯就接着关" % int(world.vows_chance(p) * 100),
 				"tip": "他肯的话 (机会 %d%%) 放出来进修道院当修士: 不结婚、不继承、宣称没了%s; 不肯就接着关, 过一年能再逼" % [int(world.vows_chance(p) * 100), "; 他的领地照继承法传下去" if world.is_landed(p) else ""],
 				"ok": why_v == "", "why": why_v, "harsh": true, "do": func(ev: Array) -> Dictionary: return world.force_vows(m, p, day, ev)})
+		if p.faith() != m.faith():
+			var why_f := world.punish_problem(m, p, "convert")
+			acts.append({"name": "逼他改信", "icon": "chalice", "desc": "他肯 (机会 %d%%) 就改信%s, 放出来; 他好感 %d" % [int(world.faith.demand_chance(p) * 100), Rites.rite_name(m.own_rite()), Faith.DEMAND_OPINION],
+					"ok": why_f == "", "why": why_f, "harsh": true, "do": func(ev: Array) -> Dictionary: return world.faith.demand(m, p, day, ev)})
 		var why_n := world.punish_problem(m, p, "banish")
 		acts.append({"name": "流放", "icon": "banner", "desc": "他肯 (机会 %d%%) 就赶到别的国家, 钱没收; %s" % [int(world.banish_chance(p, day) * 100), "他有罪" if just else "没理由: 暴政 +%d" % int(World.BANISH_TYRANNY)],
 				"tip": "他肯的话 (机会 %d%%) 放出来赶到别的国家: %s钱没收, 你攥着他一个把柄, 他好感 -20 (十年); %s" % [int(world.banish_chance(p, day) * 100), "领地照继承法传下去, " if world.is_landed(p) else "", "他有罪, 不算暴政" if just else "没理由: 暴政 +%d" % int(World.BANISH_TYRANNY)],
 				"ok": why_n == "", "why": why_n, "harsh": true, "do": func(ev: Array) -> Dictionary: return world.banish(m, p, day, ev)})
 	else:
-		acts.append({"name": "送礼", "icon": "coins", "desc": "花 %d 金币, 他对你好感 +20 (五年)" % int(Feudal.GIFT),
-				"ok": m.gold >= Feudal.GIFT, "why": "钱不够 (有 %d, 要 %d)" % [int(m.gold), int(Feudal.GIFT)], "harsh": false,
+		acts.append({"name": "送礼", "icon": "coins", "desc": "花 %d 金币, 他对你好感 +%d (五年)" % [int(World.gift_cost(m)), World.gift_opinion(m)],
+				"ok": m.gold >= World.gift_cost(m), "why": "钱不够 (有 %d, 要 %d)" % [int(m.gold), int(World.gift_cost(m))], "harsh": false,
 				"do": func(_ev: Array) -> Dictionary: return world.gift(m, p, day)})
 	if world.liege_of(p) == m:
 		if p.contract > 0:
@@ -1310,7 +1610,7 @@ func _actions_for(p: Person) -> Array:
 		var will: bool = p.prisoner_of != "" or o >= 0
 		var why_t := "撤换郡长不算暴政" if world.vassal_kind(p) == "郡长" and tyr == 0.0 else ("有正当理由, 不算暴政" if tyr == 0.0 else "暴政 +%d%s" % [int(tyr), " (爱尔兰小国王翻倍)" if world.vassal_kind(p) == "小国王" else ""])
 		var will_t := "关着的人不能不肯" if p.prisoner_of != "" else ("他会交出来" if will else "他不肯交 (算抗命)")
-		acts.append({"name": "收回领地", "icon": "tower", "desc": "收回 %d 块领地归你直辖 · %s · %s" % [world.lands_of(p).size(), why_t, will_t],
+		acts.append({"name": "收回领地", "icon": "tower", "desc": "收回 %d 块领地, %s, %s" % [world.lands_of(p).size(), why_t, will_t],
 				"tip": "收回他的 %d 块领地归你直辖。\n%s。\n他好感 -%d (二十年), 他家里人 -15 (十年)。\n%s" % [
 				world.lands_of(p).size(), why_t, 30 if world.vassal_kind(p) == "郡长" else 40,
 				"关着的人不能不肯" if p.prisoner_of != "" else ("他对你好感 %+d: %s" % [o, "好感不小于 0, 会交出来" if will else "好感小于 0, 不肯交。不肯算抗命, 你就有理由把他关起来 (关了再收回不算暴政)"])],
@@ -1319,7 +1619,7 @@ func _actions_for(p: Person) -> Array:
 	var wf := world.warfare
 	var at_war := wf.war_between(m.id, p.id)
 	if not at_war.is_empty():
-		acts.append({"name": "看这场仗", "icon": "swords", "desc": "%s · 战争分数 %+d (你这边看)" % [_war_title(at_war), int(wf.score(at_war).total * wf.side(at_war, m.id))],
+		acts.append({"name": "看这场仗", "icon": "swords", "desc": "%s, 战争分数 %+d" % [_war_title(at_war), int(wf.score(at_war).total * wf.side(at_war, m.id))],
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_open_war(int(at_war.id))
 					return {"ok": true, "text": ""}})
@@ -1328,17 +1628,17 @@ func _actions_for(p: Person) -> Array:
 		var label := "宣布独立" if world.liege_of(m) == p or (m.realm == "" and m.liege_realm == p.realm) else "宣战"
 		var ok := opts.any(func(o: Dictionary) -> bool: return o.ok)
 		var why: String = "没有宣战的理由 (要有宣称、你手里公国的地, 或者信仰不同又挨着)" if opts.is_empty() else opts[0].why
-		acts.append({"name": label + "…", "icon": "swords", "desc": ("有 %d 个理由可以打%s, 点开挑一个" % [opts.size(), "" if ok else " (现在都打不了)"]) if not opts.is_empty() else why,
+		acts.append({"name": label, "icon": "swords", "desc": ("有 %d 个理由可以打%s, 点开挑一个" % [opts.size(), "" if ok else " (现在都打不了)"]) if not opts.is_empty() else why,
 				"ok": not opts.is_empty(), "why": why, "harsh": false, "nav": true,
 				"do": func(_ev: Array) -> Dictionary:
 					_open_window("declare")
 					return {"ok": true, "text": ""}})
 	# 阴谋 (第 7 块): 暗杀、拉拢; 你知道他的秘密: 揭发、勒索; 你攥着他的把柄
 	var ig := world.intrigue
-	var mine_murder := ig.scheme_of(m.id, "murder")
-	if not mine_murder.is_empty() and mine_murder.target == p.id:
+	var mine_murder := ig.scheme_on(m.id, "murder", p.id)
+	if not mine_murder.is_empty():
 		var sid: int = mine_murder.id
-		acts.append({"name": "看暗杀他的阴谋", "icon": "p_dagger", "desc": "成功率 %d%% · 机会 %d/%d" % [int(ig.success(mine_murder).total), int(mine_murder.advantages), Schemes.READY],
+		acts.append({"name": "看暗杀他的阴谋", "icon": "p_dagger", "desc": "成功率 %d%%, 机会 %d/%d" % [int(ig.success(mine_murder).total), int(mine_murder.advantages), Schemes.READY],
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_open_scheme(sid)
 					return {"ok": true, "text": ""}})
@@ -1349,10 +1649,10 @@ func _actions_for(p: Person) -> Array:
 			if m.has_trait(tr):
 				stress += Schemes.STRESS[tr]
 		acts.append({"name": "暗杀", "icon": "p_dagger",
-				"desc": "开始一个暗杀他的阴谋: 你自己能让成功率最高到 %d%%, 内应能再加; 大约每 %d 天攒一次机会, 攒够 %d 次能动手%s" % [
+				"desc": "成功率最高 %d%%, 大约每 %d 天攒一次机会, 攒够 %d 次能动手%s" % [
 					int(minf(Schemes.OWN_POTENTIAL_MAX, m.skill("intrigue", day) * Schemes.OWN_POTENTIAL_PER)),
-					int(maxf(Schemes.PHASE_MIN, Schemes.PHASE_DAYS - Schemes.PHASE_PER_SKILL * m.skill("intrigue", day))), Schemes.READY,
-					(" · 你良心不安, 压力 +%d" % int(stress)) if stress > 0.0 else ""],
+					int(maxf(Schemes.PHASE_MIN, Schemes.PHASE_DAYS - Schemes.PHASE_PER_SKILL * m.skill("intrigue", day)) - m.mod("murder_days")), Schemes.READY,
+					(", 压力 +%d" % int(m.stress_gain(stress))) if stress > 0.0 else ""],
 				"ok": why_m == "", "why": why_m, "harsh": true, "nav": true, "do": func(ev: Array) -> Dictionary:
 					var r := ig.start(m, p, "murder", day, ev)
 					if r.ok:
@@ -1364,27 +1664,85 @@ func _actions_for(p: Person) -> Array:
 		acts.append({"name": "拉拢", "icon": "decree",
 				"desc": "花一段时间讨好他 (外交越高越快): 成了他对你好感 +%d (十年); 没成 %d, 以后不能再拉拢他" % [Schemes.SWAY_GAIN, Schemes.SWAY_FAIL],
 				"ok": why_s == "", "why": why_s, "harsh": false, "do": func(ev: Array) -> Dictionary: return ig.start(m, p, "sway", day, ev)})
+	if p.guest_until > 0 and p.court == world.council.key_of(m):
+		var why_g := world.household.keep_problem(m, p)
+		acts.append({"name": "请他留下", "icon": "house", "desc": "花 %d 金币, 以后就住在你的宫廷%s" % [int(Household.keep_cost(m)), ", 能替他的宣称宣战" if not p.claims.is_empty() else ""],
+				"ok": why_g == "", "why": why_g, "harsh": false, "do": func(_ev: Array) -> Dictionary: return world.household.keep(m, p)})
+	if m.realm != "" and p.hostage_of == m.realm:
+		acts.append({"name": "送他回家", "icon": "house", "desc": "他父母对你好感 +20 (十年)", "ok": true, "why": "", "harsh": false,
+				"do": func(ev: Array) -> Dictionary: return world.household.send_home(m, p, day, ev, true)})
+	_love_actions(m, p, day, acts)
+	_life_actions(m, p, day, acts)
+	_kin_actions(m, p, day, acts)
+	if m.faith() == "christian" and p.faith() == "christian" and not Rites.apart(m.own_rite(), p.own_rite()) and p.adult(day) and (p.realm != "" or world.is_landed(p)):
+		var ch := world.church
+		var score := ch.excom_score(m, p)
+		var why_x := ch.excom_problem(m, p)
+		acts.append({"name": "请教会逐出他", "icon": "cross", "desc": "花 %d 虔诚; 同信仰的人对他好感 %d, 关他不算暴政" % [int(ch.excom_cost(m)), Church.EXCOM_OPINION],
+				"tip": _parts_text("教会肯不肯: %+d" % score.total, score.parts, false),
+				"ok": why_x == "", "why": why_x, "harsh": true, "do": func(ev: Array) -> Dictionary: return ch.excommunicate(m, p, day, ev)})
 	for pair in ig.secrets_known_by(m):
 		if pair[0] != p:
 			continue
 		var sec: Dictionary = pair[1]
 		var txt := ig.secret_text(p, sec)
-		acts.append({"name": "揭发: " + txt, "icon": "torch", "desc": "他丢 %d 威望, 被害人的家人恨他, 算有罪 (关他、收他的地不算暴政)" % int(Schemes.EXPOSE_PRESTIGE.get(sec.type, 25.0)),
+		acts.append({"name": "揭发: " + txt, "icon": "torch", "desc": ig.expose_desc(p, sec),
 				"ok": true, "why": "", "harsh": true, "do": func(ev: Array) -> Dictionary: return ig.expose(m, p, sec, day, ev)})
-		if not ig.hook_on(m, p).get("strong", false):
-			acts.append({"name": "勒索: " + txt, "icon": "decree", "desc": "拿这件事要挟他, 他给你一个强把柄; 不给你就揭发",
+		if ig.can_blackmail(m, p, sec):
+			acts.append({"name": "勒索: " + txt, "icon": "decree", "desc": "拿这件事要挟他, 他给你一个%s把柄; 不给你就揭发" % ("强" if ig.hook_strong(p, sec) else "弱"),
 					"ok": true, "why": "", "harsh": true, "do": func(ev: Array) -> Dictionary: return ig.blackmail(m, p, sec, day, ev)})
+	var my_f := world.factions.faction_of(m.id)
+	if not my_f.is_empty() and not my_f.members.has(p.id) and m.realm == "" and world.liege_of(p) == world.liege_of(m) and world.is_landed(p) and ig.hook_on(m, p).get("strong", false):
+		var can := ig.hook_ready(m, p, day)
+		acts.append({"name": "逼他参加派系", "icon": "torch", "desc": "用掉这次把柄, 十年不能退", "ok": can, "why": "把柄五年内用过了", "harsh": true,
+				"do": func(ev: Array) -> Dictionary: return world.factions.force(m, p, day, ev)})
 	if not ig.hook_on(m, p).is_empty():
 		var h: Dictionary = ig.hook_on(m, p)
 		acts.append({"name": "你攥着他的把柄 (%s)" % ("强" if h.strong else "弱"), "icon": "decree",
-				"desc": "说亲他直接答应、关他一定抓到、收他的地他一定交、拉他当内应一定来; 他不能对你宣战、不能关你" + ("" if ig.hook_ready(m, p, day) else " · 五年内用过, 还不能再用"),
-				"ok": false, "why": "不用点, 用得上的时候自动用", "harsh": false, "do": func(_ev: Array) -> Dictionary: return {"ok": false, "text": ""}})
+				"desc": "说亲、关他、收他的地、拉他当内应, 他都得答应" + ("" if ig.hook_ready(m, p, day) else ", 五年内用过, 还不能再用"),
+				"ok": false, "why": "用得上的时候自动用", "harsh": false, "do": func(_ev: Array) -> Dictionary: return {"ok": false, "text": ""}})
 	if p.prisoner_of == "" and world.arrest_problem(m, p) == "":
 		var just2 := Feudal.has_crime(p, day)
-		acts.append({"name": "关进大牢", "icon": "tower", "desc": "抓到的机会 %d%% (比你和他的密谋本事)。%s; 他的家人好感 -20" % [
+		acts.append({"name": "关进大牢", "icon": "tower", "desc": "抓到的机会 %d%%, %s, 他的家人好感 -20" % [
 				int(Feudal.arrest_chance(m, p, day) * 100), ("他有罪 (%s), 不算暴政" % Feudal.crime_text(p, day)) if just2 else "没有理由: 暴政 +%d" % int(Feudal.TYRANNY)],
 				"ok": true, "why": "", "harsh": true, "do": func(ev: Array) -> Dictionary: return world.arrest(m, p, day, ev)})
-	return acts
+	return _add_strain(acts, m, p)
+
+
+## 勾引、分手、避孕、认孩子、立为合法 (第 12 块的一部分, 规矩在 Love)
+func _love_actions(m: Person, p: Person, day: int, acts: Array) -> void:
+	var lv := world.love
+	var ig := world.intrigue
+	var couple: bool = m.lovers.has(p.id) or world.wives_of(m).has(p) or m.concubines.has(p.id) or m.concubine_of == p.id
+	if m.lovers.has(p.id):
+		acts.append({"name": "分手", "icon": "broken_heart", "desc": "%s对你好感 %d (十年)%s" % ["她" if p.female else "他", Love.BREAK_OPINION, ", 你压力 +%d" % int(m.stress_gain(Love.BREAK_STRESS)) if m.has_trait("lustful") or m.has_trait("compassionate") else ""],
+				"ok": true, "why": "", "harsh": true, "do": func(_ev: Array) -> Dictionary: return lv.break_up(m, p, day)})
+	elif m.age(day) >= Love.AGE and p.age(day) >= Love.AGE and m.female != p.female and not couple and not lv.close_kin(m, p):
+		var now := ig.scheme_of(m.id, "seduce")
+		if now.is_empty() or now.target != p.id:
+			var why := ig.start_problem(m, p, "seduce")
+			acts.append({"name": "勾引", "icon": "rose", "desc": "大约 %d 天, 成的机会 %d%%" % [int(lv.days(m)), int(lv.chance(m, p).total)],
+					"tip": _parts_text("成的机会 %d%%" % int(lv.chance(m, p).total), lv.chance(m, p).parts, false),
+					"ok": why == "", "why": why, "harsh": false, "do": func(ev: Array) -> Dictionary: return ig.start(m, p, "seduce", day, ev)})
+	if couple and m.age(day) >= Love.AGE and p.age(day) >= Love.AGE:
+		var on := lv.avoiding(m, p)
+		acts.append({"name": "不避孕了" if on else "避孕", "icon": "herbs", "desc": "现在怀孕的机会只有十分之一" if on else "怀孕的机会降到十分之一",
+				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return lv.toggle_avoid(m, p)})
+	if world.wives_of(m).has(p):
+		var why_d := world.faith.divorce_problem(m, p)
+		var cost := int(world.faith.divorce_cost(m))
+		acts.append({"name": "离婚", "icon": "broken_heart", "desc": "%s%s对你好感 %d (十年)" % ["花 %d 虔诚, " % cost if cost > 0 else "", "她" if p.female else "他", Faith.DIVORCE_OPINION],
+				"ok": why_d == "", "why": why_d, "harsh": true, "do": func(ev: Array) -> Dictionary: return world.faith.divorce(m, p, day, ev)})
+	if m.concubines.has(p.id):
+		acts.append({"name": "放她走", "icon": "broken_heart", "desc": "她对你好感 %d (十年)" % Faith.LEAVE_OPINION,
+				"ok": true, "why": "", "harsh": true, "do": func(_ev: Array) -> Dictionary: return world.faith.let_go(m, p, day)})
+	if p.real_father == m.id and p.father == "":
+		acts.append({"name": "认这个孩子", "icon": "cradle", "desc": "算你家族的人%s" % (", 你的配偶好感 %d" % Love.SPOUSE_OPINION if m.married() else ""),
+				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return lv.acknowledge(m, p, day)})
+	if p.has_trait("bastard") and p.house == m.house and p.house != "":
+		var why := lv.legit_problem(m, p)
+		acts.append({"name": "立为合法", "icon": "crown", "desc": "花 %d 威望, 他能继承%s" % [int(Love.LEGIT_COST), ", 你压力 +%d" % int(m.stress_gain(Love.LEGIT_STRESS)) if m.has_trait("arrogant") else ""],
+				"ok": why == "", "why": why, "harsh": true, "do": func(_ev: Array) -> Dictionary: return lv.legitimize(m, p)})
 
 
 func _do_action(i: int) -> void:
@@ -1428,7 +1786,50 @@ func _do_action(i: int) -> void:
 			else:
 				_open_window("war", 0, {"war": int(keep.war)})
 		"army":
-			_open_window("army")
+			_open_window("army", int(keep.tab))
+		"reg", "recruit":
+			_open_window("army", 1)
+		"acts", "act_target":
+			_open_window("acts")
+		"act_plan":
+			_open_window("acts" if r.get("ok", false) and r.has("act") else "act_plan")
+		"act_place":
+			_open_window("act_plan")
+		"act_guests":
+			_open_window("act_guests")
+			window.page = mini(int(keep.page), _win_pages() - 1)
+			_make_window_spots()
+			redraw()
+		"factions":
+			_open_window("factions")
+		"market", "market_link":
+			_open_market(keep.duchy)
+		"culture", "tradition":
+			_open_culture(keep.culture, int(keep.tab))
+			refresh_person()
+		"look":
+			_open_dynasty_window(1)
+		"land", "land_new", "land_district":
+			_build_day = -1
+			_open_window("land", int(keep.get("place", keep.tab)), {"county": keep.county})
+		"court_pick":
+			_open_window("court")
+			refresh_person()
+		"faith", "tenet":
+			_open_window("faith")
+			refresh_person()
+		"rite":
+			if r.has("rite"):
+				_open_window("faith")
+				refresh_person()
+				show_popup({"kind": "rite_name", "rite": r.rite})
+			else:
+				_open_window("rite")
+		"faction":
+			if world.factions.by_id(int(keep.faction)).is_empty():
+				_open_factions_window()
+			else:
+				_open_faction(int(keep.faction))
 		"schemes":
 			_open_schemes_window()
 		"scheme":
@@ -1440,9 +1841,1009 @@ func _do_action(i: int) -> void:
 			_open_window("decisions")
 			_dec_day = -1
 			refresh_person()
+			if r.has("house"):
+				show_popup({"kind": "house_name", "house": r.house})
 		"council_task", "council_target":
 			_open_window("council")
 			refresh_person()
+
+
+## 违背你性格的互动: 说明后面写上压力 (第 18 块)
+const STRAIN_ROWS := {"送礼": "gift", "放了他": "release", "让他多交": "squeeze", "收回领地": "revoke", "关进大牢": "arrest", "勾引": "seduce", "交朋友": "friend", "请他留下": "keep_guest"}
+
+func _add_strain(acts: Array, m: Person, p: Person) -> Array:
+	for a in acts:
+		var what: String = STRAIN_ROWS.get(a.name, "blackmail" if String(a.name).begins_with("勒索") else "")
+		if what == "":
+			continue
+		if what == "arrest" and not Feudal.has_crime(p, clock.day):
+			what = "arrest_unjust"
+		elif what == "revoke" and Feudal.revoke_tyranny(world, p, clock.day) > 0.0:
+			what = "revoke_unjust"
+		var v := World.strain_of(m, what)
+		if v > 0.0:
+			a.desc += "; 你压力 +%d" % int(m.stress_gain(v))
+	return acts
+
+
+# ---- 宫廷 (第 10 块) ----
+
+func _open_court_window() -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	_open_window("court")
+
+
+## 十一个职位: 谁在当、几档、有什么好处
+func _court_rows(m: Person) -> Array:
+	var hh := world.household
+	var rows := []
+	for id in Household.POSITIONS:
+		var pos: String = id
+		var d: Dictionary = Household.POSITIONS[pos]
+		var who := hh.holders(m, pos)
+		var names := "、".join(who.map(func(q: Person) -> String: return "%s (%s)" % [q.name, Household.LEVELS[Household.rank(hh.fit(m, pos, q).total)]]))
+		var room := "" if who.size() == int(d.max) or who.is_empty() else ", 还能再要一个"
+		rows.append({"name": "%s: %s" % [Household.title(m, pos), names if names != "" else "没人"], "icon": d.icon,
+				"desc": (Household.effect(pos, hh.level(m, pos)) + room) if not who.is_empty() else "最好时: %s; 每月 %.1f 金币" % [Household.effect(pos, 5 * int(d.max)), d.pay],
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_window("court_pick", 0, {"pos": pos})
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+## 挑谁当: 先是撤人, 再是宫廷里能当的 (合适的在前), 最后两个能请来的
+func _court_pick_rows(m: Person, pos: String) -> Array:
+	var hh := world.household
+	var rows := []
+	var day := clock.day
+	for x in hh.holders(m, pos):
+		var q: Person = x
+		rows.append({"name": "撤掉%s" % q.name, "person": q, "icon": "bust", "desc": "花 %d 威望, 他对你好感 %d (十年)" % [int(Household.FIRE_PRESTIGE), Household.FIRE_OPINION],
+				"ok": m.prestige >= Household.FIRE_PRESTIGE, "why": "威望不够 (要 %d)" % int(Household.FIRE_PRESTIGE), "harsh": true,
+				"do": func(_ev: Array) -> Dictionary: return hh.dismiss(m, pos, q, day)})
+	var full: bool = hh.holders(m, pos).size() >= int(Household.POSITIONS[pos].max)
+	var people := []
+	for q in hh.candidates(m, pos).slice(0, 12):
+		people.append([q, 0.0])
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([day, pos, m.id])
+	for better in [true, false]:
+		people.append([hh.stranger(m, pos, better, r), Household.HIRE[1 if better else 0]])
+	for pair in people:
+		var q: Person = pair[0]
+		var cost: float = pair[1]
+		var f := hh.fit(m, pos, q)
+		var why := "满了, 先撤一个" if full else ("钱不够 (有 %d, 要 %d)" % [int(m.gold), int(cost)] if m.gold < cost else "")
+		var how := "请来要 %d 金币" % int(cost) if cost > 0.0 else _court_how(m, q)
+		rows.append({"name": "%s (%d 岁): %s" % [q.name, q.age(day), Household.LEVELS[Household.rank(f.total)]], "person": q, "icon": "bust",
+				"desc": "%s; %s" % [how, Household.effect(pos, Household.rank(f.total))], "tip": _parts_text("合适程度 %d" % f.total, f.parts, false),
+				"ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary: return hh.appoint(m, pos, q, day, cost)})
+	return rows
+
+
+## 住在你宫廷的人: 干什么的、客人住到哪年、人质
+func _courtier_rows(m: Person) -> Array:
+	var hh := world.household
+	var rows := []
+	for x in hh.at_court(m):
+		var q: Person = x
+		var what := ""
+		if q.hostage_of != "":
+			what = "人质, %s的孩子" % (world.people[q.father].name if world.people.has(q.father) else "别国国王")
+		elif q.guest_until > 0:
+			what = "客人, 大约住到 %d 年" % GameDate.from_day(q.guest_until)[0]
+		elif hh.job_of(m, q) != "":
+			what = "你的%s" % Household.title(m, hh.job_of(m, q))
+		elif world.council.seat_of(m, q) != "":
+			what = "你的%s" % world.council.seat_name(m, world.council.seat_of(m, q))
+		else:
+			what = "没有差事"
+		rows.append({"name": "%s (%d 岁)" % [q.name, q.age(clock.day)], "person": q, "icon": "bust", "desc": "%s, 对你好感 %+d" % [what, q.opinion_of(m).total],
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					show_person(q.id)
+					_open_actions()
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+# ---- 宗教 (第 13 块) ----
+
+func _open_faith_window() -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	_open_window("faith")
+
+
+## 你的虔诚、心安、信条、美德罪过、宫廷牧师在干什么, 立新教派, 再是各个教派 (别的能改信)
+func _faith_rows(m: Person) -> Array:
+	var fa := world.faith
+	var ch := world.church
+	var look := func(_ev: Array) -> Dictionary: return {"ok": true, "text": ""}
+	var g := fa.piety_gain(m)
+	var rows := [
+		{"name": "虔诚 %d, 每月 %+.1f" % [int(m.piety), g.total], "icon": Rites.icon(m.own_rite()),
+			"desc": ", ".join(_short_parts(g.parts, 6).map(func(x: Array) -> String: return "%s %+.1f" % x)), "tip": _parts_text("每月 %+.1f" % g.total, g.parts, true), "ok": true, "why": "", "harsh": false, "nav": true, "do": look},
+		{"name": "心安 %+d (%s)" % [int(Church.peace(m).total), Church.peace_level(Church.peace(m).total)[1]], "icon": "candle",
+			"desc": _peace_text(Church.peace_level(Church.peace(m).total)),
+			"tip": _parts_text("心安 %+d" % int(Church.peace(m).total), Church.peace(m).parts, false), "ok": true, "why": "", "harsh": false, "nav": true, "do": look},
+		{"name": "你的信条: %s" % (Rites.TENETS[m.tenet].name if m.tenet != "" else "没有"), "icon": "book",
+			"desc": "教派的信条: " + "、".join(Rites.info(m.own_rite()).tenets.map(func(x: String) -> String: return Rites.TENETS[x].name)),
+			"tip": "\n".join((Rites.info(m.own_rite()).tenets + ([m.tenet] if m.tenet != "" else [])).map(func(x: String) -> String: return "%s: %s" % [Rites.TENETS[x].name, Rites.TENETS[x].desc])),
+			"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+				_open_window("tenet")
+				return {"ok": true, "text": ""}},
+		{"name": "美德: " + Rites.trait_names(Church.virtues(m)), "icon": "torch", "desc": "罪过: " + Rites.trait_names(Church.sins(m)),
+			"tip": "有一个美德, 每月虔诚 +1, 同教派的人好感 +%d\n有一个罪过, 每月虔诚 -1, 同信仰的人好感 -%d" % [Faith.TRAIT_OPINION, Faith.TRAIT_OPINION],
+			"ok": true, "why": "", "harsh": false, "nav": true, "do": look},
+	]
+	var st: Dictionary = world.council.council_of(m).get("chaplain", {})
+	var q := world.council.member(m, "chaplain")
+	if not st.is_empty():
+		var info: Dictionary = Councils.TASK_INFO[st.task]
+		rows.append({"name": "%s: %s" % [world.council.seat_name(m, "chaplain"), info.name + (" (%s)" % world.council.target_name(st.task, st.target) if st.get("target", "") != "" else "")],
+				"icon": "chalice", "desc": council_effect(st.task, q.skill("learning", clock.day)) if q != null else "位子空着",
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_window("council_task", 0, {"seat": "chaplain"})
+					return {"ok": true, "text": ""}})
+	if m.realm != "":
+		var why_f := ch.found_problem(m)
+		rows.append({"name": "立新教派", "icon": "quill", "desc": "改教义、换信条, 一辈子一次", "ok": why_f == "", "why": why_f, "harsh": false, "nav": true,
+				"do": func(_ev: Array) -> Dictionary:
+					draft = {"doctrines": Rites.info(m.own_rite()).doctrines.duplicate(), "tenets": Rites.info(m.own_rite()).tenets.duplicate()}
+					_open_window("rite")
+					return {"ok": true, "text": ""}})
+	for id in ch.all_rites():
+		var rid: String = id
+		var land: int = world.counties.filter(func(c: Dictionary) -> bool: return c.rite == rid).size()
+		var kings: int = world.realm_order.filter(func(r: String) -> bool: return world.ruler(r).own_rite() == rid).size()
+		var count := "%d 块地, %d 个国王%s" % [land, kings, ["", ", 异端", ", 新信仰"][Rites.level(rid)]]
+		if rid == m.own_rite():
+			rows.append({"name": Rites.rite_name(rid) + "  (你信的)", "icon": Rites.icon(rid), "desc": count, "ok": true, "why": "", "harsh": false, "nav": true, "do": look})
+			continue
+		var why := fa.convert_problem(m, rid)
+		rows.append({"name": "改信" + Rites.rite_name(rid), "icon": Rites.icon(rid), "desc": "花 %d 虔诚, 没成年的孩子跟着改; %s" % [int(maxf(Faith.CONVERT, fa.reach(m, rid))), count],
+				"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return fa.adopt(m, rid, clock.day, ev)})
+	return rows
+
+
+func _peace_text(level: Array) -> String:
+	if level[2] == 1.0:
+		return "压力和虔诚照常涨"
+	var bits := []
+	for x in [["压力", level[2]], ["虔诚", level[3]]]:
+		bits.append("%s涨得%s %d%%" % [x[0], "快" if x[1] > 1.0 else "慢", roundi(absf(x[1] - 1.0) * 100)])
+	return ", ".join(bits)
+
+
+## 挑个人信条
+func _tenet_rows(m: Person) -> Array:
+	var rows := []
+	for id in Rites.tenets_for(m.faith()):
+		if Rites.core(m.own_rite(), id):
+			continue  # 教派里已经有的
+		var t: String = id
+		var d: Dictionary = Rites.TENETS[t]
+		var why := world.church.tenet_problem(m, t)
+		rows.append({"name": d.name + ("  (你信的)" if m.tenet == t else ""), "icon": "book", "desc": "%s; %s" % [d.desc, _tenet_marks(d)],
+				"ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary: return world.church.set_tenet(m, t)})
+	return rows
+
+
+func _tenet_marks(d: Dictionary) -> String:
+	return "美德「%s」%s" % [Traits.get_trait(d.virtue).name, ", 罪过「%s」" % Traits.get_trait(d.sin).name if d.sin != "" else ""]
+
+
+## 立新教派: 第一行是立, 下面点教义、信条换一个
+func _rite_rows(m: Person) -> Array:
+	var parent := m.own_rite()
+	var bill := Church.bill_for(m, draft.doctrines, draft.tenets)
+	var state := "" if bill.div < Rites.HERESY else (", 别人当你是异端" if bill.div < Rites.NEW_FAITH else ", 成了新信仰")
+	var why := world.church.found_problem(m)
+	if why == "" and int(bill.cost) == 0:
+		why = "至少改一条"
+	elif why == "" and m.piety < bill.cost:
+		why = "虔诚不够 (有 %d, 要 %d)" % [int(m.piety), int(bill.cost)]
+	var name := "%s教派" % world.realm_name(m.realm)
+	var rows := [{"name": "立%s: 花 %d 虔诚" % [name, int(bill.cost)], "icon": Rites.icon(parent), "desc": "跟%s差 %d%%%s" % [Rites.rite_name(parent), int(bill.div), state],
+			"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return world.church.found(m, name, draft.doctrines, draft.tenets, clock.day, ev)}]
+	for id in Rites.DOCTRINES:
+		var k: String = id
+		var d: Dictionary = Rites.DOCTRINES[k]
+		var steps := absi(d.options.find(draft.doctrines[k]) - d.options.find(Rites.rule(parent, k)))
+		rows.append({"name": "%s: %s" % [d.name, Rites.option_name(k, draft.doctrines[k])], "icon": "decree",
+				"desc": "没改" if steps == 0 else "原来是「%s」, 花 %d 虔诚" % [Rites.option_name(k, Rites.rule(parent, k)), int(d.cost[steps])],
+				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary:
+					draft.doctrines[k] = d.options[(d.options.find(draft.doctrines[k]) + 1) % d.options.size()]
+					return {"ok": true, "text": ""}})
+	for i in draft.tenets.size():
+		var n: int = i
+		var t: Dictionary = Rites.TENETS[draft.tenets[i]]
+		rows.append({"name": "信条: %s" % t.name, "icon": "book",
+				"desc": "%s; %s%s" % [t.desc, _tenet_marks(t), "" if Rites.core(parent, draft.tenets[i]) else ", 花 %d 虔诚" % Rites.TENET_COST],
+				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary:
+					var all := Rites.tenets_for(m.faith()).filter(func(x: String) -> bool: return x == draft.tenets[n] or not draft.tenets.has(x))
+					draft.tenets[n] = all[(all.find(draft.tenets[n]) + 1) % all.size()]
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+# ---- 生活方式 (第 12 块): 五个方向、三个重点、技能树 ----
+
+func _open_life_window() -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	if not me().adult(clock.day):
+		toast("满 16 岁才能学")
+		return
+	var path := Lifestyle.path_of(me())
+	if path == "":
+		path = me().education.get("skill", "diplomacy")
+	_open_window("life", maxi(0, Lifestyle.PATHS.find(path)))
+
+
+func life_way_rect(i: int) -> Rect2:
+	var w := (WINDOW.size.x - 60) / 3.0
+	return Rect2(WINDOW.position.x + 20 + i * (w + 10), WINDOW.position.y + LIFE_WAY_Y, w, 64)
+
+
+## 第几棵树 (一共 n 棵) 的第 k 项画在哪
+func life_perk_rect(i: int, n: int, k: int) -> Rect2:
+	var c := Vector2(WINDOW.position.x + WINDOW.size.x * (i + 0.5) / n + (float(Lifestyle.SPOTS[k][1]) - 1.0) * LIFE_COL,
+			WINDOW.position.y + LIFE_TREE_Y + 62 + int(Lifestyle.SPOTS[k][0]) * LIFE_ROW)
+	return Rect2(c - Vector2(LIFE_R, LIFE_R), Vector2(LIFE_R, LIFE_R) * 2)
+
+
+func life_reset_rect() -> Rect2:
+	return Rect2(WINDOW.end.x - 160, WINDOW.position.y + LIFE_BAR_Y - 9, 140, 38)
+
+
+func _make_life_spots(m: Person) -> void:
+	var path: String = Lifestyle.PATHS[window.tab]
+	for i in Lifestyle.PATHS.size():
+		_spot(_win_tab_rect(i, Lifestyle.PATHS.size()), "", _open_window.bind("life", i), _window_spots)
+	var ways := Lifestyle.ways_of(path)
+	for i in ways.size():
+		var why := world.lifestyle.way_problem(m, ways[i])
+		var d: Dictionary = Lifestyle.WAYS[ways[i]]
+		_spot(life_way_rect(i), "%s\n%s\n%s" % [d.name, d.desc, ("做不了: " + why) if why != "" else "五年能换一次"], _pick_way.bind(ways[i]), _window_spots)
+	var gain := world.lifestyle.xp_gain(m)
+	_spot(Rect2(WINDOW.position.x + 20, WINDOW.position.y + LIFE_BAR_Y - 4, WINDOW.size.x - 190, 32), _parts_text("经验每月 %+.1f" % gain.total, gain.parts, true), Callable(), _window_spots)
+	var trees := Lifestyle.trees_of(path)
+	for i in trees.size():
+		for k in Lifestyle.NEEDS.size():
+			var id := Lifestyle.perk_id(trees[i], k)
+			var why := world.lifestyle.perk_problem(m, id)
+			_spot(life_perk_rect(i, trees.size(), k), "%s\n%s\n%s" % [Lifestyle.perk(id)[0], Lifestyle.perk_text(id), why if why != "" else "点两次学会"], _pick_perk.bind(id), _window_spots)
+	var stop := world.lifestyle.reset_problem(m)
+	_spot(life_reset_rect(), "学过的都退成点数, 压力 +%d, 一辈子一次%s" % [int(m.stress_gain(Lifestyle.RESET_STRESS)), "\n做不了: " + stop if stop != "" else ""], _reset_perks, _window_spots)
+
+
+## 点两次才算数: 第一次记住点的是哪个
+func _sure(key: String, text: String) -> bool:
+	if window.get("arm", "") == key:
+		return true
+	window.arm = key
+	toast("再点一次确定: " + text)
+	_root.queue_redraw()
+	return false
+
+
+func _life_done(r: Dictionary) -> void:
+	toast(r.text if r.ok else "做不了: " + r.text)
+	_make_person_spots_again()
+	_open_window("life", int(window.get("tab", 0)))
+
+
+func _pick_way(way: String) -> void:
+	var m := me()
+	var why := world.lifestyle.way_problem(m, way)
+	if why != "":
+		toast("做不了: " + why)
+	elif m.way == "" or _sure("way:" + way, Lifestyle.WAYS[way].name):
+		_life_done(world.lifestyle.set_way(m, way, clock.day))
+
+
+func _pick_perk(id: String) -> void:
+	var why := world.lifestyle.perk_problem(me(), id)
+	if why != "":
+		toast("%s: %s" % [Lifestyle.perk(id)[0], why])
+	elif _sure(id, "学「%s」" % Lifestyle.perk(id)[0]):
+		_life_done(world.lifestyle.learn(me(), id))
+
+
+func _reset_perks() -> void:
+	var why := world.lifestyle.reset_problem(me())
+	if why != "":
+		toast("做不了: " + why)
+	elif _sure("reset", "洗掉重学"):
+		_life_done(world.lifestyle.reset(me()))
+
+
+## 交朋友、造把柄、绑架、单独结盟、买停战、把柄换钱: 学了那一项技能才有
+func _life_actions(m: Person, p: Person, day: int, acts: Array) -> void:
+	var lf := world.lifestyle
+	var ig := world.intrigue
+	for x in [["befriend", "friend", "交朋友", "成了好感 +%d; 没成 %d, 以后不能再试" % [Lifestyle.FRIEND_OPINION, Lifestyle.FRIEND_FAIL]],
+			["make_hook", "hook", "造把柄", "成了你攥着他一个弱把柄; 没成好感 %d, 以后不能再试" % Lifestyle.HOOK_FAIL]]:
+		var kind: String = x[1]
+		if m.mod(x[0]) == 0.0 or m.friends.has(p.id) or not p.adult(day) or not ig.scheme_on(m.id, kind, p.id).is_empty():
+			continue
+		var why := ig.start_problem(m, p, kind)
+		var ch := lf.scheme_chance(m, p, kind)
+		var st := Intrigue.start_stress(m, kind)
+		acts.append({"name": x[2], "icon": Schemes.ICONS[kind], "desc": "大约 %d 天, 成的机会 %d%%; %s%s" % [int(lf.scheme_days(m, kind)), int(ch.total), x[3], "; 压力 +%d" % int(m.stress_gain(st)) if st > 0.0 else ""],
+				"tip": _parts_text("成的机会 %d%%" % int(ch.total), ch.parts, false), "ok": why == "", "why": why, "harsh": st > 0.0,
+				"do": func(ev: Array) -> Dictionary: return ig.start(m, p, kind, day, ev)})
+	if m.mod("abduct") != 0.0 and p.age(day) >= Love.AGE and p.prisoner_of == "":
+		var now := ig.scheme_on(m.id, "abduct", p.id)
+		if not now.is_empty():
+			var sid: int = now.id
+			acts.append({"name": "看绑架他的阴谋", "icon": "torch", "desc": "成功率 %d%%, 机会 %d/%d" % [int(ig.success(now).total), int(now.advantages), Schemes.READY],
+					"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+						_open_scheme(sid)
+						return {"ok": true, "text": ""}})
+		else:
+			var why := ig.start_problem(m, p, "abduct")
+			var st := Intrigue.start_stress(m, "abduct")
+			acts.append({"name": "绑架", "icon": "torch", "desc": "得手了他关在你的大牢里, 大家都知道是你; 算有罪%s" % (", 压力 +%d" % int(m.stress_gain(st)) if st > 0.0 else ""),
+					"ok": why == "", "why": why, "harsh": true, "nav": true, "do": func(ev: Array) -> Dictionary:
+						var r := ig.start(m, p, "abduct", day, ev)
+						if r.ok:
+							_open_scheme(int(r.scheme))
+						return r})
+	if m.mod("pact") != 0.0 and m.realm != "" and p.realm != "":
+		if not world.allies(m.realm).has(p.realm):
+			var acc := lf.pact_accept(m, p)
+			var why := lf.pact_problem(m, p)
+			if why == "" and acc.total <= Lifestyle.PACT_NEED:
+				why = "他不肯 (%+d)" % acc.total
+			acts.append({"name": "单独结盟", "icon": "rings", "desc": "不用结婚, 一直到你们有人去世", "tip": _parts_text("肯不肯: %+d" % acc.total, acc.parts, false),
+					"ok": why == "", "why": why, "harsh": false, "do": func(ev: Array) -> Dictionary: return lf.make_pact(m, p, day, ev)})
+	if (m.mod("pact") != 0.0 or m.mod("buy_truce") != 0.0) and m.realm != "" and p.realm != "":
+		var why_t := lf.truce_problem(m, p)
+		acts.append({"name": "买停战", "icon": "coins", "desc": "花 %d 金币, 停战 %d 年" % [lf.truce_price(m, p), War.TRUCE_YEARS],
+				"ok": why_t == "", "why": why_t, "harsh": false, "do": func(_ev: Array) -> Dictionary: return lf.buy_truce(m, p, day)})
+	if m.mod("hook_gold") != 0.0 and not ig.hook_on(m, p).is_empty():
+		var n := lf.hook_gold(m, p)
+		var why := "" if ig.hook_ready(m, p, day) else "把柄五年内用过了"
+		if why == "" and n < 5:
+			why = "他没钱"
+		acts.append({"name": "拿把柄要钱", "icon": "coins", "desc": "他给你 %d 金币, 用掉这次把柄" % n, "ok": why == "", "why": why, "harsh": false,
+				"do": func(_ev: Array) -> Dictionary: return lf.cash_hook(m, p, day)})
+
+
+# ---- 领地建设 (第 15 块): 聚落、区、楼 ----
+
+func _open_county_land() -> void:
+	if county > 0:
+		_open_land(world.county_at(county).id)
+
+
+func _open_land(id: String, place := 0) -> void:
+	_open_window("land", place, {"county": id})
+
+
+## 你直辖的地里, 有哪几块闲着、钱也够盖点什么
+func _idle_places(m: Person) -> Array:
+	if m.gold < Land.BUILD_COST[0] or Land.flat:
+		return []
+	return world.land.active(m).filter(func(c: Dictionary) -> bool:
+		for i in c.places.size():
+			if c.places[i].work.is_empty() and world.land.options(m, c, i).any(func(o: Dictionary) -> bool: return o.why == ""):
+				return true
+		return false)
+
+
+func _land_cost(o: Dictionary) -> String:
+	return "花 %d 金币, %d 天" % [int(o.cost), o.days]
+
+
+## 一个聚落里: 正在盖的、有的区、空地; 最后一页是建新聚落
+func _land_rows(m: Person) -> Array:
+	var ld := world.land
+	var c: Dictionary = world.by_id[window.county]
+	var i: int = window.tab
+	var day := clock.day
+	var rows := []
+	if i >= c.places.size():
+		if not c.founding.is_empty():
+			var k: Dictionary = c.founding
+			rows.append({"name": "正在建: %s" % k.name, "icon": Land.KINDS[k.kind].icon, "desc": "还要 %s 年; 现在不建, 退还没用完的钱" % str(snappedf(maxi(0, int(k.done) - day) / 365.0, 0.1)).trim_suffix(".0"),
+					"ok": ld.order_problem(m, c) == "", "why": ld.order_problem(m, c), "harsh": true, "do": func(_ev: Array) -> Dictionary: return ld.cancel(c, -1, day)})
+			return rows
+		for kind in ["burh", "town", "abbey"]:
+			var kd: String = kind
+			var cost := ld.cost_of(m, c, "found", kd, 1)
+			var why := ld.found_problem(m, c, kd, cost)
+			rows.append({"name": "建一座%s" % Land.called(kd, c), "icon": Land.KINDS[kd].icon, "desc": "%s; 花 %d 金币, %s 年" % [Land.KINDS[kd].desc, int(cost), str(snappedf(ld.days_of(m, c, "found", 1) / 365.0, 0.1)).trim_suffix(".0")],
+					"ok": why == "", "why": why, "harsh": true, "do": func(_ev: Array) -> Dictionary: return ld.found(m, c, kd, day)})
+		return rows
+	var place: Dictionary = c.places[i]
+	if not place.work.is_empty():
+		var k: Dictionary = place.work
+		rows.append({"name": "正在盖: %s%s" % [Land.called(k.id, c), " (%s)" % Land.LEVEL_NAMES[int(k.lv)] if int(k.lv) > 1 else ""], "icon": "anvil", "desc": "还要 %d 天; 现在不盖, 退还没用完的钱" % maxi(0, int(k.done) - day),
+				"ok": ld.order_problem(m, c) == "", "why": ld.order_problem(m, c), "harsh": true, "do": func(_ev: Array) -> Dictionary: return ld.cancel(c, i, day)})
+	for k in place.districts.size():
+		var d: Dictionary = place.districts[k]
+		var di: int = k
+		var names: Array = d.builds.keys().map(func(b: String) -> String: return Land.called(b, c) + (" " + Land.LEVEL_NAMES[int(d.builds[b])] if int(d.builds[b]) > 1 else ""))
+		var off: bool = k >= Land.slots(place)
+		rows.append({"name": "%s%s" % [Land.called(d.id, c), " (%s)" % Land.LEVEL_NAMES[int(d.lv)] if int(d.lv) > 1 else ""], "icon": Land.DISTRICTS[d.id].icon,
+				"desc": "聚落变小了, 用不了" if off else ("、".join(names) + ("; " if not names.is_empty() else "") + ("还能盖 %d 座楼" % (Land.rooms(d) - names.size()) if Land.rooms(d) > names.size() else "楼盖满了")),
+				"tip": Land.DISTRICTS[d.id].desc + ("\n" + "\n".join(d.builds.keys().map(func(b: String) -> String: return "%s: %s" % [Land.called(b, c), Land.BUILDS[b].desc])) if not d.builds.is_empty() else ""),
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_window("land_district", 0, {"county": c.id, "place": i, "d": di})
+					return {"ok": true, "text": ""}})
+	var free: int = Land.slots(place) - place.districts.size()
+	rows.append({"name": "空地" if free > 0 else "没有空地了", "icon": "plus", "desc": "还能盖 %d 个区" % free if free > 0 else "", "ok": free > 0,
+			"why": "聚落长到 %d 能再盖一个区" % ((Land.slots(place) - 1) * 200 + 100), "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+				_open_window("land_new", 0, {"county": c.id, "place": i})
+				return {"ok": true, "text": ""}})
+	return rows
+
+
+## 挑一个新的区, 或者一个区里的楼 (升级、盖、拆)
+func _land_options(m: Person) -> Array:
+	var ld := world.land
+	var c: Dictionary = world.by_id[window.county]
+	var i: int = window.place
+	var day := clock.day
+	var k: int = window.get("d", -1)
+	var rows := []
+	for o in ld.options(m, c, i):
+		if o.d != k:
+			continue
+		var x: Dictionary = o
+		var d: Dictionary = Land.DISTRICTS[x.id] if x.what == "district" else Land.BUILDS[x.id]
+		var name := Land.called(x.id, c)
+		if int(x.lv) > 1:
+			name += "升到" + Land.LEVEL_NAMES[int(x.lv)]
+		var goods := Trade.goods_text(x.id)
+		var desc: String = d.desc + (", " + goods if goods != "" else "")
+		rows.append({"name": name, "icon": d.get("icon", Land.DISTRICTS[c.places[i].districts[k].id].icon if k >= 0 else "anvil"), "desc": "%s%s; %s" % ["每级" if int(x.lv) > 1 else "", desc, _land_cost(x)],
+				"tip": "%s\n%s" % [desc, _land_cost(x)], "ok": x.why == "", "why": x.why, "harsh": false, "do": func(_ev: Array) -> Dictionary: return ld.begin(m, c, i, x, day)})
+	if k >= 0 and c.places[i].districts[k].id != "village" and ld.order_problem(m, c) == "":
+		rows.append({"name": "拆掉%s" % Land.called(c.places[i].districts[k].id, c), "icon": "torch", "desc": "里面的楼也没了, 不退钱", "ok": true, "why": "", "harsh": true,
+				"do": func(_ev: Array) -> Dictionary: return ld.pull_down(c, i, k)})
+	return rows
+
+
+func land_bar_rect(k: int) -> Rect2:
+	return Rect2(WINDOW.position.x + 24, WINDOW.position.y + 160 + k * 32, WINDOW.size.x - 48, 28)
+
+
+## 上面几个聚落的标签, 和聚落、繁荣、掌控、粮食四行的说明
+func _make_land_spots() -> void:
+	var ld := world.land
+	var c: Dictionary = world.by_id[window.county]
+	for i in mini(Land.MAX_PLACES, c.places.size() + 1):
+		_spot(_win_tab_rect(i, Land.MAX_PLACES), "", _open_land.bind(c.id, i), _window_spots)
+	var i: int = window.tab
+	if i < c.places.size():
+		var s := ld.size_base(c, i)
+		_spot(land_bar_rect(0), _parts_text("%s: 能长到 %d" % [c.places[i].name, int(s.total)], s.parts, false), Callable(), _window_spots)
+	var g := ld.prosper_gain(c)
+	_spot(land_bar_rect(1), _parts_text("繁荣 %d: 税 +%d%%, 攒了 %d%%, 每月 %+.1f%%" % [int(c.prosper), int(c.prosper * Land.PROSPER_TAX * 100), int(c.prosper_xp), g.total], g.parts, true), Callable(), _window_spots)
+	var o := ld.control_base(c)
+	_spot(land_bar_rect(2), _parts_text("掌控 %d, 每月往 %d 走: 收得到 %d%% 的税和兵" % [int(c.control), int(o.total), int(Land.control_rate(c.control) * 100)], o.parts, false), Callable(), _window_spots)
+	var fd := ld.food(c)
+	_spot(land_bar_rect(3), "粮食 %d, 这里的人要吃 %d%s%s" % [int(fd[0]), int(fd[1]), "\n从市场买来 %d" % int(c.trade.food) if c.trade.food >= 1.0 else "", "\n不够: 聚落变小, 民心变低" if fd[1] > fd[0] else ""], Callable(), _window_spots)
+	var ctl := Land.control_rate(c.control)
+	_spot(Rect2(WINDOW.end.x - 226, WINDOW.position.y + 190, 210, 28), "每月 %.2f 金币\n\n税  %.2f\n卖货  %.2f\n市场税  %.2f" % [c.out.gold, c.out.gold - (c.trade.sales + c.trade.toll) * ctl, c.trade.sales * ctl, c.trade.toll * ctl], Callable(), _window_spots)
+
+
+# ---- 市场 (第 15 块第二版) ----
+
+func _open_market(duchy: String) -> void:
+	_open_window("market", 0, {"duchy": duchy})
+
+
+## 你有地的、或者市场在你国家里的公国
+func _markets_rows(m: Person) -> Array:
+	var tr := world.trade
+	var mine := {}
+	for d in tr.markets_of(m) if m.realm != "" else []:
+		mine[d] = true
+	for c in world.lands_of(m):
+		mine[c.duchy] = true
+	var rows := []
+	for d in mine:
+		var id: String = d
+		var mk: Dictionary = tr.markets[id]
+		var dear := Trade.GOODS.keys().filter(func(g: String) -> bool: return Trade.rate_name(mk.goods[g].price) == "贵" and mk.goods[g].use > 0.0)
+		rows.append({"name": "%s的市场" % world.duchies[id].name, "icon": "coins", "desc": "在%s, %s%s" % [tr.hub(id).name, "你的" if tr.hub(id).lord == m.id else tr.owner_of(id).name + "的",
+				", 缺" + "、".join(dear.slice(0, 5).map(func(g: String) -> String: return Trade.GOODS[g].name)) if not dear.is_empty() else ""],
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_market(id)
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+## 市场窗口下面: 市场税、连着的市场、再连一个
+func _market_rows(m: Person) -> Array:
+	var tr := world.trade
+	var d: String = window.duchy
+	var toll := int(tr.tolls[d])
+	var why := tr.toll_problem(m, d)
+	var rows := [{"name": "市场税 %d%%" % toll, "icon": "coins", "desc": "每月收 %.2f 金币; 每 1%% 让这里的地繁荣慢一点" % tr.hub(d).trade.toll,
+			"ok": why == "", "why": "市场是%s的" % tr.owner_of(d).name, "harsh": false, "do": func(_ev: Array) -> Dictionary: return tr.set_toll(m, d, (toll + 1) % (Trade.TOLL_MAX + 1))}]
+	for l in tr.links:
+		if l.a != d and l.b != d:
+			continue
+		var x: Dictionary = l
+		var o: String = l.b if l.a == d else l.a
+		var own: bool = m.realm != "" and l.realm == m.realm
+		var steps: Array = tr.path(d, o)
+		var lv: int = steps.map(func(k: String) -> int: return int(tr.roads.get(k, {}).get("lv", 0))).min() if not steps.is_empty() else 0
+		rows.append({"name": "断开跟%s的调货" % world.duchies[o].name, "icon": "ship" if steps.is_empty() else "banner", "desc": "现在每月调 %d 份货, %s" % [roundi(l.moved), "走海路" if steps.is_empty() else ("路 %d 级" % lv if lv > 0 else "还没有路")],
+				"ok": own, "why": "是%s的国王连的" % (world.realm_name(l.realm) if world.realms.has(l.realm) else "别国"), "harsh": true, "do": func(_ev: Array) -> Dictionary: return tr.cut(x)})
+	if m.realm != "" and tr.hub(d).holder == m.realm:
+		var room := tr.links_of(m).size() < tr.max_links(m)
+		rows.append({"name": "跟别的市场连起来", "icon": "plus", "desc": "多的补缺的; 现在 %d 条, 最多 %d 条" % [tr.links_of(m).size(), tr.max_links(m)], "ok": room and tr.markets_of(m).size() > 1,
+				"why": "最多连 %d 条" % tr.max_links(m) if not room else "你国家里只有这一个市场", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_window("market_link", 0, {"duchy": d})
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+func _market_link_rows(m: Person) -> Array:
+	var tr := world.trade
+	var d: String = window.duchy
+	var rows := []
+	for x in tr.markets_of(m):
+		if x == d:
+			continue
+		var o: String = x
+		var why := tr.link_problem(m, d, o)
+		rows.append({"name": world.duchies[o].name, "icon": "coins", "desc": "每月大约能调 %d 份货" % int(tr._would_move(d, o)), "ok": why == "", "why": why, "harsh": false,
+				"do": func(_ev: Array) -> Dictionary: return tr.link(m, d, o)})
+	return rows
+
+
+func market_cell(i: int) -> Rect2:
+	return Rect2(WINDOW.position.x + 24 + (i % 2) * 392, WINDOW.position.y + 158 + (i / 2) * 45, 380, 41)
+
+
+func _make_market_spots() -> void:
+	var mk: Dictionary = world.trade.markets[window.duchy]
+	var i := 0
+	for g in Trade.GOODS:
+		var x: Dictionary = mk.goods[g]
+		_spot(market_cell(i), "%s\n每月拿来卖 %.1f 份, 要用 %.1f 份\n价钱是平常的 %d%%" % [Trade.GOODS[g].name, x.make, x.use, int(x.price * 100)], Callable(), _window_spots)
+		i += 1
+
+
+# ---- 文化 (第 14 块) ----
+
+func _open_culture_window(tab := 0) -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	_open_culture(me().culture, tab)
+
+
+func _open_culture(id: String, tab := 0) -> void:
+	_open_window("culture", tab, {"culture": id})
+
+
+func _culture_rows(m: Person) -> Array:
+	match int(window.tab):
+		0:
+			return _culture_traditions(m)
+		1:
+			return _culture_inventions(m)
+		2:
+			return _culture_others()
+	return _culture_tongues(m)
+
+
+## 只能看的一行
+func _look_row(name: String, icon: String, desc: String, tip := "") -> Dictionary:
+	var row := {"name": name, "icon": icon, "desc": desc, "ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary: return {"ok": true, "text": ""}}
+	if tip != "":
+		row.tip = tip
+	return row
+
+
+func _culture_traditions(m: Person) -> Array:
+	var cu := world.cultures
+	var id: String = window.culture
+	var x: Dictionary = cu.all[id]
+	var rows := [_look_row("精神: " + Cultures.ETHOS[x.ethos].name, "torch", Cultures.ETHOS[x.ethos].desc)]
+	for t in x.traditions:
+		rows.append(_look_row(Cultures.TRADITIONS[t].name, Cultures.TRADITIONS[t].icon, Cultures.TRADITIONS[t].desc))
+	if not x.adding.is_empty():
+		rows.append(_look_row("正在传开: " + Cultures.TRADITIONS[x.adding.id].name, Cultures.TRADITIONS[x.adding.id].icon, "%s以后算数" % GameDate.text(int(x.adding.done))))
+	if m.culture == id:
+		var why := cu.add_problem(m, id)
+		rows.append({"name": "加一条传统", "icon": "plus", "desc": "%d 威望起, 要 %d 年传开%s" % [int(Cultures.TRADITION_COST), cu.tradition_years(id), "; " + why if why != "" else ""], "ok": true, "why": "", "harsh": false, "nav": true,
+				"do": func(_ev: Array) -> Dictionary:
+					_open_window("tradition", 0, {"culture": id})
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+## 挑一条传统: 精神合的在前
+func _tradition_rows(m: Person) -> Array:
+	var cu := world.cultures
+	var id: String = window.culture
+	var list := Cultures.TRADITIONS.keys().filter(func(t: String) -> bool: return not cu.has_tradition(id, t) and Cultures._allowed(Cultures.TRADITIONS[t], cu.all[id].heritage))
+	var fits := list.filter(func(t: String) -> bool: return Cultures.TRADITIONS[t].likes.has(cu.all[id].ethos))
+	var rows := []
+	for k in fits + list.filter(func(t: String) -> bool: return not fits.has(t)):
+		var t: String = k
+		var why := cu.tradition_problem(m, id, t)
+		rows.append({"name": Cultures.TRADITIONS[t].name, "icon": Cultures.TRADITIONS[t].icon, "desc": "%s; 花 %d 威望" % [Cultures.TRADITIONS[t].desc, int(cu.tradition_cost(id, t))],
+				"tip": Cultures.TRADITIONS[t].desc, "ok": why == "", "why": "%s (%s)" % [why, Cultures.TRADITIONS[t].desc], "harsh": true, "do": func(_ev: Array) -> Dictionary: return cu.add_tradition(m, id, t, clock.day)})
+	return rows
+
+
+## 发明: 学得快的在前, 会了的在后
+func _culture_inventions(m: Person) -> Array:
+	var cu := world.cultures
+	var id: String = window.culture
+	var x: Dictionary = cu.all[id]
+	var list := cu.learnable(id)
+	var rate := {}
+	for i in list:
+		rate[i] = cu.learn_rate(id, i)
+	list.sort_custom(func(a: String, b: String) -> bool:
+		if rate[a].total != rate[b].total:
+			return rate[a].total > rate[b].total
+		return float(x.progress.get(a, 0.0)) > float(x.progress.get(b, 0.0)))
+	var rows := []
+	for k in list:
+		var i: String = k
+		var done := float(x.progress.get(i, 0.0))
+		var row := _look_row("%s  %d%%%s" % [Cultures.INVENTIONS[i].name, int(done), " (专心学)" if x.focus == i else ""], _invention_icon(i), "")
+		row.merge({"desc": "%s; 还要 %d 年" % [Cultures.effect_text(i), ceili((100.0 - done) / maxf(0.001, rate[i].total) / 12.0)],
+				"tip": "%s\n\n%s" % [Cultures.effect_text(i), "\n".join(rate[i].parts.map(func(p: Array) -> String: return "%s  每月 +%.2f%%" % p))]}, true)
+		if cu.focus_problem(m, id, i) == "":  # 首领点一下就专心学这样
+			row.nav = false
+			row.do = func(_ev: Array) -> Dictionary: return cu.set_focus(m, id, i)
+		rows.append(row)
+	for i in x.known:
+		rows.append(_look_row(Cultures.INVENTIONS[i].name + "  (会了)", _invention_icon(i), Cultures.effect_text(i)))
+	return rows
+
+
+func _invention_icon(i: String) -> String:
+	var d: Dictionary = Cultures.INVENTIONS[i]
+	return Land.DISTRICTS[d.unlock[0]].icon if d.has("unlock") else {"martial": "swords", "stewardship": "coins", "learning": "book", "diplomacy": "decree"}[d.skill]
+
+
+func _culture_others() -> Array:
+	var cu := world.cultures
+	var id: String = window.culture
+	var list := cu.all.keys().filter(func(o: String) -> bool: return o != id)
+	list.sort_custom(func(a: String, b: String) -> bool: return cu.accepted(id, a) > cu.accepted(id, b))
+	var rows := []
+	for k in list:
+		var o: String = k
+		var parts := cu.accept_parts(id, o)
+		var row := _look_row("%s  接纳度 %d%%" % [Cultures.culture_name(o), int(cu.accepted(id, o))], "book", "%d 块地, %s%s" % [cu.land_count(o), Cultures.ETHOS[cu.all[o].ethos].name, "; 互相好感 -%d" % cu.dislike(id, o) if cu.dislike(id, o) > 0 else ""],
+				_parts_text("%s和%s" % [Cultures.culture_name(id), Cultures.culture_name(o)], parts, false))
+		row.do = func(_ev: Array) -> Dictionary:
+			_open_culture(o)
+			return {"ok": true, "text": ""}
+		rows.append(row)
+	return rows
+
+
+func _culture_tongues(m: Person) -> Array:
+	var cu := world.cultures
+	var rows := []
+	for k in Cultures.LANGUAGES:
+		var lang: String = k
+		var who := cu.all.keys().filter(func(o: String) -> bool: return cu.all[o].language == lang and cu.land_count(o) > 0).map(func(o: String) -> String: return Cultures.culture_name(o))
+		var talk := "、".join(who) + "说"
+		if Cultures.speaks(m, lang):
+			rows.append(_look_row(Cultures.LANGUAGES[lang] + "  (你会)", "quill", talk))
+			continue
+		var mine: bool = m.learning.get("lang", "") == lang
+		var why := cu.tongue_problem(m, lang)
+		rows.append({"name": "学%s" % Cultures.LANGUAGES[lang] if not mine else "正在学%s  %d%%" % [Cultures.LANGUAGES[lang], int(m.learning.done)], "icon": "quill",
+				"desc": "%s; 要 %d 个月, 学会了他们好感 +%d" % [talk, ceili(100.0 / cu.tongue_rate(m)), Cultures.TONGUE_OPINION], "ok": why == "", "why": why, "harsh": not m.learning.is_empty(),
+				"do": func(_ev: Array) -> Dictionary: return cu.study(m, lang)})
+	return rows
+
+
+# ---- 王朝 (第 16 块) ----
+
+func _open_dynasty_window(tab := 0) -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	if me().house == "" or not world.houses.has(me().house):
+		toast("你没有家族")
+		return
+	_open_dynasty(me().house, tab)
+
+
+func _open_dynasty(house: String, tab := 0) -> void:
+	_open_window("dynasty", tab, {"house": house})
+
+
+## 写人名: 是自己就写「你」
+func _who(p: Person) -> String:
+	return "没有" if p == null else ("你" if p.id == player_id else p.name)
+
+
+func _dynasty_rows(m: Person) -> Array:
+	match int(window.tab):
+		0:
+			return _dynasty_houses()
+		1:
+			return []
+		2:
+			return _dynasty_people(m)
+	return _dynasty_ties()
+
+
+func _dynasty_houses() -> Array:
+	var dy := world.dynasties
+	var d := dy.dyn_of(window.house)
+	var gain := dy.gain_parts(d)
+	var lv := dy.level(d)
+	var rows := [_look_row("名望每月 %+.1f" % gain.total, "tree", "族人越多、头衔越高、嫁娶得越好, 攒得越快", _parts_text("每月 %+.1f" % gain.total, _short_parts(gain.parts), true)),
+			_look_row("声势「%s」" % Dynasties.LEVEL_NAMES[lv], "crown", "孩子一出生有 %d 威望, 别家跟你家结亲得 %d 威望" % [int(Dynasties.BIRTH_PRESTIGE * lv), int(Dynasties.MARRY_PRESTIGE * maxi(0, lv - 1))])]
+	for t in Dynasties.TRACKS:
+		var n := dy.learned(d, t)
+		if n > 0:
+			rows.append(_look_row("传承「%s」 %d/%d" % [Dynasties.TRACKS[t].name, n, Dynasties.STEPS], Dynasties.TRACKS[t].icon, "; ".join(Dynasties.TRACKS[t].perks.slice(0, n).map(func(x: Array) -> String: return x[0])),
+					"\n".join(Dynasties.TRACKS[t].perks.slice(0, n).map(func(x: Array) -> String: return "%s: %s" % [x[0], x[1]]))))
+	var hs := dy.houses_of(d).filter(func(h: String) -> bool: return world.houses.has(h) and not world.house_members(h).is_empty())
+	hs.sort_custom(func(a: String, b: String) -> bool: return world.house_members(a).size() > world.house_members(b).size())
+	for h in hs:
+		var id: String = h
+		var row := _look_row(world.house_name(id), "house", "家长: %s; %d 个人" % [_who(dy.house_head(id)), world.house_members(id).size()], world.houses[id].desc if world.houses[id].desc != "" else "%d 个人" % world.house_members(id).size())
+		row.do = func(_ev: Array) -> Dictionary:
+			_open_dynasty(id, 3)
+			return {"ok": true, "text": ""}
+		rows.append(row)
+	return rows
+
+
+## 族人: 有领地的在前, 再是年纪大的
+func _dynasty_people(m: Person) -> Array:
+	var dy := world.dynasties
+	var list := dy.members(dy.dyn_of(window.house))
+	var rank := {}
+	for p in list:
+		rank[p.id] = dy._might(p)
+	list.sort_custom(func(a: Person, b: Person) -> bool: return rank[a.id] > rank[b.id] if rank[a.id] != rank[b.id] else a.birth_day < b.birth_day)
+	var rows := []
+	for x in list:
+		var q: Person = x
+		var bits := []
+		if dy.is_dynasty_head(q):
+			bits.append("王朝长")
+		elif dy.house_head(q.house) == q:
+			bits.append("家长")
+		if world.title_of(q) != "":
+			bits.append(world.title_of(q))
+		var rel := world.relation(m, q)
+		if rel != "":
+			bits.append("你的" + rel)
+		if q.has_trait(Dynasties.OUT):
+			bits.append("剥夺了继承权")
+		if q.has_trait(Dynasties.BLAMED):
+			bits.append("被谴责")
+		if dy.houses_of(dy.dyn_of(q.house)).size() > 1:
+			bits.append(world.house_name(q.house))
+		if bits.is_empty():
+			bits.append(q.culture_name())
+		rows.append({"name": "%s (%d 岁)" % [q.name, q.age(clock.day)], "person": q, "icon": "bust", "desc": ", ".join(bits), "ok": true, "why": "", "harsh": false, "nav": true,
+				"do": func(_ev: Array) -> Dictionary:
+					show_person(q.id)
+					if q.id != player_id:
+						_open_actions()
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+func _dynasty_ties() -> Array:
+	var dy := world.dynasties
+	var rows := []
+	for x in dy.ties_of(window.house):
+		var o: String = x[0]
+		var t: Dictionary = x[1]
+		var lv := int(t.lv)
+		var say := ""
+		if t.xp != 0.0:
+			var to := clampi(lv + signi(int(t.xp)), -3, 3)
+			if to != lv:
+				say = "往「%s」走了 %d%%" % [Dynasties.TIES[to], int(absf(t.xp))]
+		var last: Array = t.log[-1] if not t.log.is_empty() else []
+		if not last.is_empty() and int(last[0]) > 0:
+			say += ("; " if say != "" else "") + "%d 年%s" % [GameDate.from_day(int(last[0]))[0], last[1]]
+		elif say == "" and not last.is_empty():
+			say = last[1]
+		var tip := "%s\n好感 %+d%s" % [Dynasties.TIES[lv], lv * Dynasties.TIE_OPINION, ", 说亲 %+d" % (Dynasties.TIE_MATCH * signi(lv)) if lv != 0 else ""]
+		for g in t.log:
+			tip += "\n%s%s" % ["%d 年" % GameDate.from_day(int(g[0]))[0] if int(g[0]) > 0 else "", g[1]] + (" (%+d%%)" % int(g[2]) if int(g[2]) != 0 else "")
+		var row := _look_row("%s: %s" % [world.house_name(o), Dynasties.TIES[lv]], "swords" if lv < 0 else ("rings" if lv > 0 else "house"), say, tip)
+		row.do = func(_ev: Array) -> Dictionary:
+			_open_dynasty(o, 0)
+			return {"ok": true, "text": ""}
+		rows.append(row)
+	return rows
+
+
+func legacy_rect(i: int, k: int) -> Rect2:
+	var w := (WINDOW.size.x - LEGACY_X - 24 - 40) / Dynasties.STEPS
+	return Rect2(WINDOW.position.x + LEGACY_X + k * (w + 10), WINDOW.position.y + LEGACY_TOP + i * LEGACY_H, w, LEGACY_H - 18)
+
+
+func _make_legacy_spots(m: Person) -> void:
+	var dy := world.dynasties
+	var d := dy.dyn_of(window.house)
+	var i := 0
+	for t in Dynasties.TRACKS:
+		var n := dy.learned(d, t)
+		for k in Dynasties.STEPS:
+			var perk: Array = Dynasties.TRACKS[t].perks[k]
+			var say := "有了"
+			if k > n:
+				say = "要先学「%s」" % Dynasties.TRACKS[t].perks[k - 1][0]
+			elif k == n:
+				var why := dy.learn_problem(m, t) if dy.same(m.house, window.house) else "不是你的王朝"
+				say = why if why != "" else "点两次学会, 花 %d 名望" % int(dy.next_cost(d))
+			elif t == "blood" and k == 3:
+				say = "挑了「%s」" % Traits.get_trait(dy.all[d].look).name
+			_spot(legacy_rect(i, k), "%s\n%s\n%s" % [perk[0], perk[1], say], _pick_legacy.bind(t, k), _window_spots)
+		i += 1
+
+
+func _pick_legacy(track: String, k: int) -> void:
+	var dy := world.dynasties
+	var m := me()
+	if not dy.same(m.house, window.house) or k != dy.learned(dy.dyn_of(m.house), track):
+		return
+	var why := dy.learn_problem(m, track)
+	if why != "":
+		toast("%s: %s" % [Dynasties.TRACKS[track].perks[k][0], why])
+	elif track == "blood" and k == 3:
+		_open_window("look")
+	elif _sure(track, "学「%s」" % Dynasties.TRACKS[track].perks[k][0]):
+		toast(dy.learn(m, track).text)
+		_open_dynasty_window(1)
+
+
+## 「家族相」挑哪一样
+func _look_pick_rows(m: Person) -> Array:
+	var rows := []
+	for x in Dynasties.LOOKS:
+		var id: String = x
+		var info := Traits.get_trait(id)
+		rows.append({"name": info.name, "icon": "p_" + (id.left(id.length() - 2) if id.ends_with("_1") else id), "desc": info.desc, "ok": true, "why": "", "harsh": true,
+				"do": func(_ev: Array) -> Dictionary: return world.dynasties.learn(m, "blood", id)})
+	return rows
+
+
+## 王朝长对族人办的事
+func _kin_actions(m: Person, p: Person, day: int, acts: Array) -> void:
+	var dy := world.dynasties
+	if Dynasties.off or not dy.is_dynasty_head(m) or not dy.same(m.house, p.house):
+		return
+	var list := [["restore", "恢复继承权", "crown"] if p.has_trait(Dynasties.OUT) else ["disinherit", "剥夺继承权", "crown"],
+			["forgive", "原谅他", "decree"] if p.has_trait(Dynasties.BLAMED) else ["denounce", "当众谴责", "torch"]]
+	if dy.claim_on(p) != "" and not m.claims.has(dy.claim_on(p)) and p.realm != world.realm_of_person(m):
+		list.append(["claim", "要他的头衔", "quill"])
+	if not dy.kin_wars(p).is_empty():
+		list.append(["stop", "叫他停手", "banner"])
+	for x in list:
+		var kind: String = x[0]
+		var why := dy.act_problem(m, p, kind)
+		acts.append({"name": x[1], "icon": x[2], "desc": dy.act_desc(m, p, kind), "ok": why == "", "why": why, "harsh": true,
+				"do": func(ev: Array) -> Dictionary: return dy.act(m, p, kind, day, ev)})
+
+
+# ---- 派系 (第 11 块) ----
+
+func _open_factions_window() -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	_open_window("factions")
+
+
+func _open_faction(id: int) -> void:
+	if player_id != "":
+		_open_window("faction", 0, {"faction": id})
+
+
+## 你在哪个国家的派系里说得上话: 你是国王就看你的国家, 你是封臣就看你的国王的国家
+func _faction_realm(m: Person) -> String:
+	return m.realm if m.realm != "" else m.liege_realm
+
+
+## 派系窗口: 现在有的派系; 你是封臣的话还能自己拉一个
+func _factions_rows(m: Person) -> Array:
+	var fs := world.factions
+	var rid := _faction_realm(m)
+	var rows := []
+	for war in world.warfare.wars_of(m.id):
+		if war.has("f"):
+			rows.append({"name": _war_title(war), "icon": "swords", "desc": "%s, 战争分数 %+d" % [war.label, int(world.warfare.score(war).total * world.warfare.side(war, m.id))],
+					"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+						_open_war(int(war.id))
+						return {"ok": true, "text": ""}})
+	for f in fs.against(rid):
+		var fid: int = f.id
+		var who: String = ", 带头的是%s" % world.people[f.leader].name if f.leader != "" else ""
+		rows.append({"name": fs.label(f) + (" (你在里面)" if f.members.has(m.id) else ""), "icon": "torch",
+				"desc": "%s力量 %d%%, 不满 %d%%%s" % ["%d 个人, " % f.members.size() if f.kind != "peasants" else "", int(fs.power(f) * 100), int(f.discontent), who],
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_faction(fid)
+					return {"ok": true, "text": ""}})
+	var k := world.liege_of(m)
+	if m.realm == "" and k != null and k.realm != "" and fs.faction_of(m.id).is_empty():
+		var why := fs.problem(m, k)
+		var day := clock.day
+		var have: Array = fs.against(rid).map(func(f: Dictionary) -> String: return f.kind + f.claimant)
+		var picks := [["liberty", "", "拉派系: 争取少交", "合同都降一档"], ["independence", "", "拉派系: 独立", "各自当国王"]]
+		for q in fs.claimants(rid).slice(0, 6):
+			picks.append(["claimant", q.id, "拉派系: 拥立%s" % ("自己" if q == m else q.name), "让%s当国王" % ("你" if q == m else q.name)])
+		for pk in picks:
+			if have.has(pk[0] + pk[1]):
+				continue
+			var no: String = why if why != "" else ("你的合同已经是最少的了" if pk[0] == "liberty" and m.contract == 0 else "")
+			rows.append({"name": pk[2], "icon": "plus", "desc": pk[3], "ok": no == "", "why": no, "harsh": false,
+					"do": func(ev: Array) -> Dictionary: return fs.create(m, pk[0], pk[1], day, ev)})
+	return rows
+
+
+## 一个派系: 你能做的事, 再是参加的人 (按兵多少排)
+func _faction_rows(m: Person, id: int) -> Array:
+	var fs := world.factions
+	var f := fs.by_id(id)
+	var rows := []
+	if f.is_empty():
+		return rows
+	var day := clock.day
+	if f.leader == m.id:
+		rows.append({"name": "送最后通牒", "icon": "decree", "desc": "国王不答应就打内战", "ok": true, "why": "", "harsh": true,
+				"do": func(ev: Array) -> Dictionary: return fs.send(f, day, ev)})
+	if f.members.has(m.id):
+		var stuck: bool = int(f.forced.get(m.id, 0)) > day
+		rows.append({"name": "退出", "icon": "banner", "desc": "不跟他们闹了", "ok": not stuck, "why": "你是被人攥着把柄逼进来的", "harsh": false,
+				"do": func(_ev: Array) -> Dictionary: return fs.leave(m)})
+	elif f.kind != "peasants" and m.realm == "" and world.liege_of(m) == fs.king_of(f) and fs.king_of(f) != null:
+		var why := fs.problem(m, fs.king_of(f), f)
+		if why == "" and not fs.faction_of(m.id).is_empty():
+			why = "你已经在别的派系里了"
+		rows.append({"name": "参加", "icon": "plus", "desc": "你的兵算进他们的力量", "ok": why == "", "why": why, "harsh": false,
+				"do": func(ev: Array) -> Dictionary: return fs.join(m, f, ev)})
+	if f.kind == "claimant" and f.claimant != m.id:
+		rows.append(_faction_person(world.people[f.claimant], "想让他当国王"))
+	var list: Array = f.members.map(func(x: String) -> Person: return world.people[x])
+	list.sort_custom(func(a: Person, b: Person) -> bool: return fs.troops(a) > fs.troops(b))
+	for v in list:
+		if v == m:
+			continue
+		var k := fs.king_of(f)
+		rows.append(_faction_person(v, "%s%d 个兵, 对%s好感 %+d" % ["带头, " if v.id == f.leader else "", int(fs.troops(v)), "你" if k == m else "国王", v.opinion_of(k).total]))
+	for cid in f.counties:
+		var c: Dictionary = world.by_id[cid]
+		rows.append({"name": c.name, "icon": "tower", "desc": "民心 %+d" % int(c.mood), "ok": true, "why": "", "harsh": false, "nav": true,
+				"do": func(_ev: Array) -> Dictionary:
+					close_window()
+					_focus_counties([c])
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+func _faction_person(p: Person, desc: String) -> Dictionary:
+	return {"name": "%s %s" % [world.title_of(p), p.name] if world.title_of(p) != "" else p.name, "icon": "bust", "desc": desc,
+			"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+				show_person(p.id)
+				_open_actions()
+				return {"ok": true, "text": ""}}
 
 
 # ---- 军队、打仗 (第 6 块) ----
@@ -1461,6 +2862,8 @@ func _open_war(id: int) -> void:
 
 ## 一场仗的名字: 「威塞克斯 对 维京大军」(进攻方在前)
 func _war_title(war: Dictionary) -> String:
+	if war.has("f"):
+		return "%s 对 %s" % ["农民起义" if war.cb == "peasants" else "造反的封臣", _side_name(war.defender)]
 	return "%s 对 %s" % [_side_name(war.attacker), _side_name(war.defender)]
 
 
@@ -1507,30 +2910,32 @@ func _army_rows(m: Person) -> Array:
 	var a := wf.army_of(m.id)
 	if not a.is_empty():
 		var aid: int = a.id
-		rows.append({"name": "你的军队: %d 人" % int(wf.soldiers(a)), "icon": "swords", "desc": _army_status(a) + " · 点一下选中它",
-				"tip": "农民兵 %d、不用养的兵 %d; 每月养兵 %.1f 金币\n选中以后, 右键点地图上的一块地, 军队就走过去 (隔海会坐船)" % [int(a.levy), int(a.special), wf.upkeep(a)],
+		if int(a.battle) != -1:
+			rows.append(_battle_row(a))
+		rows.append({"name": "你的军队: %d 人" % int(wf.soldiers(a)), "icon": "swords", "desc": _army_status(a),
+				"tip": "%s\n农民兵每月 %.1f 金币, 常备兵 %.1f 金币" % [_army_kinds(a), wf.upkeep(a), world.troops.pay(m)],
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					close_window()
 					_select_army(aid)
 					return {"ok": true, "text": "选中了军队: 右键点地图上的一块地, 让它走过去"}})
 		var c: Person = world.people.get(a.commander)
 		rows.append({"name": "带兵的人: %s" % (c.name if c != null else "没有"), "icon": "helmet",
-				"desc": ("军事 %d · 点一下换人" % c.skill("martial", day)) if c != null else "没人带兵, 打仗没有优势 · 点一下选人",
+				"desc": ("军事 %d" % c.skill("martial", day)) if c != null else "没人带兵, 打仗没有优势",
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_open_window("commander")
 					return {"ok": true, "text": ""}})
 		var why := wf.can_disband(a)
-		rows.append({"name": "解散军队", "icon": "banner", "desc": "兵回家, 不用再花钱养; 下次征兵按剩下的人算, 每月补一成",
+		rows.append({"name": "解散军队", "icon": "banner", "desc": "兵回家, 不用再花钱养",
 				"ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary:
 					map.selected_army = -1
 					return wf.disband(a)})
 	else:
 		var why := wf.can_raise(m)
 		var lv := wf.levy_of(m)
-		var extra := (" + 不用养的 %d 人" % int(lv.special)) if lv.special > 0.0 else ""
+		var extra := (", 不用养的 %d 人" % int(lv.special)) if lv.special > 0.0 else ""
 		rows.append({"name": "征兵", "icon": "swords",
-				"desc": "能征 %d 人%s (满员 %d, 补到 %d 成) · 每月养兵 %.1f 金币" % [int(lv.levy), extra, int(lv.full), roundi(m.levy_ratio * 10), lv.levy / 1000.0 * War.UPKEEP_PER_1000],
-				"tip": "在都城集合 (国家越大集合越久, 集合时打仗吃亏)。征着的兵每 1000 人每月 %d 金币; 不用养的兵不花钱, 但死了不补。" % int(War.UPKEEP_PER_1000),
+				"desc": "农民兵 %d 人 (补到 %d 成)%s, 常备兵和雇佣兵 %d 人" % [int(lv.levy), roundi(m.levy_ratio * 10), extra, int(world.troops.men_with({"owner": m.id}))],
+				"tip": "在都城集合, 国家越大越久\n农民兵每 1000 人每月 %d 金币, 常备兵打仗时贵一倍半\n征起来每月一共 %.1f 金币" % [int(War.UPKEEP_PER_1000), lv.levy / 1000.0 * War.UPKEEP_PER_1000 + world.troops.pay_out(m)],
 				"ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary:
 					var r := wf.raise(m, day)
 					if r.ok:
@@ -1540,19 +2945,159 @@ func _army_rows(m: Person) -> Array:
 		var wid: int = war.id
 		var sc := int(wf.score(war).total * wf.side(war, m.id))
 		rows.append({"name": _war_title(war), "icon": War.CB_ICONS.get(war.cb, "swords"),
-				"desc": "%s: %s · 战争分数 %+d · 打了 %d 个月 · 点一下看" % [War.cb_name(war.cb), war.label, sc, int(war.months)],
+				"desc": "%s: %s, 战争分数 %+d, 打了 %d 个月" % [War.cb_name(war.cb), war.label, sc, int(war.months)],
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_open_war(wid)
 					return {"ok": true, "text": ""}})
 	if wf.wars_of(m.id).is_empty():
-		rows.append({"name": "现在没在打仗", "icon": "decree", "desc": "宣战: 打开对方国王的人物窗口, 点「互动」里的「宣战」",
+		rows.append({"name": "现在没在打仗", "icon": "decree", "desc": "在对方国王的「互动」里宣战",
 				"ok": false, "why": "没在打仗", "harsh": false, "do": func(_ev: Array) -> Dictionary: return {"ok": false, "text": ""}})
+	return rows
+
+
+## 军队里都有什么兵: 「农民兵 1200、弓箭手 97」
+func _army_kinds(a: Dictionary) -> String:
+	return "、".join(world.troops.summary(a).map(func(x: Array) -> String: return "%s %d" % x))
+
+
+## 正在打的这一仗: 两边几个人, 谁被克了
+func _battle_row(a: Dictionary) -> Dictionary:
+	var wf := world.warfare
+	var b: Dictionary = wf.battles.get(int(a.battle), {})
+	var left: Array = b.a if b.a.has(a.id) else b.b
+	var right: Array = b.b if b.a.has(a.id) else b.a
+	var mine := wf._units(wf._side(left))
+	var foes := wf._units(wf._side(right))
+	var words := []
+	for x in [["你的", world.troops.countered(mine, foes)], ["对方的", world.troops.countered(foes, mine)]]:
+		for c in x[1]:
+			words.append("%s%s少打 %d%%" % [x[0], Troops.CATS[c], int(float(x[1][c]) * 100)])
+	return {"name": "这一仗: 你 %d 人, 对方 %d 人" % [int(wf._side_men(left)), int(wf._side_men(right))], "icon": "torch",
+			"desc": "谁也没克谁" if words.is_empty() else "、".join(words.slice(0, 4)), "tip": "你这边: %s\n对方: %s" % [_kinds_of(left), _kinds_of(right)] + ("\n" + "\n".join(words) if not words.is_empty() else ""),
+			"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary: return {"ok": true, "text": ""}}
+
+
+func _kinds_of(ids: Array) -> String:
+	return "; ".join(world.warfare._side(ids).map(func(x: Dictionary) -> String: return _army_kinds(x)))
+
+
+## 一种兵的说明
+func _type_tip(t: String) -> String:
+	var i: Dictionary = Troops.TYPES[t]
+	var lines := [i.name]
+	if t == "engine":
+		lines.append("不打仗, 围城每天多 %.1f 点" % float(i.siege))
+	else:
+		lines.append("伤害 %d, 韧性 %d" % [int(i.dmg), int(i.tough)] + (", 追击 %d" % int(i.chase) if i.chase > 0.0 else "") + (", 掩护 %d" % int(i.screen) if i.screen > 0.0 else ""))
+		lines.append("农民兵的伤害和韧性都是 10")
+	if not i.beats.is_empty():
+		lines.append("克" + "、".join(i.beats.keys().map(func(c: String) -> String: return Troops.CATS[c])))
+	for x in [["good", "厉害"], ["bad", "不行"]]:
+		if not i[x[0]].is_empty():
+			lines.append("在%s%s" % ["、".join(i[x[0]].map(func(k: String) -> String: return Land.TERRAIN[k].name)), x[1]])
+	lines.append("每 %d 人平时每月 %.2f 金币, 打仗 %.2f" % [int(i.men), i.idle, i.raised])
+	return "\n".join(lines)
+
+
+func _type_short(t: String) -> String:
+	var i: Dictionary = Troops.TYPES[t]
+	if t == "engine":
+		return "围城快"
+	return ("克" + "、".join(i.beats.keys().map(func(c: String) -> String: return Troops.CATS[c]))) if not i.beats.is_empty() else ""
+
+
+## 常备兵: 一队一行, 最后是招新的
+func _reg_rows(m: Person) -> Array:
+	var tr := world.troops
+	var rows := []
+	var list := tr.of(m)
+	for i in list.size():
+		var r: Dictionary = list[i]
+		var n: int = i
+		rows.append({"name": "%s %d/%d 人" % [Troops.TYPES[r.type].name, int(r.men), int(Troops.full(r))], "icon": Troops.TYPES[r.type].icon,
+				"desc": _type_short(r.type) + (", 不用养, 死了不补" if r.get("free", false) else ", 平时每月 %.1f 金币" % (int(r.size) * float(Troops.TYPES[r.type].idle))),
+				"tip": _type_tip(r.type), "ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_window("reg", 0, {"reg": n})
+					return {"ok": true, "text": ""}})
+	rows.append({"name": "招一队新的", "icon": "plus", "desc": "满了" if tr.used(m) >= tr.slots(m) else "挑一种兵", "ok": true, "why": "", "harsh": false, "nav": true,
+			"do": func(_ev: Array) -> Dictionary:
+				_open_window("recruit")
+				return {"ok": true, "text": ""}})
+	return rows
+
+
+func _reg_actions(m: Person, i: int) -> Array:
+	var tr := world.troops
+	if i >= tr.of(m).size():
+		return []
+	var r: Dictionary = tr.of(m)[i]
+	var why := tr.grow_problem(m, r)
+	return [{"name": "多招 %d 人" % int(Troops.TYPES[r.type].men), "icon": "plus", "desc": "花 %d 金币, 现在满员 %d 人" % [int(tr.cost(m, r.type)), int(Troops.full(r))], "tip": _type_tip(r.type),
+				"ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary: return tr.grow(m, r)},
+			{"name": "解散这一队", "icon": "banner", "desc": "不用再花钱养, 招他们的钱不退",
+				"ok": true, "why": "", "harsh": true, "do": func(_ev: Array) -> Dictionary: return tr.dismiss(m, r)}]
+
+
+func _recruit_rows(m: Person) -> Array:
+	var tr := world.troops
+	var rows := []
+	for x in tr.shown(m):
+		var t: String = x
+		var why := tr.recruit_problem(m, t)
+		rows.append({"name": "%s, %d 金币" % [Troops.TYPES[t].name, int(tr.cost(m, t))], "icon": Troops.TYPES[t].icon, "desc": "%d 人, %s, 平时每月 %.2f 金币" % [int(Troops.TYPES[t].men), _type_short(t), Troops.TYPES[t].idle],
+				"tip": _type_tip(t), "ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary: return tr.recruit(m, t)})
+	return rows
+
+
+## 骑士: 上场的在前; 点一下换成不上场, 再点一下点名上场
+func _knight_rows(m: Person) -> Array:
+	var tr := world.troops
+	var on := tr.knights_of(m)
+	var rows := []
+	for x in on + tr.candidates(m).filter(func(c: Person) -> bool: return not on.has(c)):
+		var q: Person = x
+		var fights := on.has(q)
+		var bits := [("点了名上场" if tr.ordered(m, q) == "yes" else "上场") if fights else ("你不让他上场" if tr.ordered(m, q) == "no" else "没上场")]
+		var rel := world.relation(m, q)
+		if rel != "":
+			bits.append("你的" + rel)
+		if world.title_of(q) != "":
+			bits.append(world.title_of(q))
+		if q.has_trait("wounded"):
+			bits.append("有伤")
+		rows.append({"name": "%s (武力 %d)" % [q.name, q.skill("prowess", clock.day)], "person": q, "icon": "helmet", "desc": ", ".join(bits),
+				"tip": "%d 岁\n顶 %d 个农民兵" % [q.age(clock.day), int(q.skill("prowess", clock.day) * Troops.KNIGHT_DMG / 10.0 * tr.knight_power(m))],
+				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return tr.order(m, q, "no" if fights else "yes")})
+	return rows
+
+
+## 雇佣兵: 五支船队
+func _band_rows(m: Person) -> Array:
+	var tr := world.troops
+	var rows := []
+	for x in Troops.BANDS:
+		var id: String = x
+		var b: Dictionary = tr.bands[id]
+		var mine: bool = b.by == m.id
+		var why := tr.extend_problem(m, id) if mine else tr.hire_problem(m, id)
+		var kinds := "、".join(b.regs.map(func(r: Dictionary) -> String: return "%s %d" % [Troops.TYPES[r.type].name, int(r.men)]))
+		var left := maxi(1, roundi((int(b.until) - clock.day) / 30.4))
+		rows.append({"name": "%s: %d 人, %d 金币" % [tr.band_name(id), tr.band_men(id), int(tr.price(m, id))], "icon": "ship",
+				"desc": ("还干 %d 个月, 再花 %d 金币多干三年" % [left, int(tr.price(m, id))]) if mine else "%s、骑士 %d 个; 干三年, 不用再养" % [kinds, int(Troops.BANDS[id].knights)],
+				"tip": "%s\n%s、骑士 %d 个 (武力 %d)\n干三年, 不用再养" % ["雇着呢, 还干 %d 个月" % left if mine else "老家在%s" % world.by_id[Troops.BANDS[id].home].name, kinds, int(Troops.BANDS[id].knights), Troops.BAND_KNIGHT],
+				"ok": why == "", "why": why, "harsh": true, "do": func(_ev: Array) -> Dictionary: return tr.extend(m, id) if mine else tr.hire(m, id)})
 	return rows
 
 
 ## 赢了 / 输了会怎样 (s: 1 进攻方赢, -1 防守方赢)
 func _outcome(war: Dictionary, s: int) -> String:
 	var att: Person = world.people[war.attacker]
+	if war.has("f"):
+		if s == 1:
+			if war.cb == "peasants":
+				return "%s各自独立, 或者十年少交一半钱" % "、".join(war.f.counties.map(func(id: String) -> String: return world.by_id[id].name))
+			return world.factions.demand(war.f)
+		return "带头的%s被关进大牢" % att.name if war.cb == "peasants" else "造反的 %d 个人都关进大牢" % war.attackers.size()
 	if s == -1:
 		match war.cb:
 			"claim":
@@ -1561,6 +3106,10 @@ func _outcome(war: Dictionary, s: int) -> String:
 				return "%s被关进大牢" % att.name
 		return "%s赔 %d 金币" % [att.name, War.loser_pays(world.income(att).gold)]
 	match war.cb:
+		"vassalize":
+			return "%s当%s的封臣" % [world.people[war.defender].name, att.name]
+		"rescue":
+			return war.label.trim_prefix("救出") + "放出来"
 		"claim":
 			var q: Person = world.people.get(war.claimant, att)
 			if war.target.begins_with("realm:"):
@@ -1594,18 +3143,32 @@ func _war_rows(m: Person, war_id: int) -> Array:
 			"do": func(ev: Array) -> Dictionary:
 				wf.end_war(war, "attacker" if s == 1 else "defender", day, ev)
 				return {"ok": true, "text": "打赢了: " + _outcome(war, s)}})
+	if not war.has("f") and world.faith.can_baptize(m, other):
+		rows.append({"name": "逼他受洗", "icon": "cross", "desc": "他改信%s, 认你当教父, 你虔诚 +%d; 不要地也不要钱" % [Rites.rite_name(m.own_rite()), int(Faith.BAPTISM_PIETY)],
+				"ok": sc >= 100.0, "why": "战争分数到 100 才行 (现在 %+d)" % int(sc), "harsh": true,
+				"do": func(ev: Array) -> Dictionary:
+					war.baptize = true
+					wf.end_war(war, "attacker" if s == 1 else "defender", day, ev)
+					return {"ok": true, "text": "%s受洗了" % other.name}})
+	var kid: Person = world.household.hostage_pick(other) if not war.has("f") and war.cb != "independence" and m.realm != "" and other.realm != "" else null
+	if kid != null:
+		var on: bool = war.get("hostage", false)
+		rows.append({"name": "打赢了要人质: %s" % ("要" if on else "不要"), "icon": "cradle", "desc": "%s的%s%s (%d 岁) 来你这里住到 16 岁, 他再打你多丢 %d 威望" % [other.name, "女儿" if kid.female else "儿子", kid.name, kid.age(day), int(War.HOSTAGE_BREAK)],
+				"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary:
+					war.hostage = not on
+					return {"ok": true, "text": ""}})
 	var white_ok := wf.takes_white(war, -s)
 	rows.append({"name": "求和 (平局)", "icon": "decree",
-			"desc": "两边都不拿东西, 停战 5 年%s" % ((" · 征服打成平局你丢 %d 威望" % int(War.WHITE_CONQUEST)) if war.cb == "conquest" and s == 1 else ""),
+			"desc": "造反的人都算有罪" if war.has("f") and war.cb != "peasants" else "两边都不拿东西, 停战 5 年%s" % ((", 你丢 %d 威望" % int(War.WHITE_CONQUEST)) if war.cb == "conquest" and s == 1 else ""),
 			"ok": white_ok, "why": ("打了不到三个月, %s不肯" % other.name) if int(war.months) < 3 else "%s占着上风, 不肯平局" % other.name, "harsh": true,
 			"do": func(ev: Array) -> Dictionary:
 				wf.end_war(war, "white", day, ev)
 				return {"ok": true, "text": "平局收场, 停战 5 年"}})
-	if s == -1:
+	if s == -1 and not war.has("f"):
 		var price := wf.price_of(war)
 		var why := "钱不够 (有 %d, 要 %d)" % [int(m.gold), price] if m.gold < price else "%s快赢了, 不肯收钱" % other.name
 		rows.append({"name": "花钱求和: %d 金币" % price, "icon": "coins", "desc": "给%s %d 金币, 他就收兵回去, 停战 5 年" % [other.name, price],
-				"tip": "花钱求和: 给%s %d 金币换和平, 停战 5 年。\n价钱 = 50 + 你 8 个月的收入, 被打得越惨要得越多。维京人、来讨伐的人好说话。" % [other.name, price],
+				"tip": "给%s %d 金币, 停战 5 年" % [other.name, price],
 				"ok": m.gold >= price and wf.takes_money(war), "why": why, "harsh": true,
 				"do": func(ev: Array) -> Dictionary:
 					wf.end_war(war, "bought", day, ev, price)
@@ -1623,8 +3186,16 @@ func _war_rows(m: Person, war_id: int) -> Array:
 				continue
 			var o: int = q.opinion_of(m).total
 			var need := 20 if s == 1 else -20
-			rows.append({"name": "叫%s来帮忙" % q.name, "icon": "rings", "desc": "%s是你的盟友 · 他对你好感 %+d (%s要 %+d 以上)" % [world.realm_name(rid), o, "进攻" if s == 1 else "防守", need],
+			rows.append({"name": "叫%s来帮忙" % q.name, "icon": "rings", "desc": "%s, 对你好感 %+d (%s要 %+d 以上)" % [world.realm_name(rid), o, "进攻" if s == 1 else "防守", need],
 					"ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return wf.call_ally(war, m, q)})
+	for x in world.dynasties.callable(m, war):
+		var q: Person = x[0]
+		var cost: int = x[1]
+		if q == other:
+			continue
+		var need := 20 if s == 1 else -20
+		rows.append({"name": "叫%s来帮忙" % q.name, "icon": "tree", "desc": "%s, 对你好感 %+d (%s要 %+d 以上)%s" % [world.realm_name(q.realm), q.opinion_of(m).total, "进攻" if s == 1 else "防守", need, "; 花 %d 名望" % cost if cost > 0 else ""],
+				"ok": true, "why": "", "harsh": cost > 0, "do": func(_ev: Array) -> Dictionary: return world.dynasties.call_kin(m, war, q, cost)})
 	return rows
 
 
@@ -1639,7 +3210,7 @@ func _declare_rows(target: Person) -> Array:
 	for o in wf.cb_options(m, target):
 		var opt: Dictionary = o
 		rows.append({"name": "%s: %s" % [War.cb_name(opt.cb), opt.label], "icon": War.CB_ICONS.get(opt.cb, "swords"),
-				"desc": "花 %d 威望%s · %s" % [int(opt.cost), " (还在停战, 多花 %d, 大家都不高兴)" % int(War.TRUCE_BREAK) if opt.truce else "", War.CB_DESCS[opt.cb]],
+				"desc": "花 %s%s, %s" % ["%d 虔诚" % int(opt.piety) if opt.piety > 0.0 else "%d 威望" % int(opt.cost), " (还在停战, 多花 %d, 大家都不高兴)" % int(War.TRUCE_BREAK) if opt.truce else "", ("你家的孩子在他那里当人质; " if opt.hostage else "") + War.CB_DESCS[opt.cb]],
 				"ok": opt.ok, "why": opt.why, "harsh": true, "target": target.id,
 				"do": func(ev: Array) -> Dictionary: return wf.declare(m, opt, day, ev)})
 	return rows
@@ -1670,7 +3241,7 @@ func _update_war_icons() -> void:
 		var war: Dictionary = list[i]
 		var wf := world.warfare
 		var sc := int(wf.score(war).total * wf.side(war, player_id))
-		_war_spots[i].tooltip_text = "%s\n%s: %s\n战争分数 %+d (你这边看)\n(点一下看这场仗)" % [_war_title(war), War.cb_name(war.cb), war.label, sc]
+		_war_spots[i].tooltip_text = "%s\n%s: %s\n战争分数 %+d" % [_war_title(war), War.cb_name(war.cb), war.label, sc]
 
 
 func _war_icon_rect(i: int) -> Rect2:
@@ -1724,7 +3295,7 @@ func _council_click(i: int, right: bool) -> void:
 func _court_how(m: Person, q: Person) -> String:
 	var rel := world.relation(m, q)
 	if world.liege_of(q) == m:
-		return ((rel + " · ") if rel != "" else "") + "你的封臣 (%s)" % world.title_of(q)
+		return ((rel + ", ") if rel != "" else "") + "你的封臣 (%s)" % world.title_of(q)
 	if rel != "":
 		return rel
 	if q.house == m.house and q.house != "":
@@ -1738,14 +3309,14 @@ func _council_person_tip(m: Person, row: Dictionary) -> String:
 	if row.seat == "confidant":
 		var sp: Person = row.get("person")
 		if sp == null:
-			return "心腹: 配偶自动当; 你还没有配偶"
-		return "心腹: %s %s\n配偶的本事五分之一加给你 (武力除外)%s" % ["妻子" if sp.female else "丈夫", sp.name, "" if m.realm != "" else "\n(只有国王的配偶帮得上)"]
+			return "你还没有配偶"
+		return "心腹: %s %s\n本事的五分之一加给你 (武力除外)%s" % ["妻子" if sp.female else "丈夫", sp.name, "" if m.realm != "" else "\n只有国王的配偶帮得上"]
 	var name := world.council.seat_name(m, row.seat)
 	var sk: String = Councils.SEAT_INFO[row.seat].skill
 	if not row.has("person"):
-		return "%s: 空着 (这件活没人干)\n要%s好的人\n(点一下: 挑一个人)" % [name, Traits.skill_info(sk).name]
+		return "%s: 空着\n要%s好的人" % [name, Traits.skill_info(sk).name]
 	var q: Person = row.person
-	return "%s %s (%d 岁) · %s\n%s %d: 越高活干得越好\n(点一下: 换人或者撤掉)" % [name, q.name, q.age(clock.day), _court_how(m, q), Traits.skill_info(sk).name, q.skill(sk, clock.day)]
+	return "%s %s (%d 岁), %s\n%s %d" % [name, q.name, q.age(clock.day), _court_how(m, q), Traits.skill_info(sk).name, q.skill(sk, clock.day)]
 
 
 func _council_task_tip(m: Person, row: Dictionary) -> String:
@@ -1755,12 +3326,11 @@ func _council_task_tip(m: Person, row: Dictionary) -> String:
 	var lines := ["%s: %s" % [info.name, info.desc]]
 	var q: Person = row.get("person")
 	if q == null:
-		lines.append("位子空着, 这件活现在没人干")
+		lines.append("位子空着, 没人干")
 	else:
 		lines.append("现在: " + council_effect(row.task, q.skill(Councils.SEAT_INFO[row.seat].skill, clock.day)))
 	if row.target != "":
-		lines.append("目标: %s · 进度 %d%%" % [world.council.target_name(row.task, row.target), int(row.progress)])
-	lines.append("(点一下: 换一件活)")
+		lines.append("目标: %s, 进度 %d%%" % [world.council.target_name(row.task, row.target), int(row.progress)])
 	return "\n".join(lines)
 
 
@@ -1771,14 +3341,22 @@ func council_effect(task: String, sk: int) -> String:
 			return "直属封臣对你好感 +%d, 暴政降得快 %d%%" % [int(Councils.DOMESTIC_OPINION * sk), int(Councils.DOMESTIC_TYRANNY * sk * 100)]
 		"foreign":
 			return "每月威望 +%.1f, 别国国王对你好感 +%d" % [Councils.FOREIGN_PRESTIGE * sk, int(Councils.FOREIGN_OPINION * sk)]
-		"integrate", "fabricate":
+		"relations":
+			return "每月虔诚 +%.1f" % (Faith.PER_CHAPLAIN * sk)
+		"integrate", "fabricate", "convert":
 			return "每月进度 +%.1f%%" % world.council.monthly_progress(task, sk)
+		"promote":
+			return "每月进度 +%.2f%%, 繁荣的、大的地方慢" % world.council.monthly_progress(task, sk)
 		"organize":
 			return "养兵的钱 -%d%%, 兵补得快 +%d%%, 守军 +%d%%" % [int(Councils.ORGANIZE_UPKEEP * sk * 100), int(Councils.ORGANIZE_REFILL * sk * 100), int(Councils.ORGANIZE_GARRISON * sk * 100)]
 		"train":
-			return "你的兵打仗 +%d%%, 每月 %.1f%% 的机会让一个带兵的人军事 +1" % [int(Councils.TRAIN_DAMAGE * sk * 100), Councils.TRAIN_CHANCE * sk * 100]
+			return "骑士和常备兵厉害 %d%%, 每月 %.1f%% 的机会让一个带兵的人军事 +1" % [int(Councils.TRAIN_DAMAGE * sk * 100), Councils.TRAIN_CHANCE * sk * 100]
 		"taxes":
 			return "直辖领地的钱 +%.1f%%" % (Councils.TAX_PER * sk * 100)
+		"prosper":
+			return "每月进度 +%.1f%%, 越繁荣越慢" % (Land.STEWARD_BASE + Land.STEWARD_PER * sk)
+		"order":
+			return "掌控每月多恢复 %.1f" % (Land.MARSHAL_BASE + Land.MARSHAL_PER * sk)
 		"disrupt":
 			return "别人害你的阴谋慢 %.1f 天, 保密 -%d" % [Councils.DISRUPT_DAYS + Councils.DISRUPT_PER * sk, int(Councils.DISRUPT_SECRECY * sk)]
 		"support":
@@ -1813,18 +3391,16 @@ func _council_pick_rows(m: Person, seat: String) -> Array:
 
 func _council_pick_tip(m: Person, r: Dictionary) -> String:
 	var seat: String = window.seat
-	var name := world.council.seat_name(m, seat)
 	var q: Person = r.person
 	if r.get("remove", false):
 		return "撤掉%s, 这个位子空着\n他对你好感 %d (记 %d 年)" % [q.name, Councils.FIRED_OPINION, Councils.FIRED_YEARS]
 	var sk: String = Councils.SEAT_INFO[seat].skill
-	var lines := ["%s (%d 岁) · %s" % [q.name, q.age(clock.day), r.how], "%s %d" % [Traits.skill_info(sk).name, int(r.skill)]]
+	var lines := ["%s (%d 岁), %s" % [q.name, q.age(clock.day), r.how], "%s %d" % [Traits.skill_info(sk).name, int(r.skill)]]
 	if r.powerful:
 		lines.append("他是有实力的封臣: 不让他进议会, 他对你好感 %d" % Councils.POWERFUL_OPINION)
 	var cur := world.council.member(m, seat)
 	if cur != null:
 		lines.append("换掉现在的%s: 他对你好感 %d (记 %d 年)" % [cur.name, Councils.FIRED_OPINION, Councils.FIRED_YEARS])
-	lines.append("(点一下: 让他当%s)" % name)
 	return "\n".join(lines)
 
 
@@ -1863,16 +3439,246 @@ func _council_target_rows(m: Person, seat: String) -> Array:
 		if task == "fabricate":
 			var c: Dictionary = world.by_id[id]
 			var k := world.ruler(c.holder)
-			desc = "%s的地 · %s能征 %d 人%s" % [world.realm_name(c.holder), k.name, int(world.warfare.strength(k)), " · 法理上本来就能要 (不用编)" if mine_duchies.has(c.duchy) else ""]
+			desc = "%s的地, %s能征 %d 人%s" % [world.realm_name(c.holder), k.name, world.warfare.headcount(k), ", 法理上本来就能要" if mine_duchies.has(c.duchy) else ""]
+		elif task in ["prosper", "order"]:
+			var c: Dictionary = world.by_id[id]
+			desc = "繁荣 %d, 掌控 %d, 每月 %.1f 金币%s" % [int(c.prosper), int(c.control), c.out.gold, ", 你直辖的" if c.lord == m.id else ", %s的" % world.people[c.lord].name]
+		elif task == "convert":
+			var c: Dictionary = world.by_id[id]
+			desc = "信%s, 民心 %+d%s" % [Rites.rite_name(c.rite), int(c.mood), ", 你直辖的" if c.lord == m.id else ", %s的" % world.people[c.lord].name]
+		elif task == "promote":
+			var c: Dictionary = world.by_id[id]
+			var q := world.council.member(m, seat)
+			var per := world.cultures.promote_rate(c, q.skill("stewardship", clock.day) if q != null else 0)
+			desc = "%s, 大约 %d 年%s" % [Cultures.culture_name(c.folk), ceili(100.0 / maxf(0.01, per) / 12.0), ", 你直辖的" if c.lord == m.id else ", %s的" % world.people[c.lord].name]
 		else:
 			desc = "改归%s" % world.title_name("kingdom", world.realms[m.realm].kingdoms[0])
 		rows.append({"id": id, "name": world.council.target_name(task, id) + ("  (现在的目标)" if st.get("target", "") == id else ""),
-				"icon": "quill" if task == "fabricate" else "crown", "desc": desc, "ok": true, "why": "", "harsh": false,
+				"icon": {"fabricate": "quill", "convert": "chalice", "prosper": "wheat", "order": "tower", "promote": "book"}.get(task, "crown"), "desc": desc, "ok": true, "why": "", "harsh": false,
 				"do": func(_ev: Array) -> Dictionary: return world.council.set_task(m, seat, task, tid)})
 	return rows
 
 
-# ---- 决议 (第 8 块; 左下角最右边的圆按钮) ----
+# ---- 活动 (第 18 块; 左下角最右边的圆按钮) ----
+
+func _open_acts() -> void:
+	if player_id == "":
+		toast("先选一个人来玩")
+		return
+	_open_window("acts")
+
+
+## 一个活动现在怎么样了
+func _act_line(m: Person, a: Dictionary) -> String:
+	var ac := world.activities
+	var name: String = Activities.KINDS[a.kind].name
+	if a.phase == "on":
+		return "%s办到第 %d 天, 一共 %d 天" % [name, clock.day - int(a.begin) + 1, int(a.end) - int(a.begin)]
+	if not m.journey.is_empty() and not m.journey.path.is_empty():
+		return _journey_line(m)
+	var n: int = a.guests.filter(func(g: Dictionary) -> bool: return g.here).size()
+	return "%s在等人: 到了 %d 个, 还有 %d 个在路上" % [name, n, a.guests.size() - n] if a.kind != "pilgrim" else name
+
+
+## 活动窗口: 在办的看怎么样了; 不在的列出能办哪几种
+func _acts_rows(m: Person) -> Array:
+	var ac := world.activities
+	var day := clock.day
+	var rows := []
+	var a := ac.current(m)
+	if not a.is_empty():
+		var g: Dictionary = a if a.host == m.id else Activities._guest(a, m.id)
+		rows.append({"name": "%s的%s" % [ac.place_name(a), Activities.KINDS[a.kind].name], "icon": Activities.KINDS[a.kind].icon, "desc": _act_line(m, a), "ok": true, "why": "", "harsh": false, "nav": true,
+				"do": func(_ev: Array) -> Dictionary: return {"ok": true, "text": ""}})
+		if a.kind != "pilgrim":
+			rows.append({"name": "心思: %s%s" % [Activities.INTENTS[g.intent], (", " + world.people[g.target].name) if g.target != "" and world.people.has(g.target) else ""], "icon": "bust",
+					"desc": "散场的时候见分晓", "ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+						_open_window("act_target")
+						return {"ok": true, "text": ""}})
+		for x in ac.members(a):
+			var q: Person = world.people[x]
+			if q == m:
+				continue
+			var there: bool = a.host_here if a.host == q.id else Activities._guest(a, q.id).here
+			rows.append({"name": q.name, "person": q, "icon": "bust", "desc": "%s%s, 对你好感 %+d" % ["主人, " if a.host == q.id else "", "到了" if there else "在路上", int(q.opinion_of(m).total)],
+					"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+						show_person(q.id)
+						_open_actions()
+						return {"ok": true, "text": ""}})
+		rows.append({"name": "不办了" if a.host == m.id else "先走", "icon": "banner", "desc": "大家都回家, 钱不退" if a.host == m.id else "主人对你好感 -5 (三年)", "ok": true, "why": "", "harsh": true,
+				"do": func(ev: Array) -> Dictionary: return ac.leave(m, day, ev)})
+		return rows
+	if not m.journey.is_empty():
+		rows.append({"name": _journey_line(m), "icon": "house", "desc": "到家才能办活动", "ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary: return {"ok": true, "text": ""}})
+	for x in ac.kinds(m):
+		var k: String = x
+		var info: Dictionary = Activities.KINDS[k]
+		var why := ac.problem(m, k)
+		var calm := int(Activities.calm(m, k, true))
+		var says: String = {"feast": "客人更喜欢你, 压力 -%d, 五年一次", "hunt": "威望, 压力 -%d, 两年一次", "pilgrim": "虔诚, 压力 -%d, 一个圣地五年一次", "blot": "虔诚, 客人更喜欢你, 压力 -%d, 五年一次",
+				"fair": "盖尔人的王都来, 威望, 压力 -%d, 一年一次"}[k] % calm
+		rows.append({"name": info.name, "icon": info.icon, "desc": "%s, %d 金币起" % [says, ac.cost(m, k, "", 0)], "ok": why == "", "why": why, "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_plan_act(k)
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+func _plan_act(kind: String) -> void:
+	var m := me()
+	var ps := world.activities.places(m, kind)
+	if kind == "pilgrim":  # 先挑能去的
+		var open := ps.filter(func(s: String) -> bool: return world.activities.problem(m, kind, s) == "" and s != "rome")
+		if not open.is_empty():
+			ps = open
+	if ps.is_empty():
+		toast("没有能办的地方")
+		return
+	act_draft = {"kind": kind, "place": ps[0], "style": 0, "kit": [], "guests": []}
+	act_draft.guests = world.activities.pick_guests(m, kind, _act_at(), 0)
+	_open_window("act_plan")
+
+
+## 要去的那块地 (罗马不在地图上)
+func _act_at() -> String:
+	if act_draft.kind != "pilgrim":
+		return act_draft.place
+	var c: String = Church.PLACES[act_draft.place].county
+	return c if c != "" else "rome"
+
+
+func _act_place_label(kind: String, place: String) -> String:
+	return Church.PLACES[place].name if kind == "pilgrim" else world.by_id[place].name
+
+
+func _act_plan_rows(m: Person) -> Array:
+	var ac := world.activities
+	var d := act_draft
+	var st: Array = Activities.STYLES[d.kind][d.style]
+	var at := _act_at()
+	var far := ceili(ac.trip_days(m, at))
+	var rows := [{"name": "去哪里: " + _act_place_label(d.kind, d.place) if d.kind == "pilgrim" else "在哪里: " + _act_place_label(d.kind, d.place), "icon": "tower",
+			"desc": ("在你家里, 不用走路" if far <= 0 else "路上 %d 天%s" % [far, ", 可能死在路上" if d.place == "rome" else ""]), "ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+				_open_window("act_place")
+				return {"ok": true, "text": ""}}]
+	var bits := []
+	if d.kind == "pilgrim":
+		bits.append("虔诚 +%d" % int(Church.trip(d.place).piety * Activities.WALK_PIETY[d.style] * (1.0 + m.mod("pilgrim"))))
+	else:
+		bits.append("客人好感 +%d" % st[2])
+		bits.append("最多 %d 个客人" % st[4])
+	if int(st[3]) > 0:
+		bits.append("威望 +%d" % st[3])
+	rows.append({"name": "排场: " + st[0], "icon": "chalice", "desc": ("多花 %d 金币, " % st[1] if int(st[1]) > 0 else "") + ", ".join(bits), "ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary:
+				d.style = (int(d.style) + 1) % 3
+				if d.kind != "pilgrim":
+					d.guests = ac.pick_guests(m, d.kind, at, d.style)
+				return {"ok": true, "text": ""}})
+	if d.kind != "pilgrim":
+		rows.append({"name": "请 %d 个人" % d.guests.size(), "icon": "council", "desc": _names(d.guests.map(func(id: String) -> Person: return world.people[id])) if not d.guests.is_empty() else "没有人肯来",
+				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
+					_open_window("act_guests")
+					return {"ok": true, "text": ""}})
+	if far > 0:
+		for x in Activities.KIT:
+			var k: String = x
+			var kit: Dictionary = Activities.KIT[k]
+			var on: bool = d.kit.has(k)
+			var gold: int = int(kit.gold) * (1 + mini(2, ac.rank_of(m)))
+			rows.append({"name": "%s%s" % [kit.name, ": 带上了" if on else ""], "icon": {"guards": "helmet", "guide": "mountain", "captain": "ship", "haste": "banner"}[k],
+					"desc": kit.desc + (", %d 金币" % gold if gold > 0 else ""), "ok": on or d.kit.size() < Activities.KIT_MAX, "why": "最多带两样", "harsh": false, "do": func(_ev: Array) -> Dictionary:
+						if on:
+							d.kit.erase(k)
+						else:
+							d.kit.append(k)
+						return {"ok": true, "text": ""}})
+	var total := ac.cost(m, d.kind, d.place, d.style, d.kit)
+	var why := ac.problem(m, d.kind, d.place if d.kind == "pilgrim" else "")
+	if why == "" and m.gold < total:
+		why = "钱不够 (有 %d, 要 %d)" % [int(m.gold), total]
+	if why == "" and d.guests.is_empty() and d.kind in ["feast", "blot", "fair"]:
+		why = "没有客人"
+	var st2 := World.strain_of(m, "party") if d.kind in ["feast", "blot", "fair"] else 0.0
+	rows.append({"name": ("上路" if d.kind == "pilgrim" else "发请帖") + ", 花 %d 金币" % total, "icon": Activities.KINDS[d.kind].icon, "desc": "你有 %d 金币%s" % [int(m.gold), ", 你压力 +%d" % int(m.stress_gain(st2)) if st2 > 0.0 else ""],
+			"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return ac.host(m, d.kind, d.place, d.style, d.kit, d.guests, clock.day, ev)})
+	return rows
+
+
+func _act_place_rows(m: Person) -> Array:
+	var ac := world.activities
+	var kind: String = act_draft.kind
+	var rows := []
+	for x in ac.places(m, kind):
+		var id: String = x
+		var at: String = id
+		if kind == "pilgrim":
+			at = Church.PLACES[id].county if Church.PLACES[id].county != "" else "rome"
+		var why := ac.problem(m, kind, id if kind == "pilgrim" else "")
+		var days := ceili(ac.trip_days(m, at))
+		var bits := ["在你家里" if days <= 0 else "路上 %d 天" % days]
+		if kind == "hunt":
+			bits.append(Land.terrain(world.by_id[id]).name)
+			bits.append("打着的机会 +%d%%" % int(Activities.hunting(world.by_id[id])))
+		elif kind == "pilgrim":
+			bits.append("虔诚 +%d" % int(Church.trip(id).piety))
+		rows.append({"name": _act_place_label(kind, id), "icon": "cross" if kind == "pilgrim" else "tower", "desc": ", ".join(bits), "ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary:
+					act_draft.place = id
+					if kind != "pilgrim":
+						act_draft.guests = ac.pick_guests(m, kind, id, act_draft.style)
+					return {"ok": true, "text": ""}})
+	return rows
+
+
+## 请谁: 肯来的在前
+func _act_guest_rows(m: Person) -> Array:
+	var ac := world.activities
+	var d := act_draft
+	var rows := []
+	for x in ac.invitees(m, d.kind):
+		var q: Person = x
+		var will := ac.willing(m, q, d.kind, _act_at())
+		var on: bool = d.guests.has(q.id)
+		var full: bool = d.guests.size() >= int(Activities.STYLES[d.kind][d.style][4])
+		var bits := ["请了" if on else "没请", "肯来 %+d" % will.total if will.total >= 0 else "不肯来 %+d" % will.total]
+		var rel := world.relation(m, q)
+		if rel != "":
+			bits.append("你的" + rel)
+		elif world.title_of(q) != "":
+			bits.append(world.title_of(q))
+		rows.append({"name": q.name, "person": q, "icon": "bust", "desc": ", ".join(bits), "tip": _parts_text("肯不肯来: %+d" % will.total, will.parts, false), "sort": will.total + (1000 if on else 0) - (2000 if will.why != "" else 0),
+				"ok": will.why == "" and (on or not full), "why": will.why if will.why != "" else "请满了", "harsh": false, "do": func(_ev: Array) -> Dictionary:
+					if on:
+						d.guests.erase(q.id)
+					else:
+						d.guests.append(q.id)
+					return {"ok": true, "text": ""}})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.sort > b.sort)
+	return rows
+
+
+## 带着什么心思: 散心, 或者对一个一起去的人
+func _act_target_rows(m: Person) -> Array:
+	var ac := world.activities
+	var a := ac.current(m)
+	if a.is_empty():
+		return []
+	var rows := [{"name": "散心", "icon": "candle", "desc": "压力多降四分之一", "ok": true, "why": "", "harsh": false, "do": func(_ev: Array) -> Dictionary: return ac.set_intent(m, a, "relax")}]
+	for x in ac.members(a):
+		var q: Person = world.people[x]
+		if q == m:
+			continue
+		if ac.intent_problem(m, a, "friend", q.id) == "":
+			rows.append({"name": "跟%s交朋友" % q.name, "person": q, "icon": "rings", "desc": "成的机会 %d%%" % int(ac.friend_chance(m, q)), "ok": true, "why": "", "harsh": false,
+					"do": func(_ev: Array) -> Dictionary: return ac.set_intent(m, a, "friend", q.id)})
+		if ac.intent_problem(m, a, "seduce", q.id) == "":
+			rows.append({"name": "勾引%s" % q.name, "person": q, "icon": "rose", "desc": "成的机会 %d%%" % int(world.love.chance(m, q).total), "ok": true, "why": "", "harsh": false,
+					"do": func(_ev: Array) -> Dictionary: return ac.set_intent(m, a, "seduce", q.id)})
+		if ac.intent_problem(m, a, "murder", q.id) == "":
+			rows.append({"name": "对%s下手" % q.name, "person": q, "icon": "p_dagger", "desc": "成的机会 %d%%, 可能被发现" % int(ac.murder_chance(m, q)), "ok": true, "why": "", "harsh": true,
+					"do": func(_ev: Array) -> Dictionary: return ac.set_intent(m, a, "murder", q.id)})
+	return rows
+
+
+# ---- 决议 (第 8 块; 左下角的圆按钮) ----
 
 func _open_decisions() -> void:
 	if player_id == "":
@@ -1949,23 +3755,23 @@ func _schemes_rows(m: Person) -> Array:
 		var sid: int = sc.id
 		var t: Person = world.people[sc.target]
 		var desc := ""
-		if sc.kind == "murder":
-			desc = "成功率 %d%% · 机会 %d/%d · 保密 %d%% · 走漏 %d/%d · 内应 %d 个" % [int(ig.success(sc).total), int(sc.advantages), Schemes.READY, int(ig.secrecy(sc)), int(sc.breaches), Schemes.MAX_BREACHES, sc.agents.size()]
+		if sc.kind in Schemes.HOSTILE:
+			desc = "成功率 %d%%, 机会 %d/%d, 保密 %d%%, 走漏 %d/%d, 内应 %d 个" % [int(ig.success(sc).total), int(sc.advantages), Schemes.READY, int(ig.secrecy(sc)), int(sc.breaches), Schemes.MAX_BREACHES, sc.agents.size()]
 		else:
-			desc = "还要大约 %d 天 · 成的机会 %d%%" % [int(ig.phase_days(sc) - sc.progress), int(ig.sway_chance(sc))]
-		rows.append({"name": "%s%s" % [Schemes.scheme_name(sc.kind), t.name], "icon": Schemes.ICONS[sc.kind], "desc": desc + " · 点一下看",
+			desc = "还要大约 %d 天, 成的机会 %d%%" % [int(ig.phase_days(sc) - sc.progress), int(ig.sway_chance(sc))]
+		rows.append({"name": Schemes.title(sc.kind, t.name), "icon": Schemes.ICONS[sc.kind], "desc": desc,
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_open_scheme(sid)
 					return {"ok": true, "text": ""}})
 	for sc in ig.known_against(m.id):
 		var o: Person = world.people[sc.owner]
-		rows.append({"name": "%s在密谋暗杀你!" % o.name, "icon": "p_dagger", "desc": "%s · 点一下看他 (在你国家里的话可以照罪关他)" % (world.title_of(o) if world.title_of(o) != "" else o.culture_name()),
+		rows.append({"name": "%s在密谋%s你!" % [o.name, Schemes.scheme_name(sc.kind)], "icon": Schemes.ICONS[sc.kind], "desc": world.title_of(o) if world.title_of(o) != "" else o.culture_name(),
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					show_person(o.id)
 					return {"ok": true, "text": ""}})
 	for pair in ig.secrets_known_by(m):
 		var q: Person = pair[0]
-		rows.append({"name": "秘密: " + ig.secret_text(q, pair[1]), "icon": "torch", "desc": "只有少数人知道 · 点一下看%s (互动里能揭发、勒索)" % q.name,
+		rows.append({"name": "秘密: " + ig.secret_text(q, pair[1]), "icon": "torch", "desc": "只有少数人知道",
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					show_person(q.id)
 					_open_actions()
@@ -1976,7 +3782,7 @@ func _schemes_rows(m: Person) -> Array:
 		var q: Person = world.people[id]
 		var h: Dictionary = m.hooks[id]
 		rows.append({"name": "你攥着%s的把柄 (%s)" % [q.name, "强" if h.strong else "弱"], "icon": "decree",
-				"desc": ("现在能用" if ig.hook_ready(m, q, clock.day) else "五年内用过, 还不能再用") + " · 点一下看他",
+				"desc": ("现在能用" if ig.hook_ready(m, q, clock.day) else "五年内用过, 还不能再用"),
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					show_person(q.id)
 					return {"ok": true, "text": ""}})
@@ -1985,7 +3791,7 @@ func _schemes_rows(m: Person) -> Array:
 			rows.append({"name": "%s攥着你的把柄!" % q.name, "icon": "decree", "desc": "你不能对他宣战、不能关他; 他能逼你答应婚事、交出领地……",
 					"ok": false, "why": "没办法, 除非他死了", "harsh": false, "do": func(_ev: Array) -> Dictionary: return {"ok": false, "text": ""}})
 	if rows.is_empty():
-		rows.append({"name": "现在没有阴谋", "icon": "p_dagger", "desc": "打开别人的人物窗口, 在「互动」里开始暗杀、拉拢",
+		rows.append({"name": "现在没有阴谋", "icon": "p_dagger", "desc": "在别人的「互动」里开始",
 				"ok": false, "why": "没有阴谋", "harsh": false, "do": func(_ev: Array) -> Dictionary: return {"ok": false, "text": ""}})
 	return rows
 
@@ -1999,19 +3805,19 @@ func _scheme_rows(m: Person, id: int) -> Array:
 		return rows
 	var day := clock.day
 	var t: Person = world.people[sc.target]
-	if sc.kind == "murder":
+	if sc.kind in Schemes.HOSTILE:
 		var ready := int(sc.advantages) >= Schemes.READY
 		rows.append({"name": "动手", "icon": "p_dagger",
 				"desc": "成功率 %d%%; 被人发现是你干的机会 %d%%" % [int(ig.success(sc).total), 100 if sc.revealed else int(100.0 - ig.secrecy(sc))],
 				"ok": ready, "why": "机会还没攒够 (%d/%d)" % [int(sc.advantages), Schemes.READY], "harsh": true,
 				"do": func(ev: Array) -> Dictionary: return ig.execute(sc, day, ev)})
 		var n: int = sc.agents.size()
-		rows.append({"name": "拉内应… (%d/%d)" % [n, Schemes.MAX_AGENTS], "icon": "council",
-				"desc": "从%s的家人、封臣、住在他那里的人里拉; 越亲近他的人加得越多" % t.name,
+		rows.append({"name": "拉内应 (%d/%d)" % [n, Schemes.MAX_AGENTS], "icon": "council",
+				"desc": "越亲近%s的人加得越多" % t.name,
 				"ok": n < Schemes.MAX_AGENTS, "why": "内应满了", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					_open_window("agents", 0, {"scheme": int(sc.id)})
 					return {"ok": true, "text": ""}})
-	rows.append({"name": "不搞了", "icon": "banner", "desc": "取消这个阴谋 (攒的机会就没了)", "ok": true, "why": "", "harsh": true,
+	rows.append({"name": "不搞了", "icon": "banner", "desc": "攒的机会就没了" if sc.kind in Schemes.HOSTILE else "以后还能再来", "ok": true, "why": "", "harsh": true,
 			"do": func(_ev: Array) -> Dictionary: return ig.cancel(sc)})
 	return rows
 
@@ -2056,10 +3862,12 @@ func _realm_rows(m: Person) -> Array:
 		rows.append({"type": "liege", "person": l})
 	if m.realm != "":
 		rows.append({"type": "gender"})
+	rows.append({"type": "markets"})
 	var inc := world.income(m)
 	var dom := world.lands_of(m)
+	var used := world.land.active(m)
 	for i in dom.size():
-		rows.append({"type": "county", "county": dom[i], "active": i < inc.limit,
+		rows.append({"type": "county", "county": dom[i], "active": used.has(dom[i]) or dom[i].occupier != "" and i < inc.limit,
 				"capital": m.realm != "" and dom[i].id == world.realms[m.realm].capital})
 	if m.realm != "":
 		var titles: Array = world.realms[m.realm].titles
@@ -2074,41 +3882,47 @@ func _realm_tip(r: Dictionary) -> String:
 	match r.type:
 		"gender":
 			var law := world.gender_law(player)
-			var to := "male_only" if law == "male_pref" else "male_pref"
+			var to := world.next_gender_law(me())
+			var cost := int(world.gender_law_cost(player, to))
 			var why := world.gender_law_problem(me(), to)
-			return "性别法: %s\n只有男人: 只有男人能继承 (开局都是这个, 照史实)\n男人优先: 家里没有能继承的男人时, 女人也能继承 (当女王)\n「男女平等」要信仰是男女平等的 (第 13 块)\n(点两次: 改成「%s」%s)%s" % [
-					World.GENDER_LAWS[law], World.GENDER_LAWS[to], ", 花 %d 威望" % int(World.GENDER_LAW_COST) if to == "male_pref" else ", 不花", ("\n现在改不了: " + why) if why != "" else ""]
+			return "性别法: %s\n点两次改成「%s」%s%s" % [
+					World.GENDER_LAWS[law], World.GENDER_LAWS[to], ", 花 %d 威望" % cost if cost > 0 else ", 不花", ("\n现在改不了: " + why) if why != "" else ""]
 		"liege":
-			return "你效忠的%s (点一下看他)" % r.person.name
+			return "你效忠的%s" % r.person.name
+		"markets":
+			return "货物、市场税、调货"
 		"county":
 			if r.capital:
-				return "%s: 你的都城 (不能封出去)" % r.county.name
-			return "%s: 你直辖的领地%s\n(点一下把它封给别人)" % [r.county.name, "" if r.active else "; 超过上限了, 不出钱不出兵"]
+				return "%s: 你的都城\n看它的聚落和建筑" % r.county.name
+			return "%s: 你直辖的领地%s" % [r.county.name, "" if r.active else ", 超过上限, 不出钱不出兵"]
 		"duchy":
-			return "%s: 你手里多出来的公国头衔\n(点一下封给家里人当副王: 那里你直辖的领地都归他, 那里的封臣也归他管)" % world.duchies[r.duchy].name
+			return "%s: 你手里的公国头衔\n封给家里人当副王, 那里的领地和封臣都归他管" % world.duchies[r.duchy].name
 		"vassal":
 			var v: Person = r.person
-			return "%s\n%s\n他对你的好感 %+d\n(点一下看他, 在他的人物窗口里「互动」)" % [world.title_of(v), _status_tip(v), v.opinion_of(me()).total]
+			return "%s\n%s\n他对你的好感 %+d" % [world.title_of(v), _status_tip(v), v.opinion_of(me()).total]
 	return ""
 
 
 func _realm_click(r: Dictionary) -> void:
 	match r.type:
 		"gender":
-			var to := "male_only" if world.gender_law(player) == "male_pref" else "male_pref"
+			var to := world.next_gender_law(me())
+			var cost := int(world.gender_law_cost(player, to))
 			var i: int = window.rows.find(r)
 			if window.armed != i:
 				window.armed = i
-				toast("再点一次: 性别法改成「%s」%s" % [World.GENDER_LAWS[to], " (花 %d 威望)" % int(World.GENDER_LAW_COST) if to == "male_pref" else ""])
+				toast("再点一次: 性别法改成「%s」%s" % [World.GENDER_LAWS[to], " (花 %d 威望)" % cost if cost > 0 else ""])
 				_root.queue_redraw()
 				return
 			toast(world.change_gender_law(me(), to).text)
 			_open_window("realm")
 		"liege", "vassal":
 			show_person(r.person.id)
+		"markets":
+			_open_window("markets")
 		"county":
 			if r.capital:
-				toast("都城不能封出去")
+				_open_land(r.county.id)  # 都城不能封出去, 点了看它的聚落 (第 15 块)
 			else:
 				_open_window("grant", 0, {"county": r.county.id})
 		"duchy":
@@ -2125,16 +3939,20 @@ func _grant_rows(m: Person, what: Dictionary) -> Array:
 			rows.append({"person": p, "new": false})
 	if what.has("county"):
 		for i in 3:
-			var n := world.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, false, 22 + i * 9, day)
+			var n := world.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, false, 22 + i * 9, day, m.own_rite())
 			n.homeland = m.homeland
 			rows.append({"person": n, "new": true})
+		if m.equal_rite():
+			var lady := world.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, true, 28, day, m.own_rite())
+			lady.homeland = m.homeland
+			rows.append({"person": lady, "new": true})
 	return rows
 
 
 func _grant_tip(r: Dictionary) -> String:
 	var p: Person = r.person
 	var lines := ["%s (%d 岁)" % [p.name, p.age(clock.day)]]
-	lines.append("本地贵族家的儿子" if r.new else ((world.relation(me(), p) + " · ") if world.relation(me(), p) != "" else "") + world.house_name(p.house))
+	lines.append("本地贵族家的儿子" if r.new else ((world.relation(me(), p) + ", ") if world.relation(me(), p) != "" else "") + world.house_name(p.house))
 	if window.has("county"):
 		lines.append("把%s封给他: 他好感 +40 (二十年), 他按合同给你交钱交兵" % world.by_id[window.county].name)
 	else:
@@ -2161,16 +3979,16 @@ func _match_tip(p: Person, r: Dictionary) -> String:
 	var kin := world.ruler_kin(c)
 	lines.append(kin if kin != "" else (("本地贵族家的" + ("女儿" if c.female else "儿子")) if r.new else world.house_name(c.house)))
 	if not (p.adult(clock.day) and c.adult(clock.day)):
-		lines.append("有一个不满 16 岁: 先订婚, 都满 16 岁再成亲")
-	lines.append(_parts_text("%s家%s: %+d (大于 0 就答应)" % [c.name, "答应" if r.acc.total > 0 else "不答应", r.acc.total], r.acc.parts, false))
+		lines.append("先订婚, 都满 16 岁再成亲")
+	lines.append(_parts_text("%s家%s: %+d" % [c.name, "答应" if r.acc.total > 0 else "不答应", r.acc.total], r.acc.parts, false))
 	return "\n".join(lines)
 
 
 func _teacher_tip(child: Person, r: Dictionary) -> String:
 	var t: Person = r.person
 	var rel := world.relation(child, t)
-	return "%s (%d 岁)%s\n%s %d: 一年能让%s攒 %.1f 分\n带着 %d 个学生 (最多 %d 个)\n(点一下请他当老师)" % [
-			t.name, t.age(clock.day), (" · " + rel) if rel != "" else "", Traits.skill_info(child.focus).name, r.skill,
+	return "%s (%d 岁)%s\n%s %d: 一年能让%s攒 %.1f 分\n带着 %d 个学生 (最多 %d 个)" % [
+			t.name, t.age(clock.day), (", " + rel) if rel != "" else "", Traits.skill_info(child.focus).name, r.skill,
 			child.name, (r.skill + (2.0 if Traits.focus_fits(child.childhood(), child.focus) else 0.0)) / 10.0, r.wards, World.MAX_WARDS]
 
 
@@ -2215,7 +4033,7 @@ func _choose_row(i: int) -> void:
 	var p: Person = world.people[window.person]
 	var row: Dictionary = window.rows[i]
 	match window.kind:
-		"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target":
+		"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
 			_do_action(i)
 			return
 		"council_pick":
@@ -2250,7 +4068,7 @@ func _choose_row(i: int) -> void:
 		_make_person_spots_again()
 		return
 	var events := []
-	var r := world.propose(p, c, clock.day, events, window.get("matri", false))
+	var r := world.faith.take_concubine(p, c, clock.day, events) if window.get("concubine", false) else world.propose(p, c, clock.day, events, window.get("matri", false))
 	toast(r.text)
 	if r.ok:
 		close_window()
@@ -2363,7 +4181,7 @@ func _make_menu(data: Dictionary) -> void:
 			edit.position = MENU_BOX.position + Vector2(30, 110)
 			edit.size = Vector2(450, 52)
 			edit.max_length = 40
-			edit.text = ("%s · %s" % [me.name, GameDate.text(clock.day)]) if me != null else GameDate.text(clock.day)
+			edit.text = ("%s %s" % [me.name, GameDate.text(clock.day)]) if me != null else GameDate.text(clock.day)
 			edit.add_theme_font_override("font", Look.font("sans"))
 			edit.add_theme_font_size_override("font_size", 20)
 			edit.add_theme_color_override("font_color", Look.TEXT)
@@ -2414,7 +4232,7 @@ func _make_rules() -> void:
 			_spot(_rule_option(i, j), r[2], _pick_rule.bind(r[0], r[3][j][0]), _popup_spots)
 	_spot(_menu_back(), "", close_popup, _popup_spots)
 	if player_id == "":
-		_spot(_rules_reset(), "每一条都换回默认的 (写着「默认」的那个)", _reset_rules, _popup_spots)
+		_spot(_rules_reset(), "每一条都换回默认的", _reset_rules, _popup_spots)
 
 
 ## 开局设置里的「恢复默认」
@@ -2584,8 +4402,8 @@ class Root:
 			if i > 0:
 				draw_line(Vector2(x - 6, 8), Vector2(x - 6, 38), Color(Look.GOLD_DIM, 0.5), 1.0)
 			draw_circle(Vector2(x + 18, 22), 15, Color(0.12, 0.12, 0.13))
-			Icons.draw(self, res[0], Vector2(x + 18, 22), 24, Color(res[1]))
-			if hud.player_id == "" or not hud.world.people.has(hud.player_id) or i in [2, 3]:
+			Icons.draw(self, Rites.icon(hud.me().own_rite()) if i == 2 and hud.me() != null else res[0], Vector2(x + 18, 22), 24, Color(res[1]))
+			if hud.player_id == "" or not hud.world.people.has(hud.player_id) or (i == 3 and hud.me().house == ""):
 				Look.text(self, Vector2(x + 40, 28), "—", 20, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			else:
 				var m := hud.me()
@@ -2598,7 +4416,14 @@ class Root:
 						gain = "%+.1f" % inc.gold
 					1:
 						value = str(int(m.prestige))
-						gain = "+1.0" if m.realm != "" else "+0.5"
+						gain = "%+.1f" % hud.world.prestige_gain(m).total
+					2:
+						value = str(int(m.piety))
+						gain = "%+.1f" % hud.world.faith.piety_gain(m).total
+					3:
+						var dy := hud.world.dynasties
+						value = str(int(dy.renown(dy.dyn_of(m.house))))
+						gain = "%+.1f" % float(dy._gain.get(dy.dyn_of(m.house), 0.0))
 					4:
 						value = str(int(inc.levy))
 					5:
@@ -2672,7 +4497,7 @@ class Root:
 		if hud.player_id != "":
 			var me := hud.me()
 			Look.panel(self, NAME_PLATE, Look.PANEL)
-			Look.text_center(self, NAME_PLATE, "%s · %d 岁" % [me.name, me.age(hud.clock.day)], 20, Look.TEXT)
+			Look.text_center(self, NAME_PLATE, "%s  %d 岁" % [me.name, me.age(hud.clock.day)], 20, Look.TEXT)
 		else:
 			Look.text_center(self, Rect2(r.position.x, 890, r.size.x, 40), "还没选人", 22, Look.TEXT_DIM)
 		# 头像左边三个小方块
@@ -2681,13 +4506,14 @@ class Root:
 			var box := Rect2(0, LEFT_SQUARES_Y[i] - 20, 45, 40)
 			Look.panel(self, box, Look.PANEL, false)
 			draw_rect(box, Look.GOLD if hot(box) else Look.GOLD_DIM, false, 1.5)
-			Icons.draw(self, squares[i][0], box.get_center(), 30, squares[i][1])
+			var sq: String = Rites.icon(hud.me().own_rite()) if i == 1 and hud.me() != null else squares[i][0]
+			Icons.draw(self, sq, box.get_center(), 30, squares[i][1])
 		# 主要头衔: 王冠 + 纹章盾
 		Icons.draw(self, "crown", Vector2(33, 997), 40, Icons.GOLD)
 		_shield(TITLE_SHIELD, hud.player, hud.me())
 		# 下面一排圆按钮: 家族、压力、召集军队、决议
-		var labels := ["house", "bust", "swords", "decree"]
-		for i in 4:
+		var labels := ["house", "bust", "swords", "decree", "chalice"]
+		for i in 5:
 			var c: Vector2 = BOTTOM_ROW[i][0]
 			var rad: float = BOTTOM_ROW[i][1]
 			if i == 1:
@@ -2696,7 +4522,7 @@ class Root:
 					var st := hud.me().stress / Person.MAX_STRESS
 					draw_rect(Rect2(STRESS_BAR.position, Vector2(STRESS_BAR.size.x * st, STRESS_BAR.size.y)), Color("b0503a"))
 				draw_rect(STRESS_BAR, Look.GOLD_DIM, false, 1.5)
-			Look.round_button(self, c, rad, labels[i], [Color("8a3a32"), Look.TEXT_DIM, Color("e0e4e8"), Icons.PARCHMENT][i], false, hot(Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2)))
+			Look.round_button(self, c, rad, labels[i], [Color("8a3a32"), Look.TEXT_DIM, Color("e0e4e8"), Icons.PARCHMENT, Icons.GOLD][i], false, hot(Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2)))
 
 	## 国家的纹章盾 (封臣用自己家族的纹章); 还没选人时是一面灰盾牌, 上面一个问号
 	func _shield(r: Rect2, realm_id: String, who: Person = null) -> void:
@@ -2724,7 +4550,7 @@ class Root:
 		var mode := hud.map.mode
 		Look.round_button(self, MODE_BIG, 22, "banner", Color("c84a3a"), mode == MapView.Mode.REALM, hot(Rect2(MODE_BIG - Vector2(22, 22), Vector2(44, 44))))
 		var labels := ["coronet", "crown", "imperial_crown", "mountain", "book", "cross", "house"]
-		var modes := [MapView.Mode.DUCHY, MapView.Mode.KINGDOM, MapView.Mode.EMPIRE, -1, -1, -1, MapView.Mode.HOUSE]
+		var modes := [MapView.Mode.DUCHY, MapView.Mode.KINGDOM, MapView.Mode.EMPIRE, MapView.Mode.TERRAIN, MapView.Mode.CULTURE, MapView.Mode.FAITH, MapView.Mode.HOUSE]
 		for i in labels.size():
 			var c: Vector2 = MODE_SMALL[i]
 			var rad := 14.0 if i < 3 else 13.0
@@ -2754,13 +4580,12 @@ class Root:
 		if paused and hud.player_id != "":
 			var tag := Rect2(1600, 1006, 180, 32)
 			Look.panel(self, tag, Look.PANEL)
-			Look.text_center(self, tag, "已暂停 (按空格继续)", 16, Look.RED, "sans")
+			Look.text_center(self, tag, "已暂停", 16, Look.RED, "sans")
 
 	# ---- 还没选国王: 上面的提示 ----
 	func _banner() -> void:
 		Look.panel(self, BANNER)
-		Look.text_center(self, Rect2(BANNER.position.x, BANNER.position.y + 8, BANNER.size.x, 40), "867 年 1 月 1 日 · 不列颠群岛", 30, Look.GOLD)
-		Look.text_center(self, Rect2(BANNER.position.x, BANNER.position.y + 50, BANNER.size.x, 34), "在地图上点一块领地, 选它的主人来玩 (国王或者封臣)", 22, Look.TEXT, "sans")
+		Look.text_center(self, BANNER, "867 年的不列颠群岛, 点一块领地选人", 30, Look.GOLD)
 		_wide_button(RULES_BUTTON, "开局设置", false)
 
 	# ---- 左边的领地窗口 ----
@@ -2799,17 +4624,19 @@ class Root:
 			Look.text(self, Vector2(286, 110), title, 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 250, "sans")
 		var born: int = GameDate.from_day(p.birth_day)[0]
 		if p.alive:
-			Look.text(self, Vector2(286, 144), "%d 岁 (%d 年生)" % [p.age(day), born], 18, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+			Look.text(self, Vector2(286, 144), "%d 岁 (%d 年生), %s" % [p.age(day), born, Rites.rite_name(p.own_rite())], 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 256, "sans")
 		else:
-			Look.text(self, Vector2(286, 144), "已故 · 享年 %d 岁 (%d 年)" % [p.age(day), GameDate.from_day(p.death_day)[0]], 18, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-		Look.text(self, Vector2(286, 174), "%s · %s" % [p.culture_name(), w.house_name(p.house)], 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 250, "sans")
+			Look.text(self, Vector2(286, 144), "已故, 享年 %d 岁 (%d 年)" % [p.age(day), GameDate.from_day(p.death_day)[0]], 18, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, Vector2(286, 174), "%s, %s" % [p.culture_name(), w.house_name(p.house)], 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 250, "sans")
 		if not realm.is_empty():
 			Icons.realm_arms(self, Rect2(286, 196, 56, 66), realm)
 			Look.text(self, Vector2(354, 236), w.realm_name(p.realm), 20, Look.TEXT)
 			var al := w.allies(p.realm)
-			var al_text := "同盟: " + ("、".join(al.map(func(r: String) -> String: return w.realm_name(r))) if not al.is_empty() else "没有")
+			var al_text := "同盟: " + ("、".join(al.slice(0, 2 if al.size() > 3 else 3).map(func(r: String) -> String: return w.realm_name(r))) if not al.is_empty() else "没有")
+			if al.size() > 3:
+				al_text += " 等 %d 国" % al.size()  # 太多放不下, 鼠标指着看全部
 			if p.tyranny >= 1.0:
-				al_text += " · 暴政 %d" % int(p.tyranny)
+				al_text += ", 暴政 %d" % int(p.tyranny)
 			Look.text(self, CHAR_ALLIES.position + Vector2(10, 22), al_text, 15, Look.GOLD if hot(CHAR_ALLIES) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, CHAR_ALLIES.size.x - 10, "sans")
 		elif w.houses.has(p.house):
 			var hs: Dictionary = w.houses[p.house]
@@ -2864,7 +4691,7 @@ class Root:
 		draw_line(Vector2(30, 758), Vector2(r.size.x - 30, 758), Color(Look.GOLD_DIM, 0.5), 1.0)
 		var oy := CHAR_OPINION.position.y + 29
 		if hud.player_id == "":
-			Look.text(self, Vector2(32, oy), "(选好人以后, 这里显示他对你的好感)", 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+			pass
 		elif hud.player_id == p.id:
 			Look.text(self, Vector2(32, oy), "这就是你", 20, Look.GREEN)
 		elif p.alive and hud.player_id != "":
@@ -2875,15 +4702,14 @@ class Root:
 			var fear: int = p.fear_of(hud.me())
 			if fear > 0:
 				Look.text(self, Vector2(270, oy), "怕你" if fear == 1 else "被你吓坏了", 17, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 100, "sans")
-			Look.text(self, Vector2(380 if fear > 0 else 270, oy), "(鼠标指着看为什么)", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		# 小孩: 学什么、老师是谁
 		if p.alive and not p.adult(day):
 			var sy := CHAR_HEIR.position.y + 25
 			Look.text(self, Vector2(32, sy), "上学", 19, Look.GOLD)
-			var school := "%d 岁, 6 岁开始跟老师学" % p.age(day)
+			var school := "6 岁开始跟老师学"
 			if p.age(day) >= 6:
-				var g: String = ("老师 " + w.people[p.guardian].name) if p.guardian != "" else "没有老师"
-				school = "学%s · %s" % [Traits.skill_info(p.focus).name, g]
+				var g: String = ("老师 " + w.people[p.guardian].name) if p.guardian != "" else ("宫廷老师 " + w.household.tutor_for(p).name if w.household.tutor_for(p) != null else "没有老师")
+				school = "学%s, %s" % [Traits.skill_info(p.focus).name, g]
 			Look.text(self, Vector2(100, sy), school, 18, Look.GOLD if hot(CHAR_HEIR) else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 420, "sans")
 		# 继承人
 		if p.alive and p.realm != "":
@@ -2895,20 +4721,20 @@ class Root:
 				var rel := w.relation(p, h)
 				Look.text(self, Vector2(110, hy), "%s (%s%d 岁)" % [h.name, (rel + ", ") if rel != "" else "", h.age(day)], 19, Look.TEXT if not hot(CHAR_HEIR) else Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 300, "sans")
 			else:
-				Look.text(self, Vector2(110, hy), "没有! 家族里没有能继承的男人", 18, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(110, hy), "没有能继承的男人", 18, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			Look.text(self, Vector2(430, hy), Succession.NAMES[law], 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		# 家人
 		draw_line(Vector2(30, 852), Vector2(r.size.x - 30, 852), Color(Look.GOLD_DIM, 0.5), 1.0)
 		Look.text(self, Vector2(32, 876), "家人", 19, Look.GOLD)
 		if hud._family.is_empty():
-			Look.text(self, Vector2(90, 876), "(没有)", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+			Look.text(self, Vector2(90, 876), "没有", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		for i in hud._family.size():
 			var fr := hud._family_rect(i)
 			draw_rect(fr, Color(0.12, 0.12, 0.13))
 			draw_rect(fr.grow(1), Look.GOLD if hot(fr) else Look.GOLD_DIM, false, 1.0)
 			var f: Person = w.people[hud._family[i]]
-			Look.text_center(self, Rect2(fr.position.x - 4, fr.end.y + 2, fr.size.x + 8, 18), w.relation(p, f), 13, Look.TEXT_DIM if f.alive else Color(Look.TEXT_DIM, 0.5), "sans")
-		var total := 4 + p.secondary.size() + w.children_of(p).size() + w.siblings_of(p).size()
+			Look.text_center(self, Rect2(fr.position.x - 4, fr.end.y + 2, fr.size.x + 8, 18), hud._tie(p, f), 13, Look.TEXT_DIM if f.alive else Color(Look.TEXT_DIM, 0.5), "sans")
+		var total := 4 + p.secondary.size() + p.concubines.size() + hud._known_lovers(p).size() + hud._plain_friends(p).size() + w.children_of(p).size() + w.siblings_of(p).size()
 		if hud._family.size() == FAMILY_MAX and total > FAMILY_MAX:
 			Look.text(self, Vector2(hud._family_rect(FAMILY_MAX - 1).end.x + 8, FAMILY_Y + 38), "…", 22, Look.TEXT_DIM)
 		var buttons := hud._person_buttons(p)
@@ -2936,102 +4762,167 @@ class Root:
 		Look.text_center(self, Rect2(r.end.x - 52, r.position.y + 14, 38, 38), "✕", 24, Look.TEXT if hot(Rect2(r.end.x - 52, r.position.y + 14, 38, 38)) else Look.TEXT_DIM, "sans")
 		var kind: String = win.kind
 		var title := ""
-		var sub := ""
 		var icon := "rings"
 		match kind:
 			"match":
 				title = "给%s说亲" % p.name
-				sub = "%s, %d 岁。能嫁娶的人 (不是近亲、还能结婚的), 点一行就去提亲; 鼠标指着看对方肯不肯" % ["女" if p.female else "男", p.age(day)]
-				if p.married():
-					sub = "爱尔兰古法准许再娶: 正妻%s之外还能娶 %d 个次妻" % [p.living_spouse().name, Marriage.max_wives(p) - w.wives_of(p).size()]
+				if win.get("concubine", false):
+					title = "纳妾"
+				elif p.married():
+					title = "给%s再娶一个" % p.name
 			"teacher":
 				title = "%s的教育" % p.name
-				sub = "%d 岁。上面选学什么, 下面点一个人请他当老师 (老师这一样本事越高, 教得越好)" % p.age(day)
 				icon = "book"
 			"actions":
 				title = "对%s做事" % p.name
-				var rel := w.relation(hud.me(), p)
-				sub = "%s%s · 他对你的好感 %+d。点一行就做; 狠的事要点两次" % [w.title_of(p) if w.title_of(p) != "" else p.culture_name(), (" · 你的" + rel) if rel != "" else "", p.opinion_of(hud.me()).total]
 				icon = "decree"
 			"realm":
-				var inc := w.income(p)
 				title = ("我的国家: " + w.realm_name(p.realm)) if p.realm != "" else "我的领地: " + w.title_of(p)
-				sub = "直辖领地 %d 块 (上限 %d) · 每月 %+.1f 金币 · 兵 %d 人 · 封臣 %d 个%s" % [inc.domain, inc.limit, inc.gold, inc.levy, w.vassals_of(p).size(), (" · 暴政 %d" % int(p.tyranny)) if p.tyranny >= 1.0 else ""]
 				icon = "tower"
 			"army":
-				var lv := w.warfare.levy_of(p)
 				title = "军队"
-				sub = "能征 %d 人%s · 金钱 %d · 威望 %d。选中军队以后, 右键点地图上的地让它走过去" % [int(lv.levy), (" + 不用养的 %d" % int(lv.special)) if lv.special > 0.0 else "", int(p.gold), int(p.prestige)]
 				icon = "swords"
+			"reg":
+				var rg: Array = w.troops.of(p)
+				title = Troops.TYPES[rg[int(win.reg)].type].name if int(win.reg) < rg.size() else "常备兵"
+				icon = Troops.TYPES[rg[int(win.reg)].type].icon if int(win.reg) < rg.size() else "helmet"
+			"recruit":
+				title = "招一队兵"
+				icon = "helmet"
+			"acts":
+				title = "活动"
+				icon = "chalice"
+			"act_plan":
+				title = Activities.KINDS[hud.act_draft.kind].name
+				icon = Activities.KINDS[hud.act_draft.kind].icon
+			"act_place":
+				title = "在哪里"
+				icon = "tower"
+			"act_guests":
+				title = "请谁 (%d/%d)" % [hud.act_draft.guests.size(), Activities.STYLES[hud.act_draft.kind][hud.act_draft.style][4]]
+				icon = "council"
+			"act_target":
+				title = "带着什么心思"
+				icon = "bust"
 			"war":
 				var war := w.warfare.war_by_id(int(win.get("war", -1)))
 				title = hud._war_title(war) if not war.is_empty() else "仗打完了"
-				if not war.is_empty():
-					sub = "理由: %s · %s · %d 年 %d 月开打, 打了 %d 个月" % [War.cb_name(war.cb), war.label, GameDate.from_day(int(war.start))[0], GameDate.from_day(int(war.start))[1], int(war.months)]
 				icon = "swords"
 			"declare":
-				title = "对%s宣战" % p.name
-				var mine: float = w.warfare.strength(hud.me())
-				var theirs: float = w.warfare.strength(p)
-				sub = "你能征 %d 人, 他能征 %d 人 (还没算盟友)。点一个理由, 再点一次就宣战 · 你有 %d 威望" % [int(mine), int(theirs), int(hud.me().prestige)]
+				title = "对%s宣战 (你 %d 人, 他 %d 人)" % [p.name, w.warfare.headcount(hud.me()), w.warfare.headcount(p)]
 				icon = "swords"
 			"schemes":
 				title = "阴谋"
-				sub = "你在搞的阴谋、有人在害你、你知道的秘密、你攥着的把柄。暗杀、拉拢在别人人物窗口的「互动」里开始"
 				icon = "intrigue"
 			"scheme":
 				var sc: Dictionary = w.intrigue.schemes.get(int(win.get("scheme", -1)), {})
-				title = ("%s%s" % [Schemes.scheme_name(sc.kind), w.people[sc.target].name]) if not sc.is_empty() else "阴谋结束了"
-				sub = "%d 年 %d 月开始" % [GameDate.from_day(int(sc.start))[0], GameDate.from_day(int(sc.start))[1]] if not sc.is_empty() else ""
-				icon = "p_dagger"
+				title = Schemes.title(sc.kind, w.people[sc.target].name) if not sc.is_empty() else "阴谋结束了"
+				icon = Schemes.ICONS[sc.kind] if not sc.is_empty() else "p_dagger"
 			"agents":
 				var sc2: Dictionary = w.intrigue.schemes.get(int(win.get("scheme", -1)), {})
-				title = "拉谁当内应"
-				sub = ("暗杀%s: 内应 %d/%d。点一个人拉他入伙 (他不肯的话送钱; 你攥着他的把柄就逼他)" % [w.people[sc2.target].name, sc2.agents.size(), Schemes.MAX_AGENTS]) if not sc2.is_empty() else ""
+				title = ("拉谁当内应 (%d/%d)" % [sc2.agents.size(), Schemes.MAX_AGENTS]) if not sc2.is_empty() else "拉谁当内应"
 				icon = "council"
 			"commander":
 				title = "谁来带兵"
-				sub = "带兵的人军事越高, 打仗优势越大; 武力高的打输了不容易被抓、战死。点一个人"
 				icon = "helmet"
 			"council":
 				title = "议会"
-				var pv := w.council.powerful_vassals(p)
-				var out_pv := pv.filter(func(v: Person) -> bool: return w.council.seat_of(p, v) == "")
-				sub = "左边点人换人, 右边点活换一件活。有实力的封臣 %d 个, %s" % [pv.size(), ("没进议会的: %s (对你好感 %d)" % ["、".join(out_pv.map(func(v: Person) -> String: return v.name)), Councils.POWERFUL_OPINION]) if not out_pv.is_empty() else "都在议会里"]
 				icon = "council"
 			"council_pick":
 				title = "谁来当%s" % w.council.seat_name(p, win.seat)
-				sub = "要%s好的人。你家里的男人、你的封臣、住在你宫廷的人, 还有几个能请来的本地人; 点一个人" % Traits.skill_info(Councils.SEAT_INFO[win.seat].skill).name
 				icon = Councils.SEAT_INFO[win.seat].icon
 			"council_task":
 				title = "%s干什么" % w.council.seat_name(p, win.seat)
-				sub = "一次只干一件; 换一件活, 进度从头算"
 				icon = Councils.SEAT_INFO[win.seat].icon
 			"council_target":
 				title = "挑目标"
-				sub = "挨着你国家的别人的地 (编好了能拿来宣战); 点一块"
 				icon = "quill"
+			"factions":
+				title = "派系"
+				icon = "torch"
+			"faith":
+				title = "信仰: " + Rites.rite_name(p.own_rite())
+				icon = Rites.icon(p.own_rite())
+			"land":
+				title = w.by_id[win.county].name
+				icon = "anvil"
+			"markets":
+				title = "市场"
+				icon = "coins"
+			"market":
+				title = "%s的市场" % w.duchies[win.duchy].name
+				icon = "coins"
+			"culture":
+				title = "%s的文化" % Cultures.culture_name(win.culture)
+				icon = "book"
+			"tradition":
+				title = "加一条传统"
+				icon = "book"
+			"dynasty":
+				title = w.dynasties.dyn_name(w.dynasties.dyn_of(win.house))
+				icon = "tree"
+			"look":
+				title = "挑一样家族相"
+				icon = "p_physique_good"
+			"market_link":
+				title = "%s的市场跟哪里连起来" % w.duchies[win.duchy].name
+				icon = "coins"
+			"land_new":
+				title = "%s盖什么区" % w.by_id[win.county].places[win.place].name
+				icon = "anvil"
+			"land_district":
+				title = "%s: %s" % [w.by_id[win.county].places[win.place].name, Land.called(w.by_id[win.county].places[win.place].districts[win.d].id, w.by_id[win.county])]
+				icon = Land.DISTRICTS[w.by_id[win.county].places[win.place].districts[win.d].id].icon
+			"life":
+				title = "生活方式"
+				icon = "candle"
+			"tenet":
+				title = "挑一条信条"
+				icon = "book"
+			"court":
+				title = "宫廷 (每月 %.1f 金币)" % w.household.pay(p)
+				icon = "throne"
+			"court_pick":
+				title = "谁来当%s" % Household.title(p, win.pos)
+				icon = Household.POSITIONS[win.pos].icon
+			"courtiers":
+				title = "住在你宫廷的人"
+				icon = "house"
+			"rite":
+				title = "立新教派"
+				icon = "quill"
+			"faction":
+				var fa := w.factions.by_id(int(win.get("faction", -1)))
+				title = "派系: " + w.factions.label(fa) if not fa.is_empty() else "派系散了"
+				icon = "torch"
 			"decisions":
 				title = "决议"
-				sub = "建立更高的头衔 (别人拿着就是篡夺)、当地特别的决议、排解压力的法子。灰的是还做不了的, 下面写着差什么; 要花钱的点两次"
 				icon = "decree"
 			"grant":
 				if win.has("county"):
 					title = "把%s封给谁" % w.by_id[win.county].name
-					sub = "你家族里成年、没在别处有地的男人, 还有三个本地贵族。点一行就封"
 				else:
 					title = "封谁当%s副王" % w.duchies[win.duchy].name
-					sub = "副王只封给自己家族的人。点一行就封"
 				icon = "crown"
 		Icons.draw(self, icon, r.position + Vector2(44, 46), 44, Look.GOLD)
 		Look.text(self, r.position + Vector2(80, 56), title, 30, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 140)
-		Look.text(self, r.position + Vector2(24, 84), sub, 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+		if kind == "life":
+			_life_window(p)
+			return
+		if kind == "council":
+			var left_out := w.council.powerful_vassals(p).filter(func(v: Person) -> bool: return w.council.seat_of(p, v) == "")
+			if not left_out.is_empty():
+				Look.text(self, Vector2(r.position.x + 24, r.end.y - 34), "没进议会的有实力封臣 (好感 %d): %s" % [Councils.POWERFUL_OPINION, hud._names(left_out)], 17, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
 		# 上面一排: 说亲是排法, 教育是学什么
 		if kind == "match" and p.female:
 			var on: bool = win.get("matri", false)
 			draw_rect(MATCH_MATRI, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
 			draw_rect(MATCH_MATRI, Look.GOLD if on or hot(MATCH_MATRI) else Look.GOLD_DIM, false, 2.0)
-			Look.text_center(self, MATCH_MATRI, ("✓ " if on else "") + "随母婚: 孩子算你家的", 16, Look.TEXT if on else Look.TEXT_DIM, "sans")
+			Look.text_center(self, MATCH_MATRI, ("✓ " if on else "") + "随母婚", 16, Look.TEXT if on else Look.TEXT_DIM, "sans")
+		if kind == "land":
+			_wide_button(MATCH_MATRI, "市场", false)
+		if kind == "court":
+			_wide_button(MATCH_MATRI, "住在这里的人 (%d)" % w.household.at_court(p).size(), false)
 		if kind == "match":
 			for i in MATCH_TABS.size():
 				var tr := hud._win_tab_rect(i, MATCH_TABS.size())
@@ -3048,43 +4939,55 @@ class Root:
 				draw_rect(tr, Look.GOLD if on or hot(tr) else Look.GOLD_DIM, false, 2.0)
 				Icons.skill_icon(self, tracks[i].skill, tr.position + Vector2(24, 22), 32)
 				var fits := Traits.focus_fits(p.childhood(), tracks[i].skill)
-				Look.text(self, tr.position + Vector2(46, 29), tracks[i].name + (" ★" if fits else ""), 16, Look.TEXT if on else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, tr.size.x - 50, "sans")
+				Look.text(self, tr.position + Vector2(46, 29), tracks[i].name + (" (合适)" if fits else ""), 16, Look.TEXT if on else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, tr.size.x - 50, "sans")
 		# 表头
 		var hy := hud._row_top() - 10
 		var x0 := r.position.x + 20
 		match kind:
 			"match":
-				Look.text(self, Vector2(x0 + 76, hy), "名字 · 是谁家的", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x0 + 76, hy), "名字", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 382, hy), "本事: 外交 军事 管理 密谋 学识 武力", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 680, hy), "肯不肯", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			"teacher":
-				Look.text(self, Vector2(x0 + 76, hy), "名字 · 跟他什么关系", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x0 + 76, hy), "名字", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 450, hy), Traits.skill_info(p.focus).name, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 570, hy), "带着几个学生", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			"grant":
-				Look.text(self, Vector2(x0 + 76, hy), "名字 · 是谁", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x0 + 76, hy), "名字", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 382, hy), "本事: 外交 军事 管理 密谋 学识 武力", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			"commander":
-				Look.text(self, Vector2(x0 + 76, hy), "名字 · 跟你什么关系", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x0 + 76, hy), "名字", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 450, hy), "军事", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 570, hy), "武力", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			"war":
 				_war_header(win)
+			"land":
+				_land_header(win)
+			"market":
+				_market_header(win)
+			"culture":
+				_culture_header(win)
+			"dynasty":
+				_dynasty_header(win)
+			"army":
+				_army_header(win, p)
 			"scheme":
 				_scheme_header(win)
+			"faction":
+				_faction_header(win)
 			"agents":
-				Look.text(self, Vector2(x0 + 76, hy), "名字 · 跟目标多亲", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x0 + 76, hy), "名字", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 450, hy), "加成功率", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				Look.text(self, Vector2(x0 + 600, hy), "肯不肯", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		if win.rows.is_empty():
-			var none := {"match": "没有合适的人", "teacher": "没有能当老师的大人 (家里的大人都带满了 3 个学生)", "actions": "现在没有能对他做的事",
+			var none := {"match": "没有合适的人", "teacher": "没有能当老师的大人", "actions": "现在没有能对他做的事",
 					"realm": "你没有领地", "grant": "没有合适的人", "declare": "没有宣战的理由", "commander": "没有能带兵的人", "war": "这场仗已经打完了",
-					"scheme": "这个阴谋已经结束了", "agents": "没有能拉的人", "schemes": "",
-					"council_pick": "没有能当的人", "council_target": "没有能挑的目标",
-					"decisions": "现在没有能做的决议 (控制了一个公国三成以上的地、或者有排解压力的毛病, 这里才会列出来)"}
+					"scheme": "这个阴谋已经结束了", "factions": "现在没有派系", "faction": "这个派系已经散了", "agents": "没有能拉的人", "schemes": "",
+					"council_pick": "没有能当的人", "courtiers": "没有人住在这里", "dynasty": "" if int(win.tab) == 1 else "跟谁家都没有恩怨", "council_target": "没有能挑的目标",
+					"decisions": "现在没有能做的决议", "army": "没有能打的人", "act_guests": "没有能请的人"}
 			Look.text_center(self, Rect2(r.position.x, hud._row_top() + 60, r.size.x, 40), none.get(kind, ""), 20, Look.TEXT_DIM, "sans")
 		var start: int = win.page * hud._win_rows()
-		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target"]
+		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target"]
 		for i in range(start, mini(start + hud._win_rows(), win.rows.size())):
 			var row: Dictionary = win.rows[i]
 			var rr := hud._win_row_rect(i - start)
@@ -3097,10 +5000,17 @@ class Root:
 			match kind:
 				"council":
 					_council_row(rr, row, p, i)
-				"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target":
-					Icons.draw(self, row.icon, rr.position + Vector2(38, 38), 40, Look.TEXT_DIM if off else Look.GOLD)
+				"actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target":
+					if row.has("person") and kind != "actions":
+						draw_rect(Rect2(rr.position + Vector2(8, 4), Vector2(56, 65)), Color(0.12, 0.12, 0.13), false, 1.0)
+					else:
+						Icons.draw(self, row.icon, rr.position + Vector2(38, 38), 40, Look.TEXT_DIM if off else Look.GOLD)
 					Look.text(self, rr.position + Vector2(76, 30), row.name + ("  (再点一次确定)" if armed else ""), 20, Look.RED if armed else (Look.TEXT_DIM if off else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
-					Look.text(self, rr.position + Vector2(76, 58), row.desc if row.ok else "做不了: " + row.why, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
+					if off and kind in ["land_new", "land_district", "land", "recruit", "act_guests", "act_place"] and row.desc != "":  # 盖不了也要看得到有什么用
+						Look.text(self, rr.position + Vector2(330, 30), row.why, 16, Look.RED, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 350, "sans")
+						Look.text(self, rr.position + Vector2(76, 58), row.desc, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
+					else:
+						Look.text(self, rr.position + Vector2(76, 58), row.desc if row.ok else "做不了: " + row.why, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
 				"realm":
 					_realm_row(rr, row)
 				_:
@@ -3112,8 +5022,8 @@ class Root:
 						var who: String = kin if kin != "" else ("本地贵族" if row.new else w.house_name(c.house))
 						if kind == "grant" and not row.new:
 							var rel := w.relation(hud.me(), c)
-							who = (rel + " · " if rel != "" else "") + w.house_name(c.house)
-						Look.text(self, rr.position + Vector2(76, 58), "%s · %s" % [c.culture_name(), who], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 296, "sans")
+							who = (rel + ", " if rel != "" else "") + w.house_name(c.house)
+						Look.text(self, rr.position + Vector2(76, 58), "%s, %s" % [c.culture_name(), who], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 296, "sans")
 						for k in Traits.SKILLS.size():
 							Look.text_center(self, Rect2(rr.position.x + 380 + k * 46, rr.position.y + 18, 44, 30), str(c.skill(Traits.SKILLS[k], day)), 19, Look.TEXT, "sans")
 					if kind == "match":
@@ -3121,7 +5031,7 @@ class Root:
 						if not (p.adult(day) and c.adult(day)):
 							tags.append("先订婚")
 						if not tags.is_empty():
-							Look.text(self, rr.position + Vector2(384, 64), " · ".join(tags), 14, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+							Look.text(self, rr.position + Vector2(384, 64), ", ".join(tags), 14, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 						var ok: bool = row.acc.total > 0
 						Look.text(self, rr.position + Vector2(676, 44), ("肯 %+d" if ok else "不肯 %+d") % row.acc.total, 21, Look.GREEN if ok else Look.RED, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 					elif kind == "agents":
@@ -3130,7 +5040,7 @@ class Root:
 						Look.text(self, rr.position + Vector2(600, 46), row.how, 19, Look.GREEN if row.can else Look.RED, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 					elif kind == "council_pick":
 						if row.get("remove", false):
-							Look.text(self, rr.position + Vector2(76, 58), "撤掉他, 位子空着 (他对你好感 %d)" % Councils.FIRED_OPINION, 15, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 600, "sans")
+							Look.text(self, rr.position + Vector2(76, 58), "撤掉他 (他对你好感 %d)" % Councils.FIRED_OPINION, 15, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 600, "sans")
 						else:
 							Look.text(self, rr.position + Vector2(76, 58), row.how, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 360, "sans")
 							Icons.skill_icon(self, Councils.SEAT_INFO[win.seat].skill, rr.position + Vector2(470, 37), 40)
@@ -3151,7 +5061,7 @@ class Root:
 							Look.text(self, rr.position + Vector2(670, 46), "现在带兵", 16, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 					elif kind == "teacher":
 						var rel := w.relation(p, c)
-						Look.text(self, rr.position + Vector2(76, 58), (rel + " · " if rel != "" else "") + c.culture_name(), 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 340, "sans")
+						Look.text(self, rr.position + Vector2(76, 58), (rel + ", " if rel != "" else "") + c.culture_name(), 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 340, "sans")
 						Icons.skill_icon(self, p.focus, rr.position + Vector2(450, 37), 40)
 						Look.text(self, rr.position + Vector2(480, 46), str(row.skill), 26, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 						Look.text(self, rr.position + Vector2(590, 46), "%d / %d" % [row.wards, World.MAX_WARDS], 19, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
@@ -3162,6 +5072,213 @@ class Root:
 				var br := Rect2(r.position.x + 20, r.end.y - 62, 200, 46) if k == 0 else Rect2(r.end.x - 220, r.end.y - 62, 200, 46)
 				_wide_button(br, "上一页" if k == 0 else "下一页", false)
 			Look.text_center(self, Rect2(r.position.x, r.end.y - 62, r.size.x, 46), "第 %d / %d 页 (一共 %d 个)" % [win.page + 1, hud._win_pages(), win.rows.size()], 17, Look.TEXT_DIM, "sans")
+
+	## 领地窗口上半: 聚落的标签, 聚落、繁荣、掌控、粮食
+	func _land_header(win: Dictionary) -> void:
+		var w := hud.world
+		var c: Dictionary = w.by_id[win.county]
+		for i in mini(Land.MAX_PLACES, c.places.size() + 1):
+			var tr := hud._win_tab_rect(i, Land.MAX_PLACES)
+			var on: bool = win.tab == i
+			draw_rect(tr, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
+			draw_rect(tr, Look.GOLD if on or hot(tr) else Look.GOLD_DIM, false, 2.0)
+			var name: String = "建新的聚落"
+			if i < c.places.size():
+				name = "%s (%s)" % [c.places[i].name, Land.LEVELS[Land.level(c.places[i])]]
+			elif not c.founding.is_empty():
+				name = c.founding.name + " (在建)"
+			Look.text_center(self, tr, name, 18, Look.TEXT if on else Look.TEXT_DIM, "sans")
+		var r := WINDOW
+		if win.tab < c.places.size():
+			var p: Dictionary = c.places[win.tab]
+			_land_bar(0, "聚落", fmod(p.size, 100.0) / 100.0, Color("c8a660"), "%d (%s), 能长到 %d" % [int(p.size), Land.LEVELS[Land.level(p)], int(w.land.size_base(c, win.tab).total)])
+		_land_bar(1, "繁荣", c.prosper / 100.0, Look.GREEN, "%d, 税 +%d%%" % [int(c.prosper), int(c.prosper * Land.PROSPER_TAX * 100)])
+		_land_bar(2, "掌控", c.control / 100.0, Color("7fa0c8") if c.control >= 35.0 else Look.RED, "%d, 收得到 %d%% 的税和兵" % [int(c.control), int(Land.control_rate(c.control) * 100)])
+		var fd := w.land.food(c)
+		_land_bar(3, "粮食", fd[1] / maxf(1.0, fd[0]), Color("d4ab45") if fd[1] <= fd[0] else Look.RED, "有 %d, 要 %d" % [int(fd[0]), int(fd[1])])
+		Look.text(self, Vector2(r.end.x - 220, r.position.y + 178), "%s%s" % [Land.terrain(c).name, ", 靠海" if c.coastal else ""], 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
+		Look.text(self, Vector2(r.end.x - 220, r.position.y + 210), "每月 %.1f 金币" % c.out.gold, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
+		Look.text(self, Vector2(r.end.x - 220, r.position.y + 242), "%d 个兵" % c.out.levy, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
+		Look.text(self, Vector2(r.end.x - 220, r.position.y + 274), "城墙 %d 级, 守军 %d" % [w.warfare.fort(c), int(w.warfare.max_garrison(c))], 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
+
+	## 文化窗口上面: 四个标签, 两行介绍
+	func _culture_header(win: Dictionary) -> void:
+		var cu := hud.world.cultures
+		var x: Dictionary = cu.all[win.culture]
+		for i in CULTURE_TABS.size():
+			var tr := hud._win_tab_rect(i, CULTURE_TABS.size())
+			var on: bool = win.tab == i
+			draw_rect(tr, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
+			draw_rect(tr, Look.GOLD if on or hot(tr) else Look.GOLD_DIM, false, 2.0)
+			Look.text_center(self, tr, CULTURE_TABS[i], 18, Look.TEXT if on else Look.TEXT_DIM, "sans")
+		var r := WINDOW
+		var h := cu.head_of(win.culture)
+		Look.text(self, r.position + Vector2(24, 176), "%s, %s的后代, 说%s; %d 块地, 平均繁荣 %d" % [Cultures.ERAS[int(x.era)][0], Cultures.HERITAGES[x.heritage], Cultures.LANGUAGES[x.language], cu.land_count(win.culture), int(cu.prosperity(win.culture))],
+				17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+		Look.text(self, r.position + Vector2(24, 206), "文化首领: %s" % (("%s %s" % [hud.world.title_of(h), h.name] if h != hud.me() else "你") if h != null else "没有"),
+				17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+
+	## 王朝窗口上面: 四个标签, 声势和名望; 传承那一页下面画七条
+	func _dynasty_header(win: Dictionary) -> void:
+		var dy := hud.world.dynasties
+		var d := dy.dyn_of(win.house)
+		for i in DYNASTY_TABS.size():
+			var tr := hud._win_tab_rect(i, DYNASTY_TABS.size())
+			var on: bool = win.tab == i
+			draw_rect(tr, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
+			draw_rect(tr, Look.GOLD if on or hot(tr) else Look.GOLD_DIM, false, 2.0)
+			Look.text_center(self, tr, DYNASTY_TABS[i], 18, Look.TEXT if on else Look.TEXT_DIM, "sans")
+		var r := WINDOW
+		var lv := dy.level(d)
+		var line := "声势「%s」" % Dynasties.LEVEL_NAMES[lv]
+		if lv + 1 < Dynasties.LEVELS.size():
+			line += ", 挣过 %d 名望, 到 %d 升一级" % [int(dy.fame(d)), Dynasties.LEVELS[lv + 1]]
+		Look.text(self, r.position + Vector2(24, 176), line, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+		var second := "王朝长: %s; 手里有 %d 名望, 每月 %+.1f" % [hud._who(dy.dynasty_head(d)), int(dy.renown(d)), float(dy._gain.get(d, 0.0))]
+		match int(win.tab):
+			1:
+				second = "手里有 %d 名望, 每月 %+.1f; 下一样要 %d" % [int(dy.renown(d)), float(dy._gain.get(d, 0.0)), int(dy.next_cost(d))]
+			2:
+				second = "一共 %d 个人" % dy.members(d).size()
+			3:
+				second = hud.world.house_name(win.house)
+		Look.text(self, r.position + Vector2(24, 206), second, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+		if int(win.tab) == 1:
+			_legacies(d)
+
+	func _legacies(d: String) -> void:
+		var dy := hud.world.dynasties
+		var i := 0
+		for t in Dynasties.TRACKS:
+			var x: Dictionary = Dynasties.TRACKS[t]
+			var y := WINDOW.position.y + LEGACY_TOP + i * LEGACY_H
+			var n := dy.learned(d, t)
+			Icons.draw(self, x.icon, Vector2(WINDOW.position.x + 60, y + 28), 40, Look.GOLD if n > 0 else Look.TEXT_DIM)
+			Look.text_center(self, Rect2(WINDOW.position.x + 16, y + 52, 88, 24), x.name, 18, Look.GOLD if n > 0 else Look.TEXT, "sans")
+			for k in Dynasties.STEPS:
+				var b := hud.legacy_rect(i, k)
+				var have: bool = k < n
+				var next: bool = k == n
+				var can: bool = next and hud.me() != null and dy.dyn_of(hud.me().house) == d and dy.learn_problem(hud.me(), t) == ""
+				var armed: bool = hud.window.get("arm", "") == t and next
+				draw_rect(b, Color("6a5420") if have else (Color(0.3, 0.1, 0.08) if armed else (Color(0.13, 0.12, 0.1) if hot(b) else Color(0.09, 0.095, 0.11))))
+				draw_rect(b, Look.GOLD if have or hot(b) else (Look.GREEN if can else Color(Look.GOLD_DIM, 0.5)), false, 2.0 if have or can else 1.5)
+				if k > 0:
+					draw_line(Vector2(b.position.x - 10, b.get_center().y), Vector2(b.position.x, b.get_center().y), Look.GOLD if have else Color(Look.GOLD_DIM, 0.4), 2.0)
+				var col := Look.TEXT if have or can else Look.TEXT_DIM
+				var name: String = x.perks[k][0]
+				if t == "blood" and k == 3 and have:
+					name = Traits.get_trait(dy.all[d].look).name
+				if name.length() > 6:
+					Look.text_center(self, Rect2(b.position + Vector2(0, 8), Vector2(b.size.x, 30)), name.left(4), 17, col, "sans")
+					Look.text_center(self, Rect2(b.position + Vector2(0, 34), Vector2(b.size.x, 30)), name.substr(4), 17, col, "sans")
+				else:
+					Look.text_center(self, b, name, 18, col, "sans")
+			i += 1
+
+	## 市场窗口上半: 十二种货, 出多少、用多少、贵不贵
+	func _market_header(win: Dictionary) -> void:
+		var tr := hud.world.trade
+		var d: String = win.duchy
+		var mk: Dictionary = tr.markets[d]
+		var r := WINDOW
+		Look.text(self, r.position + Vector2(24, 116), "在%s, %s; 平均繁荣 %d, 卖价 +%d%%" % [tr.hub(d).name, "你的" if hud.me() != null and tr.hub(d).lord == hud.me().id else tr.owner_of(d).name + "的", int(mk.prosper), int(mk.prosper * Trade.MARKET_PROSPER * 100)],
+				17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+		var note := ""
+		if not mk.coin:
+			note = "这里还不铸钱, 卖货的钱只有七成"
+		if mk.fill < 0.99:
+			note += ("; " if note != "" else "") + "粮食不够, 缺粮的地只买得到 %d%%" % int(mk.fill * 100)
+		Look.text(self, r.position + Vector2(24, 142), note, 15, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, "sans")
+		var i := 0
+		for g in Trade.GOODS:
+			var x: Dictionary = mk.goods[g]
+			var cell := hud.market_cell(i)
+			draw_rect(cell, Color(0.13, 0.12, 0.1) if hot(cell) else Color(0.09, 0.095, 0.11))
+			draw_rect(cell, Look.GOLD if hot(cell) else Color(Look.GOLD_DIM, 0.4), false, 1.5)
+			Icons.draw(self, Trade.GOODS[g].icon, cell.position + Vector2(24, 20), 30, Look.GOLD)
+			Look.text(self, cell.position + Vector2(48, 27), Trade.GOODS[g].name, 18, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 70, "sans")
+			Look.text(self, cell.position + Vector2(122, 27), "卖 %d, 用 %d" % [roundi(x.make), roundi(x.use)], 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 160, "sans")
+			var word := Trade.rate_name(x.price)
+			Look.text(self, cell.position + Vector2(310, 27), word, 17, Look.RED if word == "贵" else (Look.GREEN if word == "便宜" else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, 60, "sans")
+			i += 1
+
+	func _land_bar(k: int, name: String, frac: float, col: Color, label: String) -> void:
+		var b := hud.land_bar_rect(k)
+		Look.text(self, b.position + Vector2(0, 19), name, 17, Look.GOLD if hot(b) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		var bar := Rect2(b.position + Vector2(48, 5), Vector2(200, 16))
+		draw_rect(bar, Color(0.12, 0.12, 0.13))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(frac, 0.0, 1.0), bar.size.y)), col)
+		draw_rect(bar, Look.GOLD_DIM, false, 1.5)
+		Look.text(self, bar.position + Vector2(212, 14), label, 16, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 280, "sans")
+
+	## 生活方式: 五个方向、三个重点、经验、技能树
+	func _life_window(m: Person) -> void:
+		var r := WINDOW
+		var lf := hud.world.lifestyle
+		var path: String = Lifestyle.PATHS[hud.window.tab]
+		for i in Lifestyle.PATHS.size():
+			var tr := hud._win_tab_rect(i, Lifestyle.PATHS.size())
+			var on: bool = hud.window.tab == i
+			draw_rect(tr, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
+			draw_rect(tr, Look.GOLD if on or hot(tr) else Look.GOLD_DIM, false, 2.0)
+			Icons.skill_icon(self, Lifestyle.PATHS[i], tr.position + Vector2(28, 22), 32)
+			Look.text(self, tr.position + Vector2(54, 30), Traits.skill_info(Lifestyle.PATHS[i]).name, 19, Look.TEXT if on else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		var ways := Lifestyle.ways_of(path)
+		for i in ways.size():
+			var wr := hud.life_way_rect(i)
+			var d: Dictionary = Lifestyle.WAYS[ways[i]]
+			var on: bool = m.way == ways[i]
+			var armed: bool = hud.window.get("arm", "") == "way:" + ways[i]
+			draw_rect(wr, Color(0.3, 0.1, 0.08) if armed else (Color(0.14, 0.2, 0.28) if on else Color(0.09, 0.095, 0.11)))
+			draw_rect(wr, Look.GOLD if on or hot(wr) else Color(Look.GOLD_DIM, 0.6), false, 2.0 if on else 1.5)
+			Icons.draw(self, d.icon, wr.position + Vector2(28, 32), 36, Look.GOLD if on or lf.way_problem(m, ways[i]) == "" else Look.TEXT_DIM)
+			Look.text(self, wr.position + Vector2(56, 27), d.name, 19, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+			Look.text(self, wr.position + Vector2(56, 51), d.desc, 14, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, wr.size.x - 62, "sans")
+		var xp := float(m.xp.get(path, 0.0))
+		var pts := Lifestyle.points(m, path)
+		var label := "经验 %d/%d" % [int(xp), int(Lifestyle.NEED)]
+		if Lifestyle.path_of(m) == path:
+			label += ", 每月 %+.0f" % lf.xp_gain(m).total
+		if pts > 0:
+			label += ", 能学 %d 项" % pts
+		_bar(Rect2(r.position.x + 24, r.position.y + LIFE_BAR_Y, 290, 20), xp / Lifestyle.NEED, Color("7fa0c8"), label)
+		draw_line(Vector2(r.position.x + 24, r.position.y + LIFE_TREE_Y - 14), Vector2(r.end.x - 24, r.position.y + LIFE_TREE_Y - 14), Color(Look.GOLD_DIM, 0.5), 1.0)
+		var trees := Lifestyle.trees_of(path)
+		var span := r.size.x / trees.size()
+		for i in trees.size():
+			var t: Dictionary = Lifestyle.TREES[trees[i]]
+			Look.text_center(self, Rect2(r.position.x + span * i, r.position.y + LIFE_TREE_Y - 8, span, 34), t.name, 22, Look.GOLD)
+			for k in Lifestyle.NEEDS.size():
+				for n in Lifestyle.NEEDS[k]:
+					var done: bool = m.perks.has(Lifestyle.perk_id(trees[i], n))
+					# 从上面那项的名字下面连到这一项
+					draw_line(hud.life_perk_rect(i, trees.size(), n).get_center() + Vector2(0, LIFE_R + 28), hud.life_perk_rect(i, trees.size(), k).get_center() - Vector2(0, LIFE_R + 3), Look.GOLD if done else Color(Look.GOLD_DIM, 0.4), 2.0, true)
+			for k in Lifestyle.NEEDS.size():
+				_perk(trees[i], k, hud.life_perk_rect(i, trees.size(), k), m)
+		var rr := hud.life_reset_rect()
+		draw_rect(rr, Color(0.3, 0.1, 0.08) if hud.window.get("arm", "") == "reset" else Color(0.11, 0.115, 0.13))
+		draw_rect(rr, Look.GOLD if hot(rr) else Look.GOLD_DIM, false, 1.5)
+		Look.text_center(self, rr, "再点一次" if hud.window.get("arm", "") == "reset" else "洗掉重学", 17, Look.TEXT if lf.reset_problem(m) == "" else Look.TEXT_DIM, "sans")
+
+	## 一项技能: 学会了是金的, 能学的亮边, 别的暗
+	func _perk(tree: String, k: int, pr: Rect2, m: Person) -> void:
+		var id := Lifestyle.perk_id(tree, k)
+		var have: bool = m.perks.has(id)
+		var can: bool = not have and hud.world.lifestyle.perk_problem(m, id) == ""
+		var armed: bool = hud.window.get("arm", "") == id
+		var c := pr.get_center()
+		var last := k == Lifestyle.NEEDS.size() - 1
+		var fill := Color("6a5420") if have else (Color(0.3, 0.1, 0.08) if armed else Color(0.1, 0.105, 0.12))
+		var edge := Look.GOLD if have or hot(pr) else (Look.GREEN if can else Color(Look.GOLD_DIM, 0.6))
+		if last:
+			draw_rect(pr.grow(2), fill)
+			draw_rect(pr.grow(2), edge, false, 2.5)
+		else:
+			draw_circle(c, LIFE_R, fill)
+			draw_arc(c, LIFE_R - 1.0, 0, TAU, 40, edge, 2.5 if have or can else 1.5, true)
+		Icons.draw(self, Traits.get_trait("life_" + tree).icon, c, 34 if last else 26, Look.TEXT if have else (Look.GOLD if can else Color(Look.TEXT_DIM, 0.55)))
+		Look.text_center(self, Rect2(c.x - LIFE_COL / 2.0, pr.end.y + 3, LIFE_COL, 22), Lifestyle.perk(id)[0], 15, Look.TEXT if have or can else Look.TEXT_DIM, "sans")
 
 	## 议会窗口的一行: 左边 位子、人、本事; 右边 在干的活、进度
 	func _council_row(rr: Rect2, row: Dictionary, m: Person, i: int) -> void:
@@ -3177,14 +5294,14 @@ class Root:
 		if row.seat == "confidant":
 			Look.text(self, rr.position + Vector2(76, 26), "心腹 (配偶)", 17, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 300, "sans")
 			Look.text(self, rr.position + Vector2(76, 56), q.name if q != null else "还没有配偶", 20, Look.TEXT if q != null else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 300, "sans")
-			Look.text(self, right.position + Vector2(16, 30), "帮你: 本事的五分之一加给你", 18, Look.TEXT if q != null and m.realm != "" else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, right.size.x - 30, "sans")
-			Look.text(self, right.position + Vector2(16, 56), "配偶自动当" + ("" if m.realm != "" else " (只有国王的配偶帮得上)"), 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, right.size.x - 30, "sans")
+			Look.text(self, right.position + Vector2(16, 44 if m.realm != "" else 30), "本事的五分之一加给你", 18, Look.TEXT if q != null and m.realm != "" else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, right.size.x - 30, "sans")
+			Look.text(self, right.position + Vector2(16, 56), "" if m.realm != "" else "只有国王的配偶帮得上", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, right.size.x - 30, "sans")
 			return
 		var info: Dictionary = Councils.SEAT_INFO[row.seat]
 		Icons.draw(self, info.icon, rr.position + Vector2(36, 38), 34, Look.TEXT_DIM)
 		Look.text(self, rr.position + Vector2(76, 26), w.council.seat_name(m, row.seat), 17, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 300, "sans")
 		if q == null:
-			Look.text(self, rr.position + Vector2(76, 56), "空着 (点一下挑人)", 19, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 300, "sans")
+			Look.text(self, rr.position + Vector2(76, 56), "空着", 19, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 300, "sans")
 		else:
 			Look.text(self, rr.position + Vector2(76, 56), q.name, 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 220, "sans")
 			Icons.skill_icon(self, info.skill, rr.position + Vector2(318, 37), 34)
@@ -3222,7 +5339,7 @@ class Root:
 			draw_rect(Rect2(mid + half * total / 100.0, bar.position.y, -half * total / 100.0, bar.size.y), Look.RED)
 		draw_line(Vector2(mid, bar.position.y - 4), Vector2(mid, bar.end.y + 4), Look.GOLD, 2.0)
 		draw_rect(bar, Look.GOLD_DIM, false, 1.5)
-		Look.text_center(self, Rect2(r.position.x, bar.end.y + 4, r.size.x, 30), "战争分数 %+d (你这边看; 到 100 能逼对方答应, 到 -100 对方能逼你)" % int(total), 17, Look.TEXT, "sans")
+		Look.text_center(self, Rect2(r.position.x, bar.end.y + 4, r.size.x, 30), "战争分数 %+d" % int(total), 17, Look.TEXT, "sans")
 		var y := bar.end.y + 56
 		if sc.parts.is_empty():
 			Look.text(self, Vector2(r.position.x + 40, y), "还没分出高下", 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
@@ -3238,12 +5355,53 @@ class Root:
 			var side: int = cols[k][0]
 			Look.text(self, Vector2(x, r.position.y + 318), cols[k][1], 18, Look.GOLD)
 			var people: Array = war.attackers if side == 1 else war.defenders
+			if war.cb in War.REVOLTS and side == 1:
+				people = [war.attacker]  # 兵都在带头的那里
+				Look.text(self, Vector2(x, r.position.y + 366), "一共 %d 个封臣造反" % war.attackers.size(), 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 370, "sans")
 			for j in mini(3, people.size()):
 				var pid: String = people[j]
 				var a := wf.army_of(pid)
-				var line := "%s%s" % [hud._side_name(pid), (" · 军队 %d 人" % int(wf.soldiers(a))) if not a.is_empty() else " · 没征兵"]
+				var line := "%s%s" % [hud._side_name(pid), (", 军队 %d 人" % int(wf.soldiers(a))) if not a.is_empty() else ", 没征兵"]
 				Look.text(self, Vector2(x, r.position.y + 344 + j * 22), line, 15, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 370, "sans")
 		draw_line(Vector2(r.position.x + 30, r.position.y + 416), Vector2(r.end.x - 30, r.position.y + 416), Color(Look.GOLD_DIM, 0.5), 1.0)
+
+	## 军队窗口上面: 四个标签, 一行字
+	func _army_header(win: Dictionary, p: Person) -> void:
+		var tr := hud.world.troops
+		for i in ARMY_TABS.size():
+			var tab := hud._win_tab_rect(i, ARMY_TABS.size())
+			var on: bool = win.tab == i
+			draw_rect(tab, Color(0.2, 0.17, 0.11) if on else Color(0.11, 0.115, 0.13))
+			draw_rect(tab, Look.GOLD if on or hot(tab) else Look.GOLD_DIM, false, 2.0)
+			Look.text_center(self, tab, ARMY_TABS[i], 18, Look.TEXT if on else Look.TEXT_DIM, "sans")
+		var line := ""
+		match int(win.tab):
+			0:
+				line = "一共能带 %d 人, 骑士 %d 个" % [hud.world.warfare.headcount(p), tr.knights_of(p).size()]
+			1:
+				line = "%d 队, 最多 %d 队; 每月 %.1f 金币%s" % [tr.used(p), tr.slots(p), tr.pay(p), "" if p.realm != "" else "; 不交给上面, 造反时才用"]
+			2:
+				line = "%d 个骑士上场, 最多 %d 个; 顶 %d 个农民兵" % [tr.knights_of(p).size(), tr.knight_slots(p), int(tr.knights_of(p).reduce(func(s: int, q: Person) -> int: return s + q.skill("prowess", hud.clock.day), 0) * Troops.KNIGHT_DMG / 10.0 * tr.knight_power(p))]
+			3:
+				line = "雇了 %d 支, 最多 %d 支; 你有 %d 金币" % [tr.hired(p).size(), tr.band_limit(p), int(p.gold)]
+		Look.text(self, Vector2(WINDOW.position.x + 26, WINDOW.position.y + 178), line, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, WINDOW.size.x - 60, "sans")
+
+	## 派系窗口上半: 力量、不满、要求什么
+	func _faction_header(win: Dictionary) -> void:
+		var w := hud.world
+		var f := w.factions.by_id(int(win.get("faction", -1)))
+		if f.is_empty():
+			return
+		var r := WINDOW
+		var x := r.position.x + 40
+		var y := r.position.y + 112
+		var pw := w.factions.power(f)
+		var ch := w.factions.change(f)
+		var need := hud.world.factions.need(f)
+		_bar(Rect2(x, y, 360, 20), minf(1.0, pw), Look.RED if pw >= need else Look.GOLD, "力量 %d%% (到 %d%% 不满才涨)" % [int(pw * 100), roundi(need * 100)])
+		_bar(Rect2(x, y + 50, 360, 20), float(f.discontent) / 100.0, Look.RED, "不满 %d%%, 每月 %+d%%" % [int(f.discontent), int(ch)])
+		Look.text(self, Vector2(x, y + 112), "要求: " + w.factions.demand(f), 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
+		draw_line(Vector2(r.position.x + 30, r.position.y + 246), Vector2(r.end.x - 30, r.position.y + 246), Color(Look.GOLD_DIM, 0.5), 1.0)
 
 	## 阴谋窗口上半: 成功率、机会、保密、走漏、内应
 	func _scheme_header(win: Dictionary) -> void:
@@ -3255,22 +5413,20 @@ class Root:
 		var r := WINDOW
 		var x := r.position.x + 40
 		var y := r.position.y + 120
-		if sc.kind == "sway":
-			Look.text(self, Vector2(x, y + 10), "成的机会 %d%% · 还要大约 %d 天" % [int(ig.sway_chance(sc)), int(ig.phase_days(sc) - sc.progress)], 22, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-			Look.text(self, Vector2(x, y + 44), "外交越高越快、越容易成; 对身份比你高的人难一些", 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		if not (sc.kind in Schemes.HOSTILE):
+			Look.text(self, Vector2(x, y + 10), "成的机会 %d%%, 还要大约 %d 天" % [int(ig.sway_chance(sc)), int(ig.phase_days(sc) - sc.progress)], 22, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			return
 		var su := ig.success(sc)
 		var pot := ig.potential(sc)
 		_bar(Rect2(x, y, 360, 20), su.total / 100.0, Look.GREEN, "成功率 %d%% (最高 %d%%)" % [int(su.total), int(pot.total)])
 		_bar(Rect2(x, y + 50, 360, 20), minf(1.0, int(sc.advantages) / float(Schemes.READY)), Look.GOLD,
-				("机会 %d/%d · 能动手了" % [int(sc.advantages), Schemes.READY]) if int(sc.advantages) >= Schemes.READY else
-				"机会 %d/%d · 每 %d 天一次, 再过 %d 天" % [int(sc.advantages), Schemes.READY, int(ig.phase_days(sc)), int(ig.phase_days(sc) - sc.progress)])
+				("机会 %d/%d, 能动手了" % [int(sc.advantages), Schemes.READY]) if int(sc.advantages) >= Schemes.READY else
+				"机会 %d/%d, 每 %d 天一次, 再过 %d 天" % [int(sc.advantages), Schemes.READY, int(ig.phase_days(sc)), int(ig.phase_days(sc) - sc.progress)])
 		var sec := ig.secrecy(sc)
-		_bar(Rect2(x, y + 100, 360, 20), sec / 100.0, Color("7fa0c8"), "保密 %d%%%s" % [int(sec), " · 他已经知道是你了!" if sc.revealed else ""])
-		_bar(Rect2(x, y + 150, 360, 20), int(sc.breaches) / float(Schemes.MAX_BREACHES), Look.RED, "走漏 %d/%d · 满了就失败" % [int(sc.breaches), Schemes.MAX_BREACHES])
-		Look.text(self, Vector2(x, y + 190), "开头 6 个月不会走漏; 之后保密越差, 越容易走漏。鼠标指着「动手」看被发现的机会", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
+		_bar(Rect2(x, y + 100, 360, 20), sec / 100.0, Color("7fa0c8"), "保密 %d%%%s" % [int(sec), ", 他已经知道是你了" if sc.revealed else ""])
+		_bar(Rect2(x, y + 150, 360, 20), int(sc.breaches) / float(Schemes.MAX_BREACHES), Look.RED, "走漏 %d/%d, 满了就失败" % [int(sc.breaches), Schemes.MAX_BREACHES])
 		var names: Array = sc.agents.filter(func(id: String) -> bool: return w.people.has(id)).map(func(id: String) -> String: return w.people[id].name)
-		Look.text(self, Vector2(x, y + 236), "内应: " + ("、".join(names) if not names.is_empty() else "还没有"), 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
+		Look.text(self, Vector2(x, y + 214), "内应: " + ("、".join(names) if not names.is_empty() else "还没有"), 17, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
 		draw_line(Vector2(r.position.x + 30, r.position.y + 396), Vector2(r.end.x - 30, r.position.y + 396), Color(Look.GOLD_DIM, 0.5), 1.0)
 
 	func _bar(rect: Rect2, frac: float, col: Color, label: String) -> void:
@@ -3288,31 +5444,36 @@ class Root:
 				var law := w.gender_law(hud.player)
 				var armed: bool = hud.window.armed == hud.window.rows.find(row)
 				Icons.draw(self, "decree", rr.position + Vector2(38, 38), 40, Look.GOLD)
-				Look.text(self, rr.position + Vector2(76, 30), "性别法: %s%s" % [World.GENDER_LAWS[law], "  (再点一次确定)" if armed else ""], 20, Look.RED if armed else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 600, "sans")
-				Look.text(self, rr.position + Vector2(76, 58), "只有男人能继承" if law == "male_only" else "家里没有能继承的男人时, 女人也能继承", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
-				Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "改 ›", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, rr.position + Vector2(76, 44 if law == "male_only" else 30), "性别法: %s%s" % [World.GENDER_LAWS[law], "  (再点一次确定)" if armed else ""], 20, Look.RED if armed else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 600, "sans")
+				Look.text(self, rr.position + Vector2(76, 58), {"male_only": "", "male_pref": "家里没有能继承的男人时, 女人也能继承", "equal": "儿子女儿一样继承"}[law], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
+				Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "改", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+			"markets":
+				Icons.draw(self, "coins", rr.position + Vector2(38, 38), 40, Look.GOLD)
+				var n := w.trade.max_links(me)
+				Look.text(self, rr.position + Vector2(76, 44 if n == 0 else 30), "市场", 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 400, "sans")
+				if n > 0:
+					Look.text(self, rr.position + Vector2(76, 58), "调货 %d 条, 最多 %d 条" % [w.trade.links_of(me).size(), n], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
 			"liege":
 				var l: Person = row.person
 				Look.text(self, rr.position + Vector2(76, 30), "效忠: %s %s" % [w.title_of(l), l.name], 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 600, "sans")
-				Look.text(self, rr.position + Vector2(76, 58), "合同「%s」: 交税 %d%%、交兵 %d%% · 他对你的好感 %+d" % [Feudal.CONTRACTS[me.contract], int(Feudal.TAX_SHARE[me.contract] * 100), int(Feudal.LEVY_SHARE[me.contract] * 100), l.opinion_of(me).total], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 640, "sans")
+				Look.text(self, rr.position + Vector2(76, 58), "合同「%s」: 交税 %d%%、交兵 %d%%, 他对你的好感 %+d" % [Feudal.CONTRACTS[me.contract], int(Feudal.TAX_SHARE[me.contract] * 100), int(Feudal.LEVY_SHARE[me.contract] * 100), l.opinion_of(me).total], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 640, "sans")
 			"county":
 				var c: Dictionary = row.county
 				Icons.draw(self, "tower", rr.position + Vector2(38, 38), 40, Look.GOLD if row.active else Look.RED)
 				Look.text(self, rr.position + Vector2(76, 30), c.name + ("  (都城)" if row.capital else ""), 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 400, "sans")
-				var note := "直辖 · 每月 +%d 金币、%d 个兵" % [int(Feudal.GOLD_PER_COUNTY), Feudal.LEVY_PER_COUNTY] if row.active else "超过直辖上限: 不出钱不出兵, 封出去吧"
+				var note := "每月 +%.1f 金币、%d 个兵, 繁荣 %d, 掌控 %d" % [c.out.gold, c.out.levy, int(c.prosper), int(c.control)] if row.active else "超过直辖上限, 不出钱不出兵"
 				Look.text(self, rr.position + Vector2(76, 58), note, 15, Look.TEXT_DIM if row.active else Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
 				if not row.capital:
-					Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "封出去 ›", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+					Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "封出去", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			"duchy":
 				Icons.draw(self, "coronet", rr.position + Vector2(38, 38), 40, Look.GOLD)
-				Look.text(self, rr.position + Vector2(76, 30), "%s公国 (头衔)" % w.duchies[row.duchy].name, 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 400, "sans")
-				Look.text(self, rr.position + Vector2(76, 58), "可以封给家里人当副王", 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
-				Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "封副王 ›", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, rr.position + Vector2(76, 44), "%s公国 (头衔)" % w.duchies[row.duchy].name, 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 400, "sans")
+				Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "封副王", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			"vassal":
 				var v: Person = row.person
 				var inc := w.income(v)
 				Look.text(self, rr.position + Vector2(76, 30), "%s %s" % [w.title_of(v), v.name], 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 420, "sans")
-				Look.text(self, rr.position + Vector2(76, 58), "%d 块领地 · 合同%s · 每月交 %.1f 金币、%d 个兵" % [w.lands_of(v).size(), Feudal.CONTRACTS[v.contract], inc.paid_gold, inc.paid_levy], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
+				Look.text(self, rr.position + Vector2(76, 58), "%d 块领地, 合同%s, 每月交 %.1f 金币、%d 个兵" % [w.lands_of(v).size(), Feudal.CONTRACTS[v.contract], inc.paid_gold, inc.paid_levy], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
 				var o: int = v.opinion_of(me).total
 				Look.text(self, rr.position + Vector2(rr.size.x - 130, 44), "好感 %+d" % o, 19, Look.GREEN if o > 0 else (Look.RED if o < 0 else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 	func _county_panel() -> void:
@@ -3326,8 +5487,8 @@ class Root:
 		draw_line(Vector2(0, 150), Vector2(r.size.x, 150), Look.GOLD_DIM, 2.0)
 		_shield(Rect2(28, 26, 80, 96), c.holder)
 		Look.text(self, Vector2(130, 68), c.name, 44, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 370)
-		Look.text(self, Vector2(132, 102), "伯爵领 · 属于%s公国" % w.duchy_of(c).name, 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-		Look.text(self, Vector2(132, 128), "%s王国 · %s帝国 (按法理)" % [w.kingdom_of(c).name, w.empire.name], 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, Vector2(132, 102), "%s公国的伯爵领" % w.duchy_of(c).name, 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, Vector2(132, 128), "%s王国, %s帝国 (按法理)" % [w.kingdom_of(c).name, w.empire.name], 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		Look.text_center(self, Rect2(r.end.x - 52, 14, 38, 38), "✕", 24, Look.TEXT if hot(Rect2(r.end.x - 52, 14, 38, 38)) else Look.TEXT_DIM, "sans")
 		# 主人
 		var y := 200.0
@@ -3353,11 +5514,14 @@ class Root:
 		y = 410.0
 		draw_line(Vector2(30, y - 30), Vector2(r.size.x - 30, y - 30), Color(Look.GOLD_DIM, 0.5), 1.0)
 		Look.text(self, Vector2(40, y), "这块领地", 20, Look.GOLD)
+		Look.text(self, Vector2(136, y), "%s, 信%s" % [Cultures.culture_name(c.folk), Rites.rite_name(c.rite)], 16, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 256, "sans")
+		Look.text(self, Vector2(400, y), "民心 %+d" % int(c.mood), 19, Look.GREEN if c.mood >= 5.0 else (Look.RED if c.mood < 0.0 else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		var wf := w.warfare
-		Look.text(self, Vector2(40, y + 34), "%d 平方公里 · %s · 城墙 %d 级 · 守军 %d/%d" % [c.area_km2, "靠海" if c.coastal else "不靠海", wf.fort(c), int(c.garrison), int(wf.max_garrison(c))], 19, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
+		Look.text(self, Vector2(40, y + 32), "%d 平方公里, %s%s, 城墙 %d 级, 守军 %d/%d" % [c.area_km2, Land.terrain(c).name, ", 靠海" if c.coastal else "", wf.fort(c), int(c.garrison), int(wf.max_garrison(c))], 18, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
+		Look.text(self, Vector2(40, y + 60), "%s, 繁荣 %d, 掌控 %d, 每月 %.1f 金币、%d 个兵" % ["、".join(c.places.map(func(x: Dictionary) -> String: return Land.LEVELS[Land.level(x)])), int(c.prosper), int(c.control), c.out.gold, c.out.levy], 18, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
 		var war_line := ""
 		if c.occupier != "" and w.people.has(c.occupier):
-			war_line = "被%s占领了 (不出钱、不出兵)" % hud._side_name(c.occupier)
+			war_line = "被%s占领了" % hud._side_name(c.occupier)
 		if wf.sieges.has(c.id):
 			var sg: Dictionary = wf.sieges[c.id]
 			war_line += ("; " if war_line != "" else "") + "正在被%s围城: %d%%" % [hud._side_name(sg.by), int(100.0 * sg.progress / wf.siege_needed(c))]
@@ -3367,7 +5531,7 @@ class Root:
 		for n in c.neighbors:
 			names.append(w.by_id[n].name)
 		var nb := "挨着: " + ("、".join(names) if not names.is_empty() else "没有 (是个岛)")
-		draw_multiline_string(Look.font("sans"), Vector2(40, y + 68), nb, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, 19, 4, Look.TEXT)
+		draw_multiline_string(Look.font("sans"), Vector2(40, y + 88), nb, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, 17, 2, Look.TEXT_DIM)
 		# 同一个公国里的领地
 		y = 600.0
 		draw_line(Vector2(30, y - 30), Vector2(r.size.x - 30, y - 30), Color(Look.GOLD_DIM, 0.5), 1.0)
@@ -3384,7 +5548,8 @@ class Root:
 			Look.text(self, Vector2(220, ly), w.realm_name(d.holder), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			row += 1
 		# 下面的按钮
-		_wide_button(Rect2(40, 890, 480, 50), "看看整个%s" % w.realm_name(c.holder), false)
+		_wide_button(Rect2(40, 890, 234, 50), "看整个%s" % w.realm_name(c.holder), false)
+		_wide_button(Rect2(286, 890, 234, 50), "聚落和建筑", false)
 		if hud.player_id == "":
 			_wide_button(Rect2(40, 960, 480, 56), "玩这个人: %s" % lord.name, true)
 		elif hud.player_id == c.lord:
@@ -3400,26 +5565,22 @@ class Root:
 
 	# ---- 操作说明 ----
 	func _help() -> void:
-		var r := Rect2(560, 90, 800, 820)
+		var r := Rect2(560, 180, 800, 640)
 		Look.panel(self, r)
 		Look.text_center(self, Rect2(r.position.x, r.position.y + 14, r.size.x, 44), "操作说明", 30, Look.GOLD)
 		var lines := [
-			"鼠标左键点领地: 看这块领地 (左边弹出窗口)",
-			"鼠标拖地图 (左键、右键、中键都行) 或者 W A S D / 方向键: 移动地图",
-			"鼠标滚轮 (或者触控板两指捏): 放大缩小; 放大了能看到每块领地的名字",
-			"空格: 暂停 / 继续      + -: 快一档 / 慢一档      1～5: 直接换速度",
-			"右下角圆按钮: 换地图模式 (国家、公国、王国、帝国、家族)",
-			"左下角盾牌: 看你的国家      Esc: 关窗口      F1: 这个说明",
-			"",
-			"点左下角的头像: 看你玩的这个人 (人物窗口)",
-			"人物窗口下面的按钮: 说亲、教育 (请老师)、互动 (送礼、收回领地、关大牢、宣战)",
-			"右边一列第一个「领地」: 你的直辖领地、封臣, 把领地封出去; 第二个「军队」: 征兵、解散",
-			"点地图上自己的军队选中它, 再右键点一块地, 军队就走过去 (隔海会坐船)",
-			"右边一列第四个「议会」: 大臣和他们干的活; 第五个「阴谋」: 暗杀、拉拢、秘密、把柄",
-			"右下角「≡」: 存档、读档、退出; 开局前横幅下面的「开局设置」",
-			"上方正中的小图标是提醒 (孩子没老师、有人该结婚了……), 点了直接去办",
-			"左下角最右边「决议」: 建立公国、王国 (别人拿着就是篡夺)、排解压力; 正中间弹出的事件选一个办法",
-			"做好了第 1–8 块 (第一阶段); 议会、宫廷这些还没有, 点那些按钮会提示「以后才有」。",
+			"点领地: 看这块领地",
+			"拖动, 或者 W A S D: 移动地图",
+			"滚轮: 放大缩小",
+			"空格: 暂停 / 继续",
+			"数字键 1 到 5, 或者 + -: 换速度",
+			"点自己的军队, 再右键点一块地: 军队走过去",
+			"点左下角头像: 你的人物窗口 (说亲、教育)",
+			"别人的人物窗口里「互动」: 送礼、宣战、暗杀、关大牢",
+			"右边一列: 领地、军队、议会、阴谋",
+			"左下角右边两个: 决议、活动",
+			"右下角「≡」: 存档、读档、退出",
+			"Esc: 关窗口",
 		]
 		for i in lines.size():
 			Look.text(self, Vector2(r.position.x + 40, r.position.y + 96 + i * 44), lines[i], 19, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, "sans")
@@ -3438,8 +5599,11 @@ class Root:
 			var cm: Person = w.people.get(ha.commander)
 			lines = ["%s的军队: %d 人" % [hud._side_name(owner.id), int(wf.soldiers(ha))], hud._army_status(ha),
 					"带兵: %s" % (("%s (军事 %d)" % [cm.name, cm.skill("martial", hud.clock.day)]) if cm != null else "没有")]
-			if ha.owner == hud.player_id:
-				lines.append("点一下选中, 再右键点一块地让它走过去")
+			for x in w.troops.summary(ha):
+				lines.append("%s %d" % x)
+			var kn := w.troops.knights_in(ha).size()
+			if kn > 0:
+				lines.append("骑士 %d 个" % kn)
 		elif hud.hover_index == 0:
 			return
 		else:
@@ -3451,6 +5615,10 @@ class Root:
 				lines.append("(%s %s的封臣)" % [w.title_of(liege), liege.name])
 			if c.occupier != "" and w.people.has(c.occupier):
 				lines.append("被%s占领了" % hud._side_name(c.occupier))
+			if hud.map.mode == MapView.Mode.CULTURE:
+				lines.append(Cultures.culture_name(c.folk))
+			if hud.map.mode == MapView.Mode.TERRAIN:
+				lines.append(Land.terrain(c).name + (", 路 %d 级" % int(c.trade.road) if int(c.trade.road) > 0 else ""))
 			if wf.sieges.has(c.id):
 				lines.append("正在被围城: %d%%" % int(100.0 * wf.sieges[c.id].progress / wf.siege_needed(c)))
 			if hud.map.selected_army >= 0 and wf.armies.has(hud.map.selected_army):
@@ -3486,6 +5654,12 @@ class Root:
 		draw_rect(Rect2(0, 0, 1920, 1080), Color(0, 0, 0, 0.45))
 		if hud.popup.kind == "birth":
 			_birth_popup()
+			return
+		if hud.popup.kind == "rite_name":
+			_rite_popup()
+			return
+		if hud.popup.kind == "house_name":
+			_house_popup()
 			return
 		if hud.popup.kind == "menu":
 			_menu_popup()
@@ -3598,7 +5772,7 @@ class Root:
 		var f := Look.font("sans")
 		draw_multiline_string(f, Vector2(x, r.position.y + 150), st.text, HORIZONTAL_ALIGNMENT_LEFT, tw, 22, 12, Look.TEXT)
 		var n: int = st.options.size()
-		Look.text(self, Vector2(r.position.x + 60, hud.story_option_rect(0, n).position.y - 16), "你怎么办? (鼠标指着看后果; 也可以按数字键 1～%d)" % n, 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, Vector2(r.position.x + 60, hud.story_option_rect(0, n).position.y - 16), "你怎么办?", 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		for i in n:
 			var br := hud.story_option_rect(i, n)
 			var o: Dictionary = st.options[i]
@@ -3624,13 +5798,10 @@ class Root:
 		var editable := hud.player_id == ""
 		Look.panel(self, r, Color(0.07, 0.075, 0.09, 1.0))
 		Look.text_center(self, Rect2(r.position.x, r.position.y + 20, r.size.x, 56), "开局设置", 34, Look.GOLD)
-		Look.text_center(self, Rect2(r.position.x, r.position.y + 70, r.size.x, 30),
-				"不改就照默认的玩 (写着「默认」的那个); 开始以后不能改" if editable else "游戏开始以后不能改, 只能看", 16, Look.TEXT_DIM, "sans")
 		for i in Rules.LIST.size():
 			var rule: Array = Rules.LIST[i]
 			var y: float = r.position.y + 120 + i * 125
 			Look.text(self, Vector2(r.position.x + 30, y + 22), rule[1], 22, Look.GOLD)
-			Look.text(self, Vector2(r.position.x + 30, y + 44), rule[2], 14, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 60, "sans")
 			for j in rule[3].size():
 				var br := hud._rule_option(i, j)
 				var on: bool = w.rules[rule[0]] == rule[3][j][0]
@@ -3655,11 +5826,11 @@ class Root:
 					_wide_button(hud._menu_button(i), names[i], i == 0)
 				var iron: bool = hud.world.rules.ironman == "on"
 				Look.text_center(self, Rect2(r.position.x, hud._menu_button(5).position.y + 10, r.size.x, 30),
-						"铁人模式: 每半年和退出时自动存档, 不能自己存、读" if iron else "每年 1 月 1 日自动存一次档 (读档里叫「自动存档」)", 16, Look.TEXT_DIM, "sans")
+						"铁人模式, 自动存档" if iron else "每年自动存一次档", 16, Look.TEXT_DIM, "sans")
 			"save", "load":
 				if pop.view == "save":
 					_wide_button(Rect2(r.position + Vector2(495, 110), Vector2(175, 52)), "存新的档", true)
-					Look.text(self, r.position + Vector2(30, 205), "或者盖掉一个旧存档 (点两次):", 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+					Look.text(self, r.position + Vector2(30, 205), "盖掉旧存档", 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				var saves: Array = pop.get("saves", [])
 				if saves.is_empty():
 					Look.text_center(self, Rect2(r.position.x, hud._menu_row(0).position.y + 10, r.size.x, 40), "还没有存档", 20, Look.TEXT_DIM, "sans")
@@ -3670,10 +5841,42 @@ class Root:
 					draw_rect(rr, Color(0.3, 0.1, 0.08) if armed else (Color(0.13, 0.12, 0.1) if hot(rr) else Color(0.09, 0.095, 0.11)))
 					draw_rect(rr, Look.RED if armed else (Look.GOLD if hot(rr) else Color(Look.GOLD_DIM, 0.4)), false, 1.5)
 					Look.text(self, rr.position + Vector2(16, 24), s.label + ("  (再点一次确定)" if armed else ""), 19, Look.RED if armed else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 32, "sans")
-					Look.text(self, rr.position + Vector2(16, 47), "%s · 游戏里 %s · 存于 %s" % [s.who, GameDate.text(s.day), s.saved_at.replace("T", " ").left(16)], 14, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 32, "sans")
+					Look.text(self, rr.position + Vector2(16, 47), "%s, %s, 存于 %s" % [s.who, GameDate.text(s.day), s.saved_at.replace("T", " ").left(16)], 14, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 32, "sans")
 				_wide_button(hud._menu_back(), "返回", false)
 
 	# ---- 正中间的窗口: 你的孩子出生了, 给孩子起名 ----
+	func _rite_popup() -> void:
+		var r := BIRTH
+		var id: String = hud.popup.rite
+		Look.panel(self, r, Color(0.07, 0.075, 0.09, 1.0))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 84)), Color(Rites.color(id), 0.35))
+		Icons.draw(self, Rites.icon(id), r.position + Vector2(60, 42), 50, Look.GOLD)
+		Look.text_center(self, Rect2(r.position.x, r.position.y + 14, r.size.x, 56), "你立了新教派", 34, Look.GOLD)
+		var info := Rites.info(id)
+		var lines := []
+		for k in Rites.DOCTRINES:
+			lines.append("%s: %s" % [Rites.DOCTRINES[k].name, Rites.option_name(k, info.doctrines[k])])
+		lines.append("信条: " + "、".join(info.tenets.map(func(t: String) -> String: return Rites.TENETS[t].name)))
+		lines.append("跟%s差 %d%%%s" % [Rites.rite_name(info.parent), int(info.divergence), ["", ", 别人当你是异端", ", 成了新信仰"][Rites.level(id)]])
+		for i in lines.size():
+			Look.text(self, r.position + Vector2(60, 140 + i * 38), lines[i], 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 120, "sans")
+		Look.text(self, r.position + Vector2(40, 480), "给教派起个名字 (最多 %d 个字)" % NAME_MAX, 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		_wide_button(NAME_OK, "就叫这个", true)
+
+	func _house_popup() -> void:
+		var r := BIRTH
+		var w := hud.world
+		var h: Dictionary = w.houses[hud.popup.house]
+		Look.panel(self, r, Color(0.07, 0.075, 0.09, 1.0))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 84)), Color(h.color, 0.35))
+		Look.text_center(self, Rect2(r.position.x, r.position.y + 14, r.size.x, 56), "你自立门户了", 34, Look.GOLD)
+		Icons.arms(self, Rect2(r.position + Vector2(60, 130), Vector2(110, 126)), int(h.design) % Icons.DESIGNS, h.color, Icons.charge_color(h.color, int(h.design)))
+		var lines := ["家长: 你", "族人: %d 个" % w.house_members(h.id).size(), "还是%s的人" % w.dynasties.dyn_name(w.dynasties.dyn_of(h.id)), "威望 +%d" % int(Dynasties.BRANCH_PRESTIGE)]
+		for i in lines.size():
+			Look.text(self, r.position + Vector2(210, 156 + i * 38), lines[i], 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 260, "sans")
+		Look.text(self, r.position + Vector2(40, 480), "给家族起个名字 (最多 %d 个字)" % NAME_MAX, 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		_wide_button(NAME_OK, "就叫这个", true)
+
 	func _birth_popup() -> void:
 		var w := hud.world
 		var e: Dictionary = hud.popup.event
@@ -3699,12 +5902,12 @@ class Root:
 		for i in lines.size():
 			var col := Look.RED if lines[i].ends_with("去世了。") else Look.TEXT
 			Look.text(self, r.position + Vector2(190, 140 + i * 36), lines[i], 19, col, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 220, "sans")
-		Look.text(self, r.position + Vector2(40, 314), "给%s起个名字: 点一个, 或者在下面自己写" % ("她" if baby.female else "他"), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, r.position + Vector2(40, 314), "给%s起个名字" % ("她" if baby.female else "他"), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		var names: Array = hud.popup.names
 		for i in names.size():
 			var nr := hud._name_rect(i)
 			_wide_button(nr, names[i], i == 0)
-		Look.text(self, r.position + Vector2(40, 480), "自己起名 (最多 %d 个字; 什么都不写直接按回车, 就用第一个):" % NAME_MAX, 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, r.position + Vector2(40, 480), "自己起名 (最多 %d 个字)" % NAME_MAX, 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		_wide_button(NAME_OK, "就叫这个", false)
 
 	func _toast() -> void:

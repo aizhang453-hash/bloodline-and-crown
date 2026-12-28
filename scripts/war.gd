@@ -4,12 +4,17 @@ extends RefCounted
 ## 数字按我们的小地图缩小 (宣战花的威望大约是三代的四分之一), 试玩再调。打仗的过程 (军队、打仗、围城、战争分数) 在 Warfare。
 
 # ---- 宣战理由 (三代叫 casus belli) ----
-const CB_NAMES := {"claim": "宣称", "de_jure": "法理", "conquest": "征服", "holy": "圣战", "independence": "独立", "punitive": "讨伐"}
-const CB_ICONS := {"claim": "decree", "de_jure": "coronet", "conquest": "swords", "holy": "cross", "independence": "banner", "punitive": "torch"}
+const CB_NAMES := {"claim": "宣称", "de_jure": "法理", "conquest": "征服", "holy": "圣战", "independence": "独立", "punitive": "讨伐", "vassalize": "称臣", "rescue": "营救",
+	"f_liberty": "造反", "f_independence": "造反", "f_claimant": "造反", "peasants": "农民起义"}
+const REVOLTS := ["f_liberty", "f_independence", "f_claimant"]   # 派系的内战 (第 11 块, 见 Factions)
+const CB_ICONS := {"claim": "decree", "de_jure": "coronet", "conquest": "swords", "holy": "cross", "independence": "banner", "punitive": "torch", "vassalize": "coronet", "rescue": "helmet",
+	"f_liberty": "torch", "f_independence": "torch", "f_claimant": "torch", "peasants": "torch"}
 const CB_DESCS := {
 	"claim": "对这块地 (或者这个王位) 有继承权的人去要回来。赢了归他; 输了宣称就没了",
 	"de_jure": "这块地本来属于你手里的公国, 去要回来。赢了归你; 输了赔钱",
-	"conquest": "信北欧旧神的维京人可以直接抢别人的地。赢了归你; 平局丢威望; 输了赔钱",
+	"conquest": "不用理由, 直接抢别人的地。赢了归你; 平局丢威望; 输了赔钱",
+	"vassalize": "逼挨着你的小国听你的。赢了他当你的封臣, 地还是他管; 输了赔钱",
+	"rescue": "你家里的人关在他的大牢里, 去救出来。赢了都放; 输了赔钱",
 	"holy": "信仰不同, 打圣战抢他的地。赢了归你; 输了赔钱",
 	"independence": "封臣起兵, 不再听国王的。赢了自立为王; 输了被国王关起来",
 	"punitive": "带兵去教训他。赢了他赔钱、你涨威望; 输了你赔钱",
@@ -28,11 +33,16 @@ const COST_CONQUEST := 10.0          # 一块地: 10 + 自己每块地 2.5 (三�
 const COST_CONQUEST_PER_OWN := 2.5
 const COST_CONQUEST_DUCHY := 25.0    # 一个公国: 25 + 自己每块地 5
 const COST_CONQUEST_DUCHY_PER_OWN := 5.0
-const COST_HOLY := 25.0              # 一块地 (三代花虔诚; 第 13 块有了虔诚再改)
-const COST_HOLY_DUCHY := 50.0
+const COST_HOLY := 50.0              # 圣战花虔诚: 一块地 (我们定的)
+const COST_HOLY_DUCHY := 100.0
 const COST_INDEPENDENCE := 50.0
 const COST_PUNITIVE := 25.0
+const COST_VASSALIZE := 50.0         # 逼人称臣 (第 12 块的技能): 50 + 他每块地 10 (我们定的)
+const COST_VASSALIZE_PER := 10.0
+const VASSALIZE_MAX := 5             # 他最多几块地, 而且不到你的一半
+const COST_RESCUE := 25.0
 const TRUCE_YEARS := 5
+const HOSTAGE_BREAK := 100.0         # 自家孩子在他那里当人质还打他: 多丢的威望 (第 10 块)
 const TRUCE_BREAK := 100.0           # 停战期间硬要打: 多丢的威望 (大家对你好感 -20, 三年)
 
 # ---- 军队 ----

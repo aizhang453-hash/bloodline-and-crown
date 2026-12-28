@@ -12,8 +12,8 @@ signal county_hovered(index: int)
 signal county_right_clicked(index: int)   # 右键点 (选中了军队时: 走过去)
 signal army_clicked(id: int)
 
-enum Mode { REALM, DUCHY, KINGDOM, EMPIRE, HOUSE }
-const MODE_NAMES := ["国家", "公国", "王国", "帝国", "家族"]
+enum Mode { REALM, DUCHY, KINGDOM, EMPIRE, HOUSE, FAITH, TERRAIN, CULTURE }
+const MODE_NAMES := ["国家", "公国", "王国", "帝国", "家族", "宗教", "地形", "文化"]
 const SHIELD_ZOOM := 0.55      # 放大到这么大才画纹章 (再远只看国家, 跟三代的「纸地图」一样)
 const SHIELD_PX := 30.0        # 纹章在屏幕上多大
 const KINGDOM_COLORS := {"england": "a8433a", "scotland": "3d6299", "wales": "418a4b", "ireland": "c4a24c",
@@ -159,6 +159,15 @@ func refresh_colors() -> void:
 				var r2: Dictionary = world.realm_of(c)
 				col = house_color(world.people[c.lord].house)
 				group = r2.index
+			Mode.FAITH:
+				group = world.church.all_rites().find(c.rite) + 1
+				col = Rites.color(c.rite)
+			Mode.CULTURE:
+				group = Cultures.START.keys().find(c.folk) + 1
+				col = Color(Cultures.START[c.folk].color)
+			Mode.TERRAIN:
+				group = Land.TERRAIN.keys().find(c.terrain) + 1
+				col = Color(Land.terrain(c).color)
 			_:
 				group = 1
 				col = EMPIRE_COLOR
@@ -198,6 +207,16 @@ func occupier_color(c: Dictionary) -> Color:
 
 
 ## 军队的小牌子在屏幕上的位置 (屏幕坐标)
+## 出门的人在哪 (在两块地中间)
+func traveller_pos(p: Person) -> Vector2:
+	var j := p.journey
+	var here: String = j.at if world.by_id.has(j.at) else Activities.ROME_GATE
+	var from: Vector2 = world.by_id[here].seat
+	if j.path.is_empty() or not world.by_id.has(j.path[0][0]) or not world.by_id.has(j.at):
+		return from
+	return from.lerp(world.by_id[j.path[0][0]].seat, clampf(float(j.leg) / maxf(1.0, float(j.path[0][1])), 0.0, 1.0))
+
+
 func army_rect(a: Dictionary) -> Rect2:
 	var c := map_to_screen(world.warfare.army_pos(a))
 	return Rect2(c - Vector2(ARMY_PX.x / 2.0, ARMY_PX.y / 2.0 - 18.0), ARMY_PX)
@@ -330,6 +349,15 @@ class MapOverlay:
 		var w := view.world
 		for ring in w.coastline:
 			draw_polyline(ring, Color(0.12, 0.1, 0.07, 0.75), 1.3 / z, true)
+		if view.mode == MapView.Mode.TERRAIN:  # 路画在地形地图上: 越好越粗 (第 15 块第二版)
+			for k in w.trade.roads:
+				var lv := int(w.trade.roads[k].lv)
+				if lv > 0:
+					var ds: PackedStringArray = k.split("|")
+					var a: Vector2 = w.trade.hub(ds[0]).seat
+					var b: Vector2 = w.trade.hub(ds[1]).seat
+					draw_line(a, b, Color(0.2, 0.13, 0.08, 0.85), (2.5 + lv * 1.2) / z, true)
+					draw_line(a, b, Color(0.93, 0.85, 0.66, 0.95), (1.0 + lv * 0.8) / z, true)
 		var font := Look.font("map")
 		var show_counties := z >= 1.0
 		if show_counties:
@@ -378,6 +406,42 @@ class MapOverlay:
 			draw_circle(pts[pts.size() - 1], 6 * k, Color(0.95, 0.85, 0.4, 0.95))
 		for a in wf.armies.values():
 			_army(a, z)
+		_travellers(z)
+
+	## 出门的人 (第 18 块): 你自己, 和跟你去同一个活动的人; 办活动的地方画一个小图标
+	func _travellers(z: float) -> void:
+		var w := view.world
+		var m := w.me()
+		if m == null:
+			return
+		var k := 1.0 / z
+		var a := w.activities.current(m)
+		var who := [m]
+		if not a.is_empty():
+			if w.by_id.has(a.place):
+				var spot: Vector2 = w.by_id[a.place].seat
+				draw_circle(spot, 19 * k, Color(0.08, 0.08, 0.09, 0.92))
+				draw_arc(spot, 19 * k, 0, TAU, 28, Icons.GOLD, 2.0 * k, true)
+				Icons.draw(self, Activities.KINDS[a.kind].icon, spot, 26 * k, Icons.GOLD)
+			for id in w.activities.members(a):
+				if id != m.id:
+					who.append(w.people[id])
+		for p in who:
+			if p.journey.is_empty() or not p.journey.has("act") or p.journey.path.is_empty():
+				continue
+			var at := view.traveller_pos(p)
+			if p == m:
+				var last := at
+				for e in p.journey.path:
+					if not w.by_id.has(e[0]):
+						break
+					_dashed(last, w.by_id[e[0]].seat, Color(0.95, 0.9, 0.75, 0.9), 2.5 * k, 8.0 * k)
+					last = w.by_id[e[0]].seat
+			var r := (15.0 if p == m else 11.0) * k
+			draw_circle(at, r, Color(0.08, 0.08, 0.09, 0.95))
+			draw_circle(at, r * 0.82, view.house_color(p.house) if p.house != "" else Color("6a6e78"))
+			Icons.draw(self, "bust", at, r * 1.25, Icons.PARCHMENT)
+			draw_arc(at, r, 0, TAU, 24, Icons.GOLD if p == m else Color(0.6, 0.55, 0.45), 2.0 * k, true)
 
 	func _dashed(a: Vector2, b: Vector2, col: Color, width: float, dash: float) -> void:
 		var d := a.distance_to(b)
@@ -466,7 +530,16 @@ class MapOverlay:
 	## 按地图模式把领地分组 (国家 / 公国 / 王国 / 帝国), 每组的名字写在中间
 	func _groups() -> Array:
 		var w := view.world
+		if view.mode == MapView.Mode.TERRAIN:
+			return []  # 地形东一块西一块, 不写字, 鼠标指着看
 		var groups := {}
+		var rites := {}  # 每个王国里各个教派 (文化) 有几块地
+		var what := "folk" if view.mode == MapView.Mode.CULTURE else "rite"
+		if view.mode in [MapView.Mode.FAITH, MapView.Mode.CULTURE]:
+			for c in w.counties:
+				var k: String = w.duchy_of(c).kingdom
+				rites[k + c[what]] = int(rites.get(k + c[what], 0)) + 1
+				rites[k] = int(rites.get(k, 0)) + 1
 		for c in w.counties:
 			var key: String
 			var text: String
@@ -484,18 +557,31 @@ class MapOverlay:
 					var lord: Person = w.people[c.lord]
 					key = lord.house
 					text = w.house_name(lord.house)
+				MapView.Mode.FAITH, MapView.Mode.CULTURE:
+					# 一个王国写一次; 在这个王国里占少数的, 一个公国写一次 (不然名字落到别人的地上)
+					var k: String = w.duchy_of(c).kingdom
+					key = c[what] + ":" + (k if rites[k + c[what]] * 2 > rites[k] else c.duchy)
+					text = Rites.rite_name(c.rite) if what == "rite" else Cultures.culture_name(c.folk)
 				_:
 					key = "empire"
 					text = w.empire.name
 			if not groups.has(key):
-				groups[key] = {"text": text, "area": 0.0, "sum": Vector2.ZERO, "min": Vector2(INF, INF), "max": -Vector2(INF, INF)}
+				groups[key] = {"text": text, "area": 0.0, "sum": Vector2.ZERO, "spots": [], "min": Vector2(INF, INF), "max": -Vector2(INF, INF)}
 			var g: Dictionary = groups[key]
 			var px := float(c.area_km2) / (w.km_per_px * w.km_per_px)
 			g.area += px
 			g.sum += c.center * px
+			g.spots.append(c.center)
 			g.min = g.min.min(Vector2(c.rect.position))
 			g.max = g.max.max(Vector2(c.rect.end))
 		var out := []
 		for g in groups.values():
-			out.append({"text": g.text, "area": g.area, "pos": g.sum / g.area, "width": (g.max - g.min).x})
+			var pos: Vector2 = g.sum / g.area
+			if view.mode in [MapView.Mode.FAITH, MapView.Mode.CULTURE]:  # 教派的地东一块西一块, 名字写在离正中最近的自己的地上
+				var best: Vector2 = g.spots[0]
+				for s in g.spots:
+					if s.distance_squared_to(pos) < best.distance_squared_to(pos):
+						best = s
+				pos = best
+			out.append({"text": g.text, "area": g.area, "pos": pos, "width": (g.max - g.min).x})
 		return out

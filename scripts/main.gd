@@ -141,12 +141,56 @@ func handle_events(events: Array) -> void:
 				var p: Person = world.people[e.person]
 				if not e.was_ruler and e.person != hud.player_id and _mine(p):
 					hud.notify("你的家人%s%s, 享年 %d 岁" % [p.name, e.get("cause", "") if e.get("cause", "") != "" else "去世了", p.age(e.day)])
-			"war", "war_end", "battle", "siege", "ally_call", "peace_offer", "realm_gone", "independent", "crowned", "army_lost", "reinforce":
+			"war", "war_end", "battle", "siege", "ally_call", "peace_offer", "realm_gone", "independent", "crowned", "vassalized", "army_lost", "reinforce":
 				map_changed = _on_war_event(e) or map_changed
-			"scheme_ready", "scheme_revealed", "scheme_failed", "murder", "sway", "exposed", "blackmail", "blackmail_ask":
+			"scheme_ready", "scheme_revealed", "scheme_failed", "murder", "abduct", "martyr", "sway", "exposed", "blackmail", "blackmail_ask", \
+					"seduce", "seduce_ask", "dumped", "affair_found", "child_ask", "secret_child":
 				_on_scheme_event(e)
+				_on_love_event(e)
 			"story", "mental_break", "title", "danelaw_ask":
 				map_changed = _on_story_event(e) or map_changed
+			"faction_new", "faction_join", "faction_end", "ultimatum":
+				map_changed = _on_faction_event(e) or map_changed
+			"converted", "county_rite", "divorce", "concubine", "baptism_ask", "rite_founded", "heresy", "excommunicated", "absolved", "pilgrim", "pilgrim_back":
+				_on_faith_event(e)
+				map_changed = true
+			"act_ask", "act_begin", "act_end", "act_cancel", "act_home", "fair_missed":
+				_on_act_event(e)
+				map_changed = true
+			"band_ask", "band_left":
+				_on_band_event(e)
+			"guest", "guest_left", "hostage", "hostage_home", "court_left":
+				_on_court_event(e)
+			"perk_point", "foretold", "life_scheme", "pact", "pact_ask":
+				_on_life_event(e)
+			"map_changed", "county_culture":
+				map_changed = true
+				if e.has("county") and _in_my_realm(world.by_id[e.county].holder):
+					hud.notify("%s的人现在是%s了" % [world.by_id[e.county].name, Cultures.culture_name(world.by_id[e.county].folk)])
+			"culture_news":
+				if hud.me() != null and hud.me().culture == e.culture:
+					hud.notify(e.text)
+			"house_news":
+				hud.notify(e.text)
+			"branch":
+				var bp: Person = world.people[e.person]
+				if hud.me() != null and e.person != hud.player_id and world.dynasties.same(bp.house, hud.me().house):
+					hud.notify("%s自立门户: %s" % [bp.name, world.house_name(e.house)])
+				map_changed = true
+			"tongue":
+				if e.person == hud.player_id:
+					hud.notify(e.text)
+			"road":
+				if hud.player != "" and e.realm == hud.player:
+					hud.notify(e.text)
+			"link_lost":
+				hud.notify("%s和%s的市场连不上了" % [world.duchies[e.a].name, world.duchies[e.b].name])
+			"built", "founded":
+				var c: Dictionary = world.by_id[e.county]
+				if e.payer == hud.player_id or c.lord == hud.player_id:
+					hud.notify(e.text)
+					if hud.window.get("kind", "") == "land" and hud.window.get("county", "") == e.county:
+						hud._open_land(e.county, int(hud.window.tab))
 			"council_left":
 				hud.notify("%s不再是你的%s了 (%s), 位子空着" % [world.people[e.person].name, e.seat, e.why])
 			"council_done":
@@ -169,6 +213,11 @@ func _on_war_event(e: Dictionary) -> bool:
 			var text := "%s向%s宣战 (%s: %s)" % [hud._side_name(att.id), hud._side_name(def.id), War.cb_name(e.cb), e.label]
 			if e.defender == me:
 				clock.paused = true
+				if e.cb in War.REVOLTS or e.cb == "peasants":
+					hud.show_popup({"kind": "info", "icon": "torch", "bad": true, "title": "农民起义了" if e.cb == "peasants" else "打内战了",
+							"lines": ["带头的是%s (%s)。" % [att.name, e.label], "造反的人不再给你交钱交兵。" if e.cb != "peasants" else "他们聚起了一支农民军。",
+								"打开右边一列的「军队」征兵。"]})
+					return true
 				hud.show_popup({"kind": "info", "icon": "swords", "bad": true, "title": "%s向你宣战了" % att.name,
 						"lines": ["%s %s向你宣战。" % [world.title_of(att), att.name], "理由: %s (%s)" % [War.cb_name(e.cb), e.label],
 						"打开右边一列的「军队」征兵; 右上角的小图标是这场仗。"]})
@@ -185,9 +234,13 @@ func _on_war_event(e: Dictionary) -> bool:
 				var won: bool = (e.result == "attacker" and mine_side == 1) or (e.result == "defender" and mine_side == -1) or (e.result == "bought" and mine_side == 1)
 				var lost: bool = (e.result == "attacker" and mine_side == -1) or (e.result == "defender" and mine_side == 1) or (e.result == "bought" and mine_side == -1)
 				var lines := [text]
+				if war.get("baptize", false):
+					var loser: Person = world.people[war.defender if e.result == "attacker" else war.attacker]
+					lines.append("%s受洗了, 改信了%s。" % ["你" if loser.id == me else loser.name, Rites.rite_name(loser.own_rite())])
 				if not e.gained.is_empty():
 					lines.append("拿到: " + "、".join(e.gained.map(func(id: String) -> String: return world.by_id[id].name)))
-				lines.append("停战 5 年。")
+				if int(e.get("truce", 0)) > 0:
+					lines.append("停战 %d 年。" % int(e.truce))
 				clock.paused = true
 				hud.show_popup({"kind": "info", "icon": "crown" if won else "banner", "bad": lost,
 						"title": "打赢了" if won else ("打输了" if lost else "仗打完了"), "lines": lines})
@@ -199,8 +252,16 @@ func _on_war_event(e: Dictionary) -> bool:
 			if involved or _in_war_with_me(e.winner) or _in_war_with_me(e.loser):
 				var text := "在%s打了一仗: %s赢了 (死了 %d 人), %s输了 (死了 %d 人)%s" % [world.by_id[e.loc].name, hud._side_name(e.winner), e.lost_w, hud._side_name(e.loser), e.lost_l, ", 全军覆没" if e.wiped else ""]
 				for id in e.captured:
-					text += "; %s被抓了" % world.people[id].name
+					if not _is_foe_knight(e, id):
+						text += "; %s被抓了" % world.people[id].name
 				hud.notify(text)
+				var k: Dictionary = e.get("knights", {}).get(me, {})
+				var parts := []
+				for x in [["dead", "战死"], ["hurt", "受伤"]]:
+					if not k.get(x[0], []).is_empty():
+						parts.append("、".join(k[x[0]].map(func(id: String) -> String: return world.people[id].name)) + x[1])
+				if not parts.is_empty():
+					hud.notify("你的骑士: " + "; ".join(parts))
 		"siege":
 			var c: Dictionary = world.by_id[e.county]
 			if e.by == me or e.from == me or _in_war_with_me(e.by):
@@ -217,7 +278,7 @@ func _on_war_event(e: Dictionary) -> bool:
 			var s: int = e.side
 			clock.paused = true
 			hud.show_popup({"kind": "ask", "icon": "rings", "title": "%s请你帮忙打仗" % leader.name,
-					"lines": ["%s (%s)" % [hud._war_title(war), War.cb_name(war.cb)], "你们是盟友, 他%s。" % ("要去打人" if s == 1 else "挨打了"),
+					"lines": ["%s (%s)" % [hud._war_title(war), War.cb_name(war.cb)], "%s, 他%s。" % ["他是你的家长" if e.get("kin", false) else "你们是盟友", "要去打人" if s == 1 else "挨打了"],
 						"不去的话他对你好感 %d (%d 年)。" % [War.DECLINE_ATTACK if s == 1 else War.DECLINE_DEFEND, 5 if s == 1 else 10]],
 					"yes": "去帮忙", "no": "不去",
 					"on_yes": func() -> void:
@@ -239,9 +300,16 @@ func _on_war_event(e: Dictionary) -> bool:
 							wf.end_war(war, "bought", clock.day, ev, int(e.price))
 						handle_events(ev),
 					"on_no": func() -> void: pass})
-		"realm_gone", "independent", "crowned":
+		"realm_gone", "independent", "crowned", "vassalized":
 			var text := ""
 			match e.type:
+				"vassalized":
+					text = "%s打输了, %s成了%s的封臣" % [world.people[e.person].name, e.name, world.people[e.to].name]
+					if e.person == me:
+						hud.sync_player()
+						clock.paused = true
+						hud.show_popup({"kind": "info", "icon": "coronet", "bad": true, "title": "你成了封臣",
+								"lines": ["%s现在归%s, 你的地还是你管。" % [e.name, world.people[e.to].name], "以后要给他交钱、出兵。"]})
 				"realm_gone":
 					text = "%s灭亡了" % e.name
 					if e.ruler == me:
@@ -261,11 +329,77 @@ func _on_war_event(e: Dictionary) -> bool:
 			return true
 		"reinforce":
 			var where: String = world.by_id[e.where].name if world.by_id.has(e.where) else ""
-			hud.notify("一支很大的夏季大军渡海来到%s, %s多了 %d 人" % [where if where != "" else "英格兰", world.realm_name(e.realm), e.men])
+			hud.notify("一支很大的夏季大军渡海来到%s, %s多了 %d 人" % [where if where != "" else "英格兰", world.realm_name(e.realm) if world.realms.has(e.realm) else "维京人", e.men])
 		"army_lost":
 			if e.owner == me:
 				hud.notify("你的军队在%s走散了 (在敌人地上掉了太多兵)" % world.by_id[e.loc].name)
 	return false
+
+
+## 别人的骑士被抓了 (不是你抓的) 不用说
+func _is_foe_knight(e: Dictionary, id: String) -> bool:
+	for owner in e.get("knights", {}):
+		if e.knights[owner].captured.has(id):
+			return owner != hud.player_id and e.winner != hud.player_id
+	return false
+
+
+## 活动 (第 18 块): 有人请你、开始了、散场了、到家了
+func _on_act_event(e: Dictionary) -> void:
+	var ac := world.activities
+	var m := hud.me()
+	if m == null:
+		return
+	match e.type:
+		"act_ask":
+			var a := ac.by_id(int(e.act))
+			if a.is_empty():
+				return
+			var h: Person = world.people[a.host]
+			var info: Dictionary = Activities.KINDS[a.kind]
+			clock.paused = true
+			hud.show_popup({"kind": "ask", "icon": info.icon, "title": "%s请你%s" % [h.name, {"feast": "赴宴", "hunt": "打猎", "blot": "去大祭", "fair": "去塔尔蒂大会"}[a.kind]],
+					"lines": ["在%s, 路上大约 %d 天, 办 %d 天。" % [ac.place_name(a), ceili(ac.trip_days(m, a.place)), int(info.days)], "压力 -%d。出门的时候不能带兵。" % int(Activities.calm(m, a.kind, false)),
+						"%s对你好感 %+d; 不去的话 -5 (三年)。" % [h.name, int(h.opinion_of(m).total)]],
+					"yes": "去", "no": "不去",
+					"on_yes": func() -> void:
+						if ac.by_id(int(a.id)).is_empty():
+							return
+						ac.join(m, a)
+						hud.toast("你上路了"),
+					"on_no": func() -> void: ac.decline(m, a, clock.day)})
+		"act_begin":
+			var a := ac.by_id(int(e.act))
+			if not a.is_empty() and a.kind != "pilgrim":
+				hud.notify("%s开始了, 来了 %d 个客人" % [Activities.KINDS[a.kind].name, a.guests.size()])
+		"act_end":
+			clock.paused = true
+			hud.show_popup({"kind": "info", "icon": Activities.KINDS[e.kind].icon, "title": "从%s回家" % e.place if e.kind == "pilgrim" else "%s散场了" % Activities.KINDS[e.kind].name, "lines": e.lines.slice(0, 7)})
+		"act_cancel":
+			if e.who.has(m.id) or e.host == m.id:
+				hud.notify("%s散了: %s" % [Activities.KINDS[e.kind].name, e.why])
+		"act_home":
+			hud.notify("你到家了")
+		"fair_missed":
+			hud.notify("去年没办成塔尔蒂大会, 威望 -%d" % int(Activities.FAIR_MISS))
+
+
+## 雇来的船队 (第 17 块): 快到期了问续不续
+func _on_band_event(e: Dictionary) -> void:
+	var tr := world.troops
+	var m := hud.me()
+	if m == null:
+		return
+	var id: String = e.band
+	if e.type == "band_left":
+		hud.notify("%s的三年到了, 回家了" % tr.band_name(id))
+		return
+	clock.paused = true
+	hud.show_popup({"kind": "ask", "icon": "ship", "title": "%s的三年快到了" % tr.band_name(id),
+			"lines": ["再花 %d 金币, 他们多干三年。" % int(tr.price(m, id)), "你有 %d 金币。" % int(m.gold)],
+			"yes": "续三年", "no": "让他们走",
+			"on_yes": func() -> void: hud.toast(tr.extend(m, id).text),
+			"on_no": func() -> void: pass})
 
 
 ## 阴谋的事 (第 7 块): 有人暗害你被发现了、你被勒索弹窗; 你家的人被暗杀、阴谋成没成写消息
@@ -276,12 +410,12 @@ func _on_scheme_event(e: Dictionary) -> void:
 	var target: Person = world.people.get(e.get("target", ""))
 	match e.type:
 		"scheme_ready":
-			hud.notify("暗杀%s: 机会攒够了, 可以动手 (上方的提醒)" % target.name)
+			hud.notify("%s: 机会攒够了, 可以动手 (上方的提醒)" % Schemes.title(e.get("kind", "murder"), target.name))
 		"scheme_revealed":
 			if e.target == me:
 				clock.paused = true
-				hud.show_popup({"kind": "info", "icon": "p_dagger", "bad": true, "title": "有人要暗杀你",
-						"lines": ["你发现%s %s在密谋暗杀你。" % [world.title_of(owner), owner.name],
+				hud.show_popup({"kind": "info", "icon": "p_dagger", "bad": true, "title": "有人要%s你" % Schemes.scheme_name(e.get("kind", "murder")),
+						"lines": ["你发现%s %s在密谋%s你。" % [world.title_of(owner), owner.name, Schemes.scheme_name(e.get("kind", "murder"))],
 							"他在你的国家里的话, 可以照他的罪把他关起来 (不算暴政)。", "阴谋窗口 (右边一列「阴谋」) 里能看到。"]})
 			elif e.owner == me:
 				hud.notify("糟了: %s知道你在密谋害他" % target.name)
@@ -289,12 +423,29 @@ func _on_scheme_event(e: Dictionary) -> void:
 				hud.notify("%s发现%s在密谋害他" % [target.name, owner.name])
 		"scheme_failed":
 			if e.owner == me:
-				hud.notify("暗杀%s的事走漏太多, 失败了; 大家都知道是你" % target.name)
+				hud.notify("%s的事走漏太多, 失败了; 大家都知道是你" % Schemes.title(e.get("kind", "murder"), target.name))
 			elif e.target == me or _mine(target):
-				hud.notify("%s想暗杀%s, 事情败露了" % [owner.name, target.name])
+				hud.notify("%s想%s, 事情败露了" % [owner.name, Schemes.title(e.get("kind", "murder"), target.name)])
+		"abduct":
+			if e.owner == me:
+				hud.notify("绑架: " + ("%s关在你的大牢里了" % target.name if e.ok else "没得手, %s跑了%s" % [target.name, "; 他知道是你" if e.found else ""]))
+			elif e.target == me and e.ok:
+				clock.paused = true
+				hud.show_popup({"kind": "info", "icon": "torch", "bad": true, "title": "你被绑架了",
+						"lines": ["%s %s的人半夜把你带走了。" % [world.title_of(owner), owner.name], "你现在关在他的大牢里。"]})
+			elif e.target == me or _mine(target):
+				hud.notify("%s被%s绑架了" % [target.name, owner.name] if e.ok else "有人想绑架%s, 没得手%s" % [target.name, " (是%s)" % owner.name if e.found else ""])
+			elif e.ok and (target.realm != "" or owner.realm != ""):
+				hud.notify("%s绑架了%s" % [owner.name, target.name])
+		"martyr":
+			var dear: Person = world.people[e.lover]
+			if e.owner == me or e.target == me or _mine(target):
+				hud.notify("有人暗杀%s, %s替%s挡了刀, 死了%s" % [target.name, dear.name, "她" if target.female else "他", "; 是%s干的" % owner.name if e.found and e.owner != me else ""])
 		"murder":
 			if e.owner == me:
 				var t1 := ("%s死了" % target.name) if e.ok else ("没得手, %s逃过一劫" % target.name)
+				if e.get("blocked", false):
+					t1 = "没得手, %s的护卫挡住了" % target.name
 				hud.notify("暗杀: " + t1 + ("; 可是被人发现是你干的!" if e.found else "; 没人知道是你"))
 			elif e.target == me or _mine(target):
 				var who := ("是%s干的" % owner.name) if e.found else "不知道是谁干的"
@@ -306,7 +457,7 @@ func _on_scheme_event(e: Dictionary) -> void:
 				hud.notify(("拉拢成了: %s对你好感 +%d" % [target.name, Schemes.SWAY_GAIN]) if e.ok else ("拉拢%s没成, 他好感 %d, 以后不能再拉拢他" % [target.name, Schemes.SWAY_FAIL]))
 		"exposed":
 			var viewer: Person = world.people[e.viewer]
-			if e.owner == me or e.viewer == me or _mine(owner):
+			if e.owner == me or e.viewer == me or _mine(owner) or (e.secret == "lover" and e.target == me):
 				hud.notify("%s揭发了%s: %s" % [viewer.name, owner.name, Schemes.secret_name(e.secret)])
 		"blackmail":
 			if e.owner == me or e.viewer == me:
@@ -318,8 +469,9 @@ func _on_scheme_event(e: Dictionary) -> void:
 				return
 			clock.paused = true
 			hud.show_popup({"kind": "ask", "icon": "decree", "bad": true, "title": "%s在要挟你" % viewer.name,
-					"lines": ["%s知道你%s。" % [viewer.name, "杀了" + target.name if e.secret == "murder" else "想杀" + target.name],
-						"他要你给他一个把柄 (他能逼你答应婚事、交出领地; 你不能对他宣战、不能关他),", "不给他就把事情抖出来 (你丢威望, 算有罪)。"],
+					"lines": ["%s知道你%s。" % [viewer.name, ig.deed_text(sec)],
+						"他要你给他一个把柄 (他能逼你答应婚事、交出领地%s)," % ("; 你不能对他宣战、不能关他" if ig.hook_strong(owner, sec) else ""),
+						"不给他就把事情抖出来 (你丢威望%s)。" % (", 算有罪" if ig.hook_strong(owner, sec) else "")],
 					"yes": "给他把柄", "no": "不给",
 					"on_yes": func() -> void:
 						ig.give_hook(viewer, owner, sec)
@@ -328,6 +480,263 @@ func _on_scheme_event(e: Dictionary) -> void:
 						var ev := []
 						hud.toast(ig.expose(viewer, owner, sec, clock.day, ev).text)
 						handle_events(ev)})
+
+
+## 派系 (第 11 块): 有人送最后通牒弹窗问; 你国家里拉起派系、谁参加了写消息。返回地图要不要重新上色
+func _on_faction_event(e: Dictionary) -> bool:
+	var fs := world.factions
+	var me := hud.player_id
+	match e.type:
+		"faction_new":
+			if _in_my_realm(e.realm) and e.leader != me:
+				var f := fs.by_id(int(e.faction))
+				if f.is_empty():
+					return false
+				hud.notify("%s聚起来闹事" % fs.label(f) if e.kind == "peasants" else "%s拉起了派系: %s" % [world.people[e.leader].name, fs.label(f)])
+		"faction_join":
+			var f := fs.by_id(int(e.faction))
+			if _in_my_realm(e.realm) and e.person != me and not f.is_empty():
+				hud.notify("%s参加了派系: %s" % [world.people[e.person].name, fs.label(f)])
+		"faction_end":
+			var king: Person = world.people[e.king]
+			if _in_my_realm(e.faction.realm) and e.king != me:
+				hud.notify("%s答应了派系的要求: %s" % [king.name, fs.label(e.faction)])
+			return true
+		"ultimatum":
+			var f := fs.by_id(int(e.faction))
+			var k: Person = hud.me()
+			if f.is_empty() or k == null or fs.king_of(f) != k:
+				return false
+			var peasants: bool = f.kind == "peasants"
+			var lines := ["%s找上门来。" % fs.label(f) if peasants else "%s等 %d 个封臣送来了最后通牒。" % [world.people[f.leader].name, f.members.size()],
+					"要求: %s。" % fs.demand(f)]
+			if f.kind == "claimant":
+				lines.append("答应的话你就不是国王了。")
+			else:
+				lines.append("答应的话恐惧 -%d%s。" % [int(Factions.YIELD_DREAD), ", 威望 -%d" % int(Factions.PRESTIGE[f.kind]) if not peasants else ""])
+			lines.append("不答应就打起来, 他们的力量是你这边的 %d%%。" % int(fs.power(f) * 100))
+			clock.paused = true
+			hud.show_popup({"kind": "ask", "icon": "torch", "bad": true, "title": "最后通牒", "lines": lines, "yes": "答应", "no": "不答应",
+					"on_yes": func() -> void:
+						var ev := []
+						if fs.list.has(f):
+							fs.accept(f, clock.day, ev)
+						handle_events(ev),
+					"on_no": func() -> void:
+						var ev := []
+						if fs.list.has(f):
+							fs.refuse(f, clock.day, ev)
+						handle_events(ev)})
+	return false
+
+
+## 宫廷 (第 10 块): 来客人、有人走了写消息; 你家的孩子被要去当人质弹窗
+func _on_court_event(e: Dictionary) -> void:
+	var me := hud.player_id
+	var p: Person = world.people[e.person]
+	match e.type:
+		"guest":
+			hud.notify("%s来你的宫廷做客 (%s)" % [p.name, e.what])
+		"guest_left":
+			hud.notify("客人%s走了" % p.name)
+		"court_left":
+			if p.alive:
+				hud.notify("%s不再是你的%s (%s)" % [p.name, e.job, e.why])
+			else:
+				hud.notify("你的%s%s去世了" % [e.job, p.name])
+		"hostage":
+			if e.from == me:
+				clock.paused = true
+				hud.show_popup({"kind": "info", "icon": "cradle", "bad": true, "title": "%s被带去当人质" % p.name,
+						"lines": ["%s要你的%s去他那里住到 16 岁。" % [world.people[e.to].name, "女儿" if p.female else "儿子"], "这期间你再打他, 多丢 %d 威望。" % int(War.HOSTAGE_BREAK)]})
+			elif e.to == me:
+				hud.notify("%s的孩子%s来你这里当人质" % [world.people[e.from].name, p.name])
+		"hostage_home":
+			if _mine(p):
+				hud.notify("%s当完人质回家了" % p.name)
+			elif e.from == me:
+				hud.notify("人质%s回家了" % p.name)
+
+
+## 宗教 (第 13 块): 谁改信了、离婚、纳妾写消息; 你打输了、赢的人要你受洗, 弹窗问
+func _on_faith_event(e: Dictionary) -> void:
+	var me := hud.player_id
+	match e.type:
+		"converted":
+			var p: Person = world.people[e.person]
+			if p.id != me and e.get("leader", "") == "" and (p.realm != "" or _mine(p) or (world.is_landed(p) and _in_my_realm(p.liege_realm))):
+				hud.notify("%s %s改信了%s" % [world.title_of(p), p.name, Rites.rite_name(e.rite)] if world.title_of(p) != "" else "%s改信了%s" % [p.name, Rites.rite_name(e.rite)])
+		"county_rite":
+			var c: Dictionary = world.by_id[e.county]
+			if _in_my_realm(c.holder):
+				hud.notify("%s的人改信了%s" % [c.name, Rites.rite_name(c.rite)])
+		"heresy":
+			var c: Dictionary = world.by_id[e.county]
+			var m: Person = hud.me()
+			if m != null and (_in_my_realm(c.holder) or Rites.info(e.rite).founder == m.id):
+				hud.notify("%s的人信了%s" % [c.name, Rites.rite_name(e.rite)])
+		"excommunicated":
+			var p: Person = world.people[e.person]
+			var by: Person = world.people[e.by]
+			if p.id == me:
+				clock.paused = true
+				hud.show_popup({"kind": "info", "icon": "cross", "bad": true, "title": "你被逐出了教会",
+						"lines": ["%s请教会逐出了你。" % by.name, "同信仰的人对你好感 %d, 谁关你都不算暴政。" % Church.EXCOM_OPINION, "朝圣回来, 或者在左下角「决议」里认错, 教会会原谅你。"]})
+			elif by.id != me and (p.realm != "" or _mine(p)):
+				hud.notify("%s被逐出了教会" % p.name)
+		"absolved":
+			var p: Person = world.people[e.person]
+			if p.realm != "" and p.id != me:
+				hud.notify("教会原谅了%s" % p.name)
+		"pilgrim":
+			var p: Person = world.people[e.person]
+			if p.id != me and e.to == "rome":
+				hud.notify("%s上路去罗马朝圣" % p.name)
+		"pilgrim_back":
+			var t := Church.trip(e.to)
+			if e.person == me:
+				clock.paused = true
+				hud.show_popup({"kind": "info", "icon": "cross", "title": "你从%s回来了" % Church.PLACES[e.to].name,
+						"lines": ["虔诚 +%d, 压力 -%d。" % [int(t.piety), int(t.stress)]]})
+		"divorce":
+			var a: Person = world.people[e.person]
+			var b: Person = world.people[e.spouse]
+			if a.id != me and (a.realm != "" or b.realm != "" or _mine(a) or _mine(b)):
+				hud.notify("%s跟%s离婚了" % [a.name, b.name])
+		"concubine":
+			var man: Person = world.people[e.man]
+			var woman: Person = world.people[e.woman]
+			if man.id != me and (_mine(man) or _mine(woman)):
+				hud.notify("%s当了%s的妾" % [woman.name, man.name])
+		"baptism_ask":
+			var war := world.warfare.war_by_id(int(e.war))
+			var winner: Person = world.people[e.winner]
+			var m: Person = hud.me()
+			if war.is_empty() or m == null:
+				return
+			clock.paused = true
+			hud.show_popup({"kind": "ask", "icon": "cross", "bad": true, "title": "%s要你受洗" % winner.name,
+					"lines": ["你打输了。%s让你改信%s, 认你当义子。" % [winner.name, Rites.rite_name(winner.own_rite())],
+						"不受洗就赔 %d 金币。" % War.loser_pays(world.income(m).gold)],
+					"yes": "受洗", "no": "赔钱",
+					"on_yes": func() -> void: _end_lost_war(war, true),
+					"on_no": func() -> void: _end_lost_war(war, false)})
+
+
+func _end_lost_war(war: Dictionary, baptize: bool) -> void:
+	var ev := []
+	if world.warfare.wars.has(war):
+		war.baptize = baptize
+		world.warfare.end_war(war, "defender", clock.day, ev)
+	handle_events(ev)
+
+
+## 勾引、情人、私生子 (第 12 块的一部分): 有人勾引你、有人生了你的孩子弹窗问, 别的写消息
+## 生活方式的事 (第 12 块): 攒够经验、知天命、交朋友、造把柄、单独结盟
+func _on_life_event(e: Dictionary) -> void:
+	var me := hud.player_id
+	match e.type:
+		"perk_point":
+			hud.notify("%s的经验攒够了, 能学一项技能" % Traits.skill_info(e.path).name)
+			if hud.window.get("kind", "") == "life":
+				hud._open_window("life", int(hud.window.tab))
+		"foretold":
+			var p: Person = world.people[e.person]
+			if e.person == me:
+				clock.paused = true
+				hud.show_popup({"kind": "info", "icon": "candle", "bad": true, "title": "你知道自己时候到了",
+						"lines": ["你活不过 %d 年 %d 月了。" % [GameDate.from_day(p.doom)[0], GameDate.from_day(p.doom)[1]], "还有一年, 把要紧的事办完。"]})
+			elif _mine(p):
+				hud.notify("%s说自己活不过一年了" % p.name)
+		"life_scheme":
+			var p: Person = world.people[e.owner]
+			var t: Person = world.people[e.target]
+			if e.owner == me:
+				if e.kind == "friend":
+					hud.notify("%s成了你的朋友, 好感 +%d" % [t.name, Lifestyle.FRIEND_OPINION] if e.ok else "跟%s交朋友没成, 他好感 %d" % [t.name, Lifestyle.FRIEND_FAIL])
+				else:
+					hud.notify("你攥住了%s一个弱把柄" % t.name if e.ok else "没抓到%s的把柄, 他好感 %d" % [t.name, Lifestyle.HOOK_FAIL])
+			elif e.target == me:
+				if e.kind == "friend" and e.ok:
+					hud.notify("%s成了你的朋友" % p.name)
+				elif e.kind == "hook":
+					hud.notify("%s攥住了你一个弱把柄" % p.name if e.ok else "%s想抓你的把柄, 没抓到" % p.name)
+		"pact_ask":
+			var p: Person = world.people[e.owner]
+			clock.paused = true
+			hud.show_popup({"kind": "ask", "icon": "rings", "title": "%s想跟你结盟" % p.name,
+					"lines": ["%s %s想跟你单独结盟, 不用结婚。" % [world.title_of(p), p.name], "他打仗会叫你帮忙, 你打仗也能叫他; 一直到你们有人去世。"],
+					"yes": "结盟", "no": "不结",
+					"on_yes": func() -> void:
+						var ev := []
+						if hud.me() != null and world.lifestyle.pact_problem(p, hud.me()) == "":
+							hud.toast(world.lifestyle.seal(p, hud.me(), clock.day, ev).text.replace(world.realm_name(hud.me().realm), world.realm_name(p.realm)))
+						handle_events(ev),
+					"on_no": func() -> void: p.remember(hud.player_id, "不肯跟我结盟", -10, clock.day + 5 * GameDate.YEAR_DAYS, true)})
+		"pact":
+			var a: Person = world.people[e.a]
+			var b: Person = world.people[e.b]
+			if e.a != me and e.b != me:
+				hud.notify("%s跟%s结了盟" % [world.realm_name(a.realm), world.realm_name(b.realm)])
+
+
+func _on_love_event(e: Dictionary) -> void:
+	var me := hud.player_id
+	var lv := world.love
+	match e.type:
+		"seduce":
+			if e.owner == me:
+				var name: String = world.people[e.target].name
+				hud.notify("勾引成了: %s成了你的情人" % name if e.ok else "勾引%s没成%s, 以后不能再勾引" % [name, ", " + e.text if e.text != "" else ""])
+		"seduce_ask":
+			var p: Person = world.people[e.owner]
+			var m: Person = world.people[e.target]
+			var crime := Love.severity(m, "lover") == "crime"
+			clock.paused = true
+			hud.show_popup({"kind": "ask", "icon": "rose", "title": "%s想当你的情人" % p.name,
+					"lines": ["%s%s, %d 岁。" % [world.title_of(p) + " " if world.title_of(p) != "" else "", p.name, p.age(clock.day)],
+						"答应的话, %s对你好感 +%d。" % ["她" if p.female else "他", Love.OPINION],
+						"传出去你丢 %d 威望%s。" % [int(Love.PRESTIGE["crime" if crime else "shame"]), ", 算有罪" if crime else ""]],
+					"yes": "答应", "no": "回绝",
+					"on_yes": func() -> void:
+						if lv.problem(p, m) == "":
+							lv.begin(p, m, clock.day, [])
+							hud.toast("%s成了你的情人" % p.name),
+					"on_no": func() -> void: lv.refuse(p, m)})
+		"dumped":
+			if e.target == me:
+				hud.notify("%s跟你分手了" % world.people[e.owner].name)
+		"affair_found":
+			var p: Person = world.people[e.owner]
+			var other: Person = world.people[e.lover]
+			if e.spouse == me:
+				clock.paused = true
+				hud.show_popup({"kind": "info", "icon": "broken_heart", "bad": true, "title": "%s有情人" % p.name,
+						"lines": ["你发现%s跟%s偷情。" % [p.name, other.name], "右边一列的「阴谋」里能揭发、勒索。"]})
+			elif e.owner == me:
+				hud.notify("%s发现了你跟%s的事, 好感 %d" % [world.people[e.spouse].name, other.name, Love.SPOUSE_OPINION])
+		"secret_child":
+			hud.notify("%s其实是%s的孩子, 别人还不知道" % [world.people[e.child].name, "你" if e.father == me else world.people[e.father].name])
+		"child_ask":
+			var kids: Array = e.children.map(func(id: String) -> Person: return world.people[id])
+			var m: Person = world.people[e.father]
+			var mum: Person = world.people[e.mother]
+			var twins: bool = kids.size() > 1
+			var word := "女" if kids.all(func(k: Person) -> bool: return k.female) else "子"
+			var lines := ["%s生了一%s, 是你的。" % [mum.name, "对双胞胎" if twins else ("个女儿" if word == "女" else "个儿子")],
+					"认了就算你家族的人, %s。" % ("照当地的习惯能继承" if Love.custom(m.culture, m.homeland) else "立为合法以后才能继承")]
+			if m.married():
+				lines.append("%s会知道, 好感 %d。" % [m.living_spouse().name, Love.SPOUSE_OPINION])
+			clock.paused = true
+			hud.show_popup({"kind": "ask", "icon": "cradle", "title": "你有了%s私生%s" % ["两个" if twins else "一个", word], "lines": lines,
+					"yes": "认", "no": "不认",
+					"on_yes": func() -> void:
+						for kid: Person in kids:
+							hud.toast(lv.acknowledge(m, kid, clock.day).text)
+							if kid.alive:
+								hud.show_popup({"kind": "birth", "child": kid.id, "names": hud.birth_names(kid),
+										"event": {"type": "birth", "children": e.children, "mother": mum.id, "father": m.id, "mother_died": not mum.alive, "day": e.day}}),
+					"on_no": func() -> void: pass})
 
 
 ## 这个人在跟你打仗吗 (或者是你)
@@ -390,7 +799,7 @@ func _on_birth(e: Dictionary) -> void:
 	var me: Person = hud.me()
 	for id in e.children:
 		var baby: Person = world.people[id]
-		if me != null and e.father == me.id:
+		if me != null and (e.father == me.id or (e.mother == me.id and baby.house == me.house)):
 			clock.paused = true
 			hud.show_popup({"kind": "birth", "event": e, "child": id, "names": hud.birth_names(baby)})
 		elif _mine(baby) or (me != null and e.mother == me.id):
@@ -402,7 +811,7 @@ func _on_marriage(e: Dictionary) -> void:
 	var h: Person = world.people[e.husband]
 	var wf: Person = world.people[e.wife]
 	var text := "%s娶了%s%s" % [h.name, wf.name, "当次妻 (爱尔兰古法)" if e.get("secondary", false) else ""]
-	if e.alliance.size() == 2:
+	if e.alliance.size() == 2 and e.alliance.all(func(r: String) -> bool: return world.realms.has(r)):  # 同一段时间里有一国没了就不说
 		text += "; %s和%s结成同盟" % [world.realm_name(e.alliance[0]), world.realm_name(e.alliance[1])]
 	if _mine(h) or _mine(wf):
 		hud.notify("你家的婚事: " + text)
@@ -461,6 +870,8 @@ func play_as(who: String) -> void:
 	if world.rules.generate_families == "ai":
 		world.remove_generated_family(id)  # 开局设置「生成家人: 只给电脑」
 	hud.set_player(id)
+	world.lifestyle.hand_over(world.people[id])
+	hud.redraw()
 	hud.toast("你现在是%s %s。按空格让时间走起来" % [world.title_of(world.people[id]), world.people[id].name])
 
 

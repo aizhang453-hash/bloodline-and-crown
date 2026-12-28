@@ -54,9 +54,23 @@ func monthly(day: int, events: Array) -> void:
 				pick = x
 				break
 	if pick.is_empty():
+		pick = _life_event(me, day)
+	if pick.is_empty():
 		return
 	fired[pick[0].id] = day
 	events.append({"type": "story", "story": build(pick[0], pick[1]), "day": day})
+
+
+## 生活方式的事件 (第 12 块): 只出你在学的那个方向的
+func _life_event(me: Person, day: int) -> Array:
+	if Lifestyle.off or me.way == "" or w.lifestyle.rng.randf() >= LifeEvents.MONTHLY:
+		return []
+	var pool := []
+	for def in LifeEvents.defs():
+		var c := {"w": w, "me": me, "day": day, "events": []}
+		if def.path == Lifestyle.path_of(me) and _ready(def, day) and def.when.call(c):
+			pool.append([def, c])
+	return pool[w.lifestyle.rng.randi_range(0, pool.size() - 1)] if not pool.is_empty() else []
 
 
 func _ready(def: Dictionary, day: int) -> bool:
@@ -142,8 +156,8 @@ func _check_breaks(day: int, events: Array) -> void:
 		if lv == 0 or not p.adult(day):
 			continue
 		var since := day - p.last_break
-		var new_level := lv > p.break_level and since >= GameDate.YEAR_DAYS
-		if not new_level and since < BREAK_YEARS * GameDate.YEAR_DAYS:
+		var new_level := lv > p.break_level and since >= (1 + int(p.mod("break_years"))) * GameDate.YEAR_DAYS
+		if not new_level and since < (BREAK_YEARS + int(p.mod("break_years"))) * GameDate.YEAR_DAYS:
 			continue
 		p.break_level = lv
 		p.last_break = day
@@ -216,7 +230,7 @@ func _trait_option(t: String, relief: float) -> Dictionary:
 	var info := Traits.get_trait(t)
 	var label := ("靠「%s」撑过去" if info.kind == "coping" else "变得「%s」") % info.name
 	return {"kind": "trait", "label": label, "tip": func(_c: Dictionary) -> String:
-			return "染上「%s」: %s · 压力 -%d%s" % [info.name, info.desc, int(relief), ("\n(每个排解压力的毛病让压力降得快 20%, 还带一个解压的决议)" if info.kind == "coping" else "")],
+			return "染上「%s」: %s, 压力 -%d" % [info.name, info.desc, int(relief)],
 			"do": func(cc: Dictionary) -> String:
 				var me: Person = cc.me
 				add_trait(me, t)
@@ -273,7 +287,7 @@ static func _he(p: Person) -> String:
 
 
 static func _christian(p: Person) -> bool:
-	return Marriage.faith_of(p.culture) == "christian"
+	return p.faith() == "christian"
 
 
 ## 你的封臣和住在你那里的大人里挑一个 (不是你自己)
@@ -529,7 +543,7 @@ static func _heir_lowborn() -> Dictionary:
 				"do": func(c: Dictionary) -> String:
 					var son := _p(c, "son")
 					var me: Person = c.me
-					var bride: Person = c.w.make_noble(son.culture, true, maxi(16, son.age(c.day) - 2), c.day)
+					var bride: Person = c.w.make_noble(son.culture, true, maxi(16, son.age(c.day) - 2), c.day, son.own_rite())
 					bride.rank = ""
 					bride.homeland = son.homeland
 					c.w._register(bride)
