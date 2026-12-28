@@ -1550,6 +1550,9 @@ func test_court_window() -> void:
 	k.prestige = 200.0
 	click_hud(Vector2(1898, Hud.RIGHT_MENU_Y[2]))
 	eq(hud.window.get("kind", ""), "court")
+	eq(hud.window.tab, 0)
+	no_meta("大厅")
+	click_hud(hud._win_tab_rect(3, 4).get_center())
 	eq(hud._win_pages(), 1, "十一个职位一页放得下")
 	check(hud._win_row_rect(10).end.y <= Hud.WINDOW.end.y - 4, "最后一行没出框")
 	eq(hud.window.rows.size(), Household.POSITIONS.size())
@@ -2522,14 +2525,14 @@ func test_culture_window() -> void:
 	eq(hud.window.get("kind", ""), "culture")
 	check(row_names().has("贤人会议") and row_names().has("精神: 重文书"), str(row_names()))
 	no_meta("传统")
-	click_hud(hud._win_tab_rect(1, 4).get_center())
+	click_hud(hud._win_tab_rect(1, Hud.CULTURE_TABS.size()).get_center())
 	eq(hud.window.tab, 1)
 	no_meta("发明")
 	hud._choose_row(2)
 	eq(hud.window.tab, 1, "挑了发明还在这一页")
 	check(cu.all.anglo_saxon.focus != "")
 	check(hud.window.rows.any(func(r: Dictionary) -> bool: return r.name.contains("专心学")))
-	click_hud(hud._win_tab_rect(2, 4).get_center())
+	click_hud(hud._win_tab_rect(2, Hud.CULTURE_TABS.size()).get_center())
 	no_meta("别的文化")
 	hud._choose_row(0)
 	check(hud.window.culture != "anglo_saxon", "点一族看那一族的文化")
@@ -2809,3 +2812,94 @@ func test_raid_guard_window() -> void:
 	check(click_row("拦截劫掠队"))
 	check(not wf.army_of(hud.player_id).is_empty())
 	check(wf.wars.is_empty())
+
+
+func test_hall_rulings_and_tabs() -> void:
+	main.new_game({"wars":"off"}, 7)
+	world = main.world
+	hud = main.hud
+	main.play_as("wessex")
+	var k := hud.me()
+	k.prestige = 400
+	k.gold = 200
+	var cap := world.cultures.capital_of(k)
+	cap.raid_until = world.today + 500
+	hud._open_court_window()
+	check(click_hud(hud._win_row_rect(0).get_center()))
+	eq(k.prestige, 400, "朝会需确认")
+	click_hud(hud._win_row_rect(0).get_center())
+	eq(k.prestige, 365)
+	has_text(hud.window.case_name, "劫后重建")
+	eq(hud.window.guests.size(), 2)
+	no_meta("陈情")
+	var id: String = hud.window.guests[1].id
+	click_hud(Hud.HALL_FACES[1].get_center())
+	eq(hud.person_id, id)
+	hud.close_person()
+	hud._alert_click("petition")
+	check(click_hud(hud._win_row_rect(1).get_center()))
+	check(cap.relief_until > world.today)
+	check(world.hall.audience(k).is_empty())
+	check(not hud.window.rows[0].ok)
+	click_hud(hud._win_tab_rect(1, 4).get_center())
+	check(hud._window_frame().size.y < Hud.WINDOW.size.y)
+	hud._choose_row(1)
+	hud._choose_row(1)
+	eq(world.hall.bill(k), 0.15)
+	no_meta("宫廷排场")
+	click_hud(hud._win_tab_rect(2, 4).get_center())
+	eq(hud.window.tab, 2)
+	hud._choose_row(0)
+	hud._choose_row(0)
+	no_meta("工匠")
+	var maker: String = hud.window.maker
+	hud._choose_row(2)
+	hud._choose_row(2)
+	eq(world.hall.orders[k.id].maker, maker)
+	world.today += 365
+	main.clock.day = world.today
+	world.hall.monthly(world.today, [])
+	hud.refresh_hall()
+	eq(hud.window.rows.size(), 2)
+	hud._choose_row(1)
+	no_meta("陈列")
+	hud._choose_row(0)
+	eq(world.hall.collection(k)[0].place, "display")
+	hud._choose_row(1)
+	hud._choose_row(2)
+	var to: Person = hud.window.rows[0].person
+	hud._choose_row(0)
+	hud._choose_row(0)
+	check(world.hall.collection(k).is_empty())
+	eq(world.hall.collection(to).size(), 1)
+
+
+func test_new_cultural_paths() -> void:
+	main.play_as("wessex")
+	var p := hud.me()
+	var cu := world.cultures
+	p.prestige = 1200
+	var cap := cu.capital_of(p)
+	var c: Dictionary = world.lands_of(p).filter(func(x: Dictionary) -> bool: return x.id != cap.id)[0]
+	cu.turn(c, "welsh")
+	cu.accept[Cultures.key(p.culture, "welsh")] = 60
+	hud._open_culture_window()
+	check(click_hud(hud._win_tab_rect(4, Hud.CULTURE_TABS.size()).get_center()))
+	eq(hud.window.tab, 4)
+	hud._choose_row(0)
+	no_meta("分化选精神")
+	hud._choose_row(0)
+	no_meta("分化选传统")
+	hud._open_culture_window(4)
+	hud._choose_row(1)
+	no_meta("混合预览")
+	eq(hud.window.rows.size(), 5)
+	var id: String = hud.window.mix
+	hud._choose_row(0)
+	hud._choose_row(0)
+	eq(p.culture, id)
+	eq(hud.window.culture, id)
+	main._on_mode(MapView.Mode.CULTURE)
+	eq(main.map.mode, MapView.Mode.CULTURE)
+	hud._open_culture_window(1)
+	no_meta("新文化的发明")

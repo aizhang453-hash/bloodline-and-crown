@@ -36,6 +36,7 @@ var story: StoryEvents             # 随机事件和压力崩溃 (第 8 块)
 var council: Councils              # 议会 (第 9 块)
 var love: Love                     # 勾引、情人、私生子、避孕 (第 12 块的一部分)
 var faith: Faith                   # 宗教 (第 13 块)
+var hall: GreatHall                 # 王室宫廷、朝会、工匠和宝物
 var household: Household           # 宫廷: 职位、客人、人质 (第 10 块)
 var church: Church                 # 立新教派、逐出教会、朝圣、信条 (第 13 块第二版)
 var land: Land                     # 领地建设: 聚落、繁荣、掌控、区和楼 (第 15 块)
@@ -273,6 +274,7 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	intrigue = Intrigue.new(self)
 	story = StoryEvents.new(self)
 	council = Councils.new(self)
+	hall = GreatHall.new(self)
 	household = Household.new(self)
 	household.rng.seed = name_seed * 149 + 11
 	var council_rng := RandomNumberGenerator.new()
@@ -406,7 +408,7 @@ func to_save() -> Dictionary:
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
 	return {"chronicle": chronicle.entries, "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
-			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
+			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
 
@@ -476,6 +478,7 @@ static func from_save(s: Dictionary) -> World:
 		w._set_dejure(d, s.dejure[d])
 	w.story.from_save(s.get("story", {}))
 	w.council.from_save(s.get("council", {}))
+	w.hall.from_save(s.get("hall", {}))
 	w.household.from_save(s.get("household", {}))
 	w.love.from_save(s.get("love", {}))
 	w.factions.from_save(s.get("factions", {}))
@@ -944,6 +947,7 @@ func _monthly(month: int, events: Array) -> void:
 	love.monthly(day, events)
 	faith.monthly(day, events)
 	church.monthly(day, events)
+	hall.monthly(day, events)
 	council.monthly(day, events)
 	household.monthly(day, events)
 	activities.monthly(day, events)
@@ -968,6 +972,9 @@ func prestige_gain(p: Person) -> Dictionary:
 	parts.append_array(dynasties.head_prestige(p))
 	if p.traits.has(Dynasties.BLAMED):
 		parts.append(["被族里谴责", -0.25])
+	var jewels := hall.worn(p) if hall != null else 0.0
+	if jewels > 0:
+		parts.append(["佩戴饰物", jewels])
 	var books := land.total(p, "prestige")
 	if books > 0.0:
 		parts.append(["抄书房", books])
@@ -1049,6 +1056,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	_grieve(p)
 	love.on_death(p)
 	faith.on_death(p)
+	hall.succession(p, heir, events)
 	household.on_death(p)
 	lifestyle.on_death(p)
 	activities.on_death(p, day, events)
@@ -1192,6 +1200,7 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 
 
 func _remove_realm(realm_id: String) -> void:
+	hall.halls.erase(realm_id)
 	realms.erase(realm_id)
 	realm_order.erase(realm_id)
 
@@ -2016,9 +2025,10 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 		boons += float(b.gold)
 	var wages: float = household.pay(p) if household != null else 0.0
 	var guard: float = troops.pay(p) if troops != null and government(p) != "tribal" else 0.0  # 常备兵 (第 17 块)
-	var result := {"wages": wages, "guard": guard, "domain": dom.size(), "limit": limit, "active": active, "own_gold": own_gold, "own_levy": own_levy,
+	var splendor := hall.bill(p) if hall != null else 0.0
+	var result := {"splendor": splendor, "wages": wages, "guard": guard, "domain": dom.size(), "limit": limit, "active": active, "own_gold": own_gold, "own_levy": own_levy,
 			"from_gold": from_gold, "from_levy": from_levy, "paid_gold": paid_gold, "paid_levy": paid_levy, "boons": boons,
-			"gold": own_gold + from_gold - paid_gold + boons - wages - guard, "levy": own_levy + from_levy - paid_levy}
+			"gold": own_gold + from_gold - paid_gold + boons - wages - guard - splendor, "levy": own_levy + from_levy - paid_levy}
 	memo[p.id] = result
 	return result
 
@@ -2738,6 +2748,7 @@ func abdicate(p: Person, day: int, events: Array) -> void:
 		heir = ruler(was)
 	elif not lands.is_empty() and people.has(lands[0].lord) and lands[0].lord != p.id:
 		heir = people[lands[0].lord]
+	hall.succession(p, heir, events)
 	warfare.on_death(p, heir, day, events)
 	factions.on_death(p, heir)
 	intrigue.on_death(p)

@@ -237,11 +237,11 @@ static func _allowed(d: Dictionary, heritage: String) -> bool:
 # ---- 查 ----
 
 static func culture_name(id: String) -> String:
-	return START[id].name if START.has(id) else id
+	return now.all[id].name if now != null and now.all.has(id) else (START[id].name if START.has(id) else id)
 
 
 static func language_of(id: String) -> String:
-	return START[id].language if START.has(id) else ""
+	return now.all[id].language if now != null and now.all.has(id) else (START[id].language if START.has(id) else "")
 
 
 func knows(id: String, inv: String) -> bool:
@@ -749,56 +749,171 @@ func _become(p: Person, id: String) -> void:
 
 
 ## 他能合成哪几种: [{id, other, need, cost, why}]
+## 定居者原本可在异乡直接走两条专门路线。其他组合须在境内同时有两种文化。
 func hybrids_for(p: Person) -> Array:
 	var out := []
-	if p.realm == "" or not w.realms.has(p.realm):
+	if off or p.realm == "" or not w.realms.has(p.realm) or not all.has(p.culture):
 		return out
-	for id in HYBRIDS:
-		if not HYBRIDS[id].has(p.culture):
+	var folk := {}
+	for c in w.counties_of(p.realm):
+		folk[c.folk] = true
+	var source: Dictionary = all[p.culture]
+	for other in folk:
+		if source.heritage == all[other].heritage:
 			continue
-		var other: String = HYBRIDS[id].filter(func(x: String) -> bool: return x != p.culture)[0]
-		if not w.counties_of(p.realm).any(func(c: Dictionary) -> bool: return c.folk == other):
+		var id := ""
+		for named in HYBRIDS:
+			if HYBRIDS[named].has(p.culture) and HYBRIDS[named].has(other):
+				id = named
+		if id == "" and not folk.has(p.culture):
 			continue
+		if id == "":
+			id = "mix_%s_%s_%d" % [p.realm, other, w.today / GameDate.YEAR_DAYS]
 		var need := HYBRID_NEED * (0.5 if has_tradition(p.culture, "settlers") else 1.0)
 		var cost := roundf(HYBRID_COST * _cut(p))
-		var why := ""
-		if accepted(p.culture, other) < need:
+		var why := _change_problem(p, cost)
+		var since := maxi(int(source.get("born", 0)), int(all[other].get("born", 0)))
+		if since + 50 * GameDate.YEAR_DAYS > w.today:
+			why = "两支文化都要满五十年"
+		elif accepted(p.culture, other) < need:
 			why = "接纳度不够 (有 %d%%, 要 %d%%)" % [int(accepted(p.culture, other)), int(need)]
-		elif w.warfare.is_at_war(p.id):
-			why = "正在打仗"
-		elif p.prestige < cost:
-			why = "威望不够 (有 %d, 要 %d)" % [int(p.prestige), int(cost)]
-		out.append({"id": id, "other": other, "need": need, "cost": cost, "why": why})
+		var label := culture_name(id) if HYBRIDS.has(id) else _local_name(p, "人")
+		out.append({"id": id, "other": other, "need": need, "cost": cost, "why": why, "name": label})
 	return out
 
 
-## 合成: 他、没成年的孩子、他直辖的这两族的地都变; 第一次出现的话, 两族会的发明都会
+func _local_name(p: Person, suffix: String) -> String:
+	var base: String = capital_of(p).name
+	var label := base + suffix
+	var n := 1
+	var labels := all.values().map(func(x: Dictionary) -> String: return x.name)
+	while labels.has(label):
+		n += 1
+		label = "%s%s%d" % [base, suffix, n]
+	return label
+
+
+func _change_problem(p: Person, cost: float) -> String:
+	if off or p.realm == "" or not w.realms.has(p.realm) or w.ruler(p.realm) != p:
+		return "须为独立领主"
+	if not p.adult(w.today) or p.prisoner_of != "":
+		return "须成年且未被囚禁"
+	if w.warfare.is_at_war(p.id):
+		return "正在打仗"
+	if p.prestige < cost:
+		return "威望不够 (有 %d, 要 %d)" % [int(p.prestige), int(cost)]
+	return ""
+
+
+## 预览和实行共用一份计算。新文化的研究进度取两边较高值，不复制在办的改革。
+func blend(p: Person, o: Dictionary) -> Dictionary:
+	if all.has(o.id):
+		return all[o.id].duplicate(true)
+	var x := _fresh(o.id) if HYBRIDS.has(o.id) else _branch(p, o.name)
+	var y: Dictionary = all[o.other]
+	x.era = maxi(int(all[p.culture].era), int(y.era))
+	if not HYBRIDS.has(o.id):
+		x.language = y.language
+		var ts := []
+		for i in maxi(y.traditions.size(), x.traditions.size()):
+			for list in [x.traditions, y.traditions]:
+				if i < list.size() and not ts.has(list[i]) and _allowed(TRADITIONS[list[i]], x.heritage) and ts.size() < SLOTS + x.era:
+					ts.append(list[i])
+		x.traditions = ts
+	for parent in [all[p.culture], y]:
+		for i in parent.known:
+			if not x.known.has(i):
+				x.known.append(i)
+		for i in parent.progress:
+			x.progress[i] = maxf(x.progress.get(i, 0.0), parent.progress[i])
+	for i in x.known:
+		x.progress.erase(i)
+	return x
+
+
+func _branch(p: Person, label: String) -> Dictionary:
+	var x: Dictionary = all[p.culture].duplicate(true)
+	x.name = label
+	x.color = ["827765", "788478", "887074", "6b8189", "86805d", "736e86"][all.size() % 6]
+	x.style = Portrait.style(p.culture)
+	x.adding = {}
+	x.spread = {}
+	x.focus = ""
+	x.last = -100000
+	return x
+
+
 func merge(p: Person, id: String, day: int, events: Array) -> Dictionary:
-	var opt: Array = hybrids_for(p).filter(func(o: Dictionary) -> bool: return o.id == id)
-	if opt.is_empty() or opt[0].why != "":
-		return {"ok": false, "text": opt[0].why if not opt.is_empty() else "不行"}
-	p.prestige -= opt[0].cost
-	var ps: Array = HYBRIDS[id]
+	var opts := hybrids_for(p).filter(func(o: Dictionary) -> bool: return o.id == id)
+	if opts.is_empty() or opts[0].why != "":
+		return {"ok": false, "text": opts[0].why if not opts.is_empty() else "领地已经改变"}
+	var opt: Dictionary = opts[0]
+	var ps := [p.culture, opt.other]
 	if not all.has(id):
-		all[id] = _fresh(id)
-		for q in ps:
-			for i in all[q].known:
-				if not all[id].known.has(i) and _allowed(INVENTIONS[i], all[id].heritage):
-					all[id].known.append(i)
-		all[id].era = maxi(int(all[ps[0]].era), int(all[ps[1]].era))
+		all[id] = blend(p, opt)
+		all[id].born = day
+		all[id].parents = ps
 		for o in all:
 			if o != id:
-				accept[key(id, o)] = 80.0 if ps.has(o) else maxf(accepted(ps[0], o), accepted(ps[1], o))
+				accept[key(id, o)] = 100.0 if ps.has(o) else maxf(accepted(ps[0], o), accepted(ps[1], o))
 	for c in w.lands_of(p):
 		if ps.has(c.folk):
 			c.folk = id
+	return _found(p, id, opt.cost, day, events)
+
+
+func divergence_problem(p: Person) -> String:
+	var why := _change_problem(p, TRADITION_COST)
+	if why != "":
+		return why
+	if capital_of(p).get("folk", "") != p.culture:
+		return "首府须与你同文化"
+	if w.today < int(all[p.culture].get("born", 0)) + 100 * GameDate.YEAR_DAYS:
+		return "本族须满一百年"
+	return ""
+
+
+func new_traditions(id: String) -> Array:
+	var x: Dictionary = all[id]
+	return TRADITIONS.keys().filter(func(t: String) -> bool: return not x.traditions.has(t) and _allowed(TRADITIONS[t], x.heritage))
+
+
+func diverge(p: Person, ethos: String, t: String, day: int, events: Array) -> Dictionary:
+	var why := divergence_problem(p)
+	if why != "":
+		return {"ok": false, "text": why}
+	var parent := p.culture
+	if not ETHOS.has(ethos) or ethos == all[parent].ethos or not new_traditions(parent).has(t):
+		return {"ok": false, "text": "另选精神和传统"}
+	var id := "local_%s_%d" % [p.realm, day]
+	var x := _branch(p, _local_name(p, "本地人"))
+	x.ethos = ethos
+	x.born = day
+	x.parents = [parent]
+	if x.traditions.size() >= slots(parent):
+		x.traditions.pop_back()
+	x.traditions.append(t)
+	all[id] = x
+	for o in all:
+		if o != id:
+			accept[key(id, o)] = 100.0 if o == parent else accepted(parent, o)
+	capital_of(p).folk = id
+	for q in w.household.at_court(p):
+		if q != p and q.culture == parent and not w.is_landed(q) and q.hostage_of == "" and q.guest_until == 0 and q.opinion_of(p).total >= 25:
+			_become(q, id)
+	return _found(p, id, TRADITION_COST, day, events)
+
+
+func _found(p: Person, id: String, cost: float, day: int, events: Array) -> Dictionary:
+	p.prestige -= cost
 	_count()
 	_refresh(id)
 	_pick_spread(id)
 	_become(p, id)
+	w.land.refresh(capital_of(p))
 	events.append({"type": "map_changed", "day": day})
 	events.append({"type": "culture_news", "culture": id, "text": "%s带着人成了%s" % [p.name, culture_name(id)], "day": day})
-	return {"ok": true, "text": "你和你直辖的人现在是%s了" % culture_name(id)}
+	return {"ok": true, "text": "你现在是%s了" % culture_name(id)}
 
 
 func decisions(p: Person) -> Array:
@@ -813,6 +928,8 @@ func decisions(p: Person) -> Array:
 		rows.append({"id": "culture:" + id, "name": "改随当地文化", "icon": "book", "desc": "变成%s, 没成年的孩子也改, 一辈子一次, 花 %d 威望" % [culture_name(id), int(convert_cost(p, id))],
 				"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return adopt(p, id, day, ev)})
 	for o in hybrids_for(p):
+		if not HYBRIDS.has(o.id):
+			continue  # 新组合在文化页预览后再定
 		var h: String = o.id
 		rows.append({"id": "hybrid:" + h, "name": "成为%s" % culture_name(h), "icon": "rings", "desc": "你和你直辖的%s、%s合成一族, 花 %d 威望" % [culture_name(p.culture), culture_name(o.other), int(o.cost)],
 				"ok": o.why == "", "why": o.why, "harsh": true, "do": func(ev: Array) -> Dictionary: return merge(p, h, day, ev)})
@@ -930,6 +1047,13 @@ func _ai(day: int, events: Array) -> void:
 			continue
 		var cap := capital_of(p)
 		if cap.is_empty() or cap.folk == p.culture:
+			if p.realm != "" and p.prestige >= 950 and land_count(p.culture) >= 6 and head_of(p.culture) != p and rng.randf() < 0.02 and divergence_problem(p) == "":
+				var choices := new_traditions(p.culture)
+				var traits := ETHOS.keys()
+				traits.erase(all[p.culture].ethos)
+				if not choices.is_empty():
+					diverge(p, traits[rng.randi_range(0, traits.size() - 1)], choices[rng.randi_range(0, choices.size() - 1)], day, events)
+					continue
 			if has_tradition(p.culture, "runes") and p.gold > 150.0 and rng.randf() < 0.1:
 				var rows := decisions(p).filter(func(r: Dictionary) -> bool: return r.id == "runes" and r.ok)
 				if not rows.is_empty():
@@ -957,6 +1081,8 @@ func from_save(d: Dictionary) -> void:
 		all = d.all
 		accept = d.accept
 		for id in all:
+			if all[id].has("born"):
+				all[id].born = int(all[id].born)
 			all[id].era = int(all[id].era)
 			all[id].last = int(all[id].last)
 			if not all[id].adding.is_empty():

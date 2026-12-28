@@ -170,8 +170,8 @@ func refresh_colors() -> void:
 				group = world.church.all_rites().find(c.rite) + 1
 				col = Rites.color(c.rite)
 			Mode.CULTURE:
-				group = Cultures.START.keys().find(c.folk) + 1
-				col = Color(Cultures.START[c.folk].color)
+				group = world.cultures.all.keys().find(c.folk) + 1
+				col = Color(world.cultures.all[c.folk].color)
 			Mode.TERRAIN:
 				group = Land.TERRAIN.keys().find(c.terrain) + 1
 				col = Color(Land.terrain(c).color)

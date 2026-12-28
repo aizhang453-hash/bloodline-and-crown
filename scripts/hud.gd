@@ -75,7 +75,7 @@ const NAME_MAX := 12                                  # 名字最多几个字
 const BANNER := Rect2(560, 64, 800, 96)
 const ALERT_LABELS := {"teacher": "教育", "marry": "婚事", "way": "重点", "perk": "技能", "invent": "发明",
 		"legacy": "传承", "domain": "超限", "enforce": "议和", "scheme_ready": "行动", "plot": "威胁", "faction": "派系",
-		"decision": "决议", "build": "建设", "act": "活动", "relax": "减压", "cope": "压力", "council": "空缺", "prison": "囚犯"}
+		"decision": "决议", "build": "建设", "act": "活动", "relax": "减压", "cope": "压力", "council": "空缺", "prison": "囚犯", "petition": "请愿"}
 const WAR_ICON_X := 1180.0       # 在打的仗: 右上角资源条左边一排 (第 6 块)
 const WAR_ICON_GAP := 48.0
 const WAR_ICON_R := 19.0
@@ -85,7 +85,7 @@ const LIFE_TREE_Y := 284.0
 const LIFE_ROW := 106.0
 const LIFE_COL := 82.0
 const LIFE_R := 27.0
-const CULTURE_TABS := ["传统", "发明", "别的文化", "学话"]   # 文化窗口的标签 (第 14 块)
+const CULTURE_TABS := ["传统", "发明", "别的文化", "学话", "混合与分化"]   # 文化窗口的标签 (第 14 块)
 const DYNASTY_TABS := ["王朝", "传承", "族人", "恩怨"]        # 王朝窗口的标签 (第 16 块)
 const ARMY_TABS := ["军队", "常备兵", "骑士", "雇佣兵"]       # 军队窗口的标签 (第 17 块)
 const LEGACY_TOP := 262.0         # 传承: 从窗口上边往下多少
@@ -129,6 +129,7 @@ var _spots: Array = []
 var _hover_spot: Control
 var _county_spots: Array = []
 var _toast := ""
+var _ember_tick := 0
 var _toast_time := 0.0
 var _mood_spot: Spot            # 领地窗口的民心 (指着看为什么)
 var _faces := {}                     # 家人和名单的小头像
@@ -196,6 +197,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if window.get("kind", "") == "court" and window.tab == 0:
+		var tick := Time.get_ticks_msec() / 160
+		if tick != _ember_tick:
+			_ember_tick = tick
+			_root.queue_redraw()
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_root.queue_redraw()
@@ -410,6 +416,11 @@ func alerts_now() -> Array:
 	if m == null or not m.alive:
 		return out
 	var day := clock.day
+	if world.hall.halls.has(m.realm):
+		var pending: int = world.hall.halls[m.realm].cases.size()
+		if pending > 0:
+			out.append({"kind": "petition", "icon": "throne", "color": Look.GOLD, "count": pending,
+					"tip": "还有 %d 件请愿待裁决" % pending, "click": _open_court_window})
 	var family: Array = world.house_members(m.house).duplicate() if m.house != "" else []
 	if not family.has(m):
 		family.append(m)
@@ -611,6 +622,8 @@ func _update_resource_tips() -> void:
 						tip += "\n  交给上面 (%s) -%.1f" % [Feudal.basis(world, m), inc.paid_gold]
 					if inc.wages > 0.0:
 						tip += "\n  宫廷的工资 -%.1f" % inc.wages
+					if inc.splendor > 0.0:
+						tip += "\n  宫廷排场 -%.2f" % inc.splendor
 					if inc.guard > 0.0:
 						tip += "\n  常备兵 -%.1f" % inc.guard
 				1:
@@ -1293,7 +1306,7 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 		"look":
 			window.rows = _look_pick_rows(p)
 		"court":
-			window.rows = _court_rows(p)
+			window.rows = _hall_rows(p)
 		"court_pick":
 			window.rows = _court_pick_rows(p, String(extra.get("pos", "")))
 		"courtiers":
@@ -1439,6 +1452,8 @@ func _plan_row(i: int) -> Rect2:
 func _win_row_rect(i: int) -> Rect2:
 	if window.get("kind", "") == "act_plan":
 		return _plan_row(i)
+	if window.kind == "court" and window.tab == 3:
+		return Rect2(WINDOW.position.x + 20, _row_top() + i * 72, WINDOW.size.x - 40, 68)
 	return Rect2(WINDOW.position.x + 20, _row_top() + i * WIN_ROW_H, WINDOW.size.x - 40, WIN_ROW_H - 6)
 
 
@@ -1461,7 +1476,7 @@ func _row_top() -> float:
 	if window.get("kind", "") in ["culture", "dynasty"]:
 		return WINDOW.position.y + 228  # 上面是四个标签和两行介绍
 	if window.get("kind", "") == "court":
-		return WINDOW.position.y + 98  # 十一个职位, 一页放下
+		return 684.0 if window.tab == 0 else (216.0 if window.tab == 3 else 310.0)
 	return WIN_ROW_Y if window.get("kind", "") in ["match", "teacher"] else WINDOW.position.y + 112
 
 
@@ -1474,7 +1489,7 @@ func _window_frame() -> Rect2:
 	if window.kind == "act_plan":
 		return _plan_rect()
 	var frame := WINDOW
-	if window.kind in COMPACT_LISTS:
+	if window.kind in COMPACT_LISTS or (window.kind == "court" and window.tab != 3):
 		var n := mini(_win_rows(), window.rows.size())
 		var height := WIN_ROW_H * n if n > 0 else 120.0
 		frame.end = Vector2(WINDOW.end.x, _row_top() + height + (70 if _win_pages() > 1 else 16))
@@ -1484,9 +1499,12 @@ func _window_frame() -> Rect2:
 ## 一页放几行 (下面留出翻页的地方)
 func _win_rows() -> int:
 	if window.get("kind", "") == "court":
-		return Household.POSITIONS.size()  # 不用翻页, 占满整个窗口
+		if window.tab == 3:
+			return Household.POSITIONS.size()
+		if window.tab == 0:
+			return 3
 	var limit := mini(WIN_ROWS, int((WINDOW.end.y - 70.0 - _row_top()) / WIN_ROW_H))
-	if window.get("kind", "") in COMPACT_LISTS and window.has("rows") and window.rows.size() > limit:
+	if (window.get("kind", "") in COMPACT_LISTS or window.get("kind", "") == "court") and window.has("rows") and window.rows.size() > limit:
 		var pages := ceili(window.rows.size() / float(limit))
 		return ceili(window.rows.size() / float(pages))
 	return limit
@@ -1532,6 +1550,11 @@ func _make_window_spots() -> void:
 		if int(window.tab) == 1:
 			_make_legacy_spots(p)
 	elif window.kind == "court":
+		for i in COURT_TABS.size():
+			var allowed := i >= 2 or world.hall.independent(p)
+			_spot(_win_tab_rect(i, COURT_TABS.size()), "" if allowed else "独立后可用", _open_window.bind("court", i) if allowed else Callable(), _window_spots)
+		if window.tab == 0:
+			_hall_faces()
 		_spot(MATCH_MATRI, "看谁住在这里", _open_window.bind("courtiers"), _window_spots)
 	elif window.kind == "teacher":
 		var tracks: Array = Traits.data().education.tracks
@@ -1873,15 +1896,18 @@ func _do_action(i: int) -> void:
 		"market", "market_link":
 			_open_market(keep.duchy)
 		"culture", "tradition":
-			_open_window("culture", int(keep.tab), {"culture": keep.culture, "era_filter": keep.get("era_filter", -1)})
+			_open_window("culture", int(keep.tab), {"culture": me().culture if keep.tab == 4 else keep.culture, "era_filter": keep.get("era_filter", -1)})
 			refresh_person()
 		"look":
 			_open_dynasty_window(1)
 		"land", "land_new", "land_district":
 			_build_day = -1
 			_open_window("land", int(keep.get("place", keep.tab)), {"county": keep.county})
+		"court":
+			_open_window("court", int(keep.tab))
+			refresh_person()
 		"court_pick":
-			_open_window("court")
+			_open_window("court", 3)
 			refresh_person()
 		"faith", "tenet":
 			_open_window("faith")
@@ -1941,6 +1967,201 @@ func _open_court_window() -> void:
 		toast("先选一个人来玩")
 		return
 	_open_window("court")
+
+
+const COURT_TABS := ["大厅", "排场", "宝物", "职位"]
+const HallArt := preload("res://scripts/hall_art.gd")
+const HALL_AREA := Rect2(600, 220, 780, 312)
+const HALL_FACES := [Rect2(745, 328, 144, 168), Rect2(1095, 342, 132, 154)]
+
+
+## 时间继续走时保留当前页和筛选，每月刷新账目和工期。新一轮确认需重新点击。
+func refresh_hall() -> void:
+	if window.get("kind", "") != "court" or not popup.is_empty() or player_id == "":
+		return
+	var extra := {}
+	for k in ["maker", "makers", "piece", "gift", "amenity"]:
+		if window.has(k):
+			extra[k] = window[k]
+	var page := int(window.page)
+	_open_window("court", int(window.tab), extra)
+	if page > 0:
+		window.page = mini(page, _win_pages() - 1)
+		_make_window_spots()
+
+
+func _hall_faces() -> void:
+	for i in window.guests.size():
+		var q: Person = window.guests[i]
+		var box: Rect2 = HALL_FACES[i]
+		var tex := PortraitView.new()
+		tex.position = box.position
+		tex.size = box.size
+		tex.show_person(q, clock.day)
+		_root.add_child(tex)
+		_window_faces.append(tex)
+		_spot(box.grow_side(SIDE_BOTTOM, 34), q.name, show_person.bind(q.id), _window_spots)
+
+
+func _go_row(title: String, icon: String, desc: String, tab: int, extra := {}, kind := "court") -> Dictionary:
+	var row := _look_row(title, icon, desc)
+	row.do = func(_ev: Array) -> Dictionary:
+		_open_window(kind, tab, extra)
+		return GreatHall.success("")
+	return row
+
+
+func _choice(title: String, icon: String, desc: String, why: String, act: Callable, harsh := false) -> Dictionary:
+	return {"name": title, "icon": icon, "desc": desc, "ok": why == "", "why": why, "harsh": harsh, "do": act}
+
+
+func _hall_rows(p: Person) -> Array:
+	var g := world.hall
+	if window.tab == 3:
+		return _court_rows(p)
+	if window.tab == 2:
+		return _treasure_rows(p)
+	if not g.independent(p):
+		window.tab = 3
+		return _court_rows(p)
+	var h := g.state(p)
+	if window.tab == 1:
+		return _amenity_rows(p)
+	var a := g.audience(p)
+	var cap := world.cultures.capital_of(p)
+	window.guests = [p]
+	window.art = HallArt.new().interior(world, p, cap)
+	window.case_name = ["地方大厅", "王座大厅", "帝国王庭"][world.rank_bonus(p)]
+	window.summary = "%s    气派 %d / 100    国库 %d 金币    威望 %d" % [cap.name, h.grandeur, p.gold, p.prestige]
+	if a.is_empty():
+		var count := 1 if world.rank_bonus(p) == 0 else 3
+		window.request = "每五年一次，每次听取 %d 件请愿。" % count
+		if world.rank_bonus(p) == 0:
+			window.request += "建立王国后可听三件。"
+		return [_choice("举行朝会", "throne", "花 %d 威望，听取地方请愿" % GreatHall.FEES[world.rank_bonus(p)], g.problem(p), func(_ev: Array) -> Dictionary: return g.hold(p), true),
+			_go_row("安排宫廷开支", "coins", "排场每月 %.2f 金币，宫廷薪俸每月 %.2f 金币" % [g.bill(p), world.household.pay(p)], 1),
+			_go_row("查看宝物", "rings", "共 %d 件藏品，%d 个陈列位" % [g.collection(p).size(), g.space(p)], 2)]
+	var c: Dictionary = world.by_id[a.county]
+	if a.speaker != "":
+		window.guests.append(world.people[a.speaker])
+	window.case_name = "%s的%s    还有 %d 件" % [c.name, GreatHall.TITLES[a.kind], h.cases.size()]
+	window.summary = "民心 %d    掌控 %d    守军 %d / %d    繁荣 %d    国库 %d 金币" % [c.mood, c.control, c.garrison, world.warfare.max_garrison(c), c.prosper, p.gold]
+	window.request = ("呈文写道，" if clock.day >= 1200 * 365 else "") + {
+		"raid": "村庄刚遭洗劫，乡民请求减税，好修补屋顶，置办种粮。",
+		"watch": "巡夜人看不清远处的岔路，请求在路边增设哨岗。",
+		"market": "雨后集市泥泞，商贩请领主出钱铺路。",
+		"school": "老匠人想多收几名学徒，可穷人家买不起工具。",
+		"peace": "两村为牧场的界石争执不下，希望派人重划边界。",
+	}[a.kind]
+	var rows := []
+	var choices := g.options(p, a)
+	for i in choices.size():
+		var option: Array = choices[i]
+		var why := "国库不足" if option[2] > 0 and p.gold < option[2] else g.absent(p)
+		rows.append(_choice(option[0], ["coins", "decree", "p_round_shield"][i], option[1], why,
+			func(_ev: Array) -> Dictionary: return g.decide(p, a.id, i)))
+	return rows
+
+
+func _amenity_rows(p: Person) -> Array:
+	var g := world.hall
+	var h := g.state(p)
+	var rows := []
+	var net: float = world.income(p).gold
+	window.summary = "排场 %.2f 金币 / 月    每月结余 %+.2f    气派 %.1f，趋向 %d" % [g.bill(p), net, h.grandeur, g.target(p)]
+	window.detail = "期望 %d    封臣好感 %+d    每项一年可改一次    %s" % [g.expected(p), g.favor(p), "部落最多二档" if world.government(p) == "tribal" else ("小国最多三档" if world.rank_bonus(p) == 0 else "最多五档")]
+	if not window.has("amenity"):
+		for i in 4:
+			var lv := int(h.levels[i])
+			rows.append(_go_row("%s    %s" % [GreatHall.AMENITIES[i], GreatHall.LEVELS[lv]], ["rings", "chalice", "hut", "bust"][i],
+				"每月 %.2f 金币，气派目标 +%d" % [GreatHall.PRICES[lv], lv * 5], 1, {"amenity": i}))
+		return rows
+	var i := int(window.amenity)
+	for n in 5:
+		var delta: float = GreatHall.PRICES[n] - GreatHall.PRICES[int(h.levels[i])]
+		var row := _choice("%s    %s" % [GreatHall.AMENITIES[i], GreatHall.LEVELS[n]], "coins",
+			"每月 %.2f 金币，调整后每月结余 %+.2f，气派目标 +%d" % [GreatHall.PRICES[n], net - delta, n * 5],
+			g.adjust_problem(p, i, n), func(_ev: Array) -> Dictionary: return g.adjust(p, i, n))
+		if n == int(h.levels[i]):
+			row.name += "    当前"
+			row.hint = true
+		rows.append(row)
+	return rows
+
+
+func _treasure_rows(p: Person) -> Array:
+	var g := world.hall
+	var rows := []
+	var mine := g.collection(p)
+	var used := mine.filter(func(x: Dictionary) -> bool: return x.place == "display").size()
+	window.summary = "国库 %d 金币    宝物 %d 件    已陈列 %d / %d    佩戴每月威望 +%.2f" % [p.gold, mine.size(), used, g.space(p), g.worn(p)]
+	window.detail = "陈列品不损耗，其他宝物每年失去一点耐久。"
+	if window.has("maker") and world.living.has(window.maker):
+		var q: Person = world.living[window.maker]
+		window.detail = "%s的工坊    手艺 %d / 4" % [q.name, g.craft(q)]
+		for kind in GreatHall.WORKS:
+			var offer := g.quote(q, kind)
+			var info: Array = GreatHall.WORKS[kind]
+			rows.append(_choice(info[0], info[1], "%d 金币，约 %d 天，%s" % [offer[0], offer[1], "可佩戴" if info[4] else "可陈列"],
+				"国库不足" if p.gold < offer[0] else "", func(_ev: Array) -> Dictionary: return g.commission(p, q, kind), true))
+			rows.back().relic = kind
+		return rows
+	if window.has("makers"):
+		for q in g.makers(p):
+			var row := _go_row(q.name, "anvil", "手艺 %d / 4，报价 %d 金币起" % [g.craft(q), g.quote(q, "arm")[0]], 2, {"maker": q.id})
+			row.person = q
+			rows.append(row)
+		if rows.is_empty():
+			rows.append(_go_row("请人入廷", "house", "可任命一位廷臣，或等宾客到来", 3))
+		return rows
+	var id: String = window.get("piece", "")
+	if g.items.has(id) and g.items[id].owner == p.id:
+		var a: Dictionary = g.items[id]
+		var info: Array = GreatHall.WORKS[a.kind]
+		window.detail = "%s    %d 年由%s制作    品质 %d    耐久 %d / 60" % [info[0], a.year, world.people[a.maker].name, a.quality, a.life]
+		if window.has("gift"):
+			var people := world.household.at_court(p) + world.children_of(p) + world.vassals_of(p)
+			if world.living.has(p.spouse):
+				people.append(world.living[p.spouse])
+			for rid in world.realm_order:
+				people.append(world.ruler(rid))
+			var seen := {}
+			for q in people:
+				if q == p or not q.alive or q.prisoner_of != "" or seen.has(q.id):
+					continue
+				seen[q.id] = true
+				var row: Dictionary = _choice("赠给" + q.name, "rings", "%s，五年好感 +%d" % [world.title_of(q), 5 * int(a.quality)], "",
+					func(_ev: Array) -> Dictionary: return g.give(p, id, q), true)
+				row.person = q
+				rows.append(row)
+			return rows
+		var action := "收入箱中" if a.place != "" else ("佩戴" if info[4] else "陈列")
+		rows.append(_choice(action, info[1], "佩戴时每月威望 +%.2f" % (0.05 * a.quality) if info[4] else "陈列时气派目标 +%d" % (2 * a.quality),
+			"", func(_ev: Array) -> Dictionary: return g.place(p, id)))
+		rows.back().relic = a.kind
+		var cost := g.repair_cost(a)
+		rows.append(_choice("修复", "anvil", "花 %d 金币，耐久恢复到 60" % cost, "完好无损" if cost == 0 else ("国库不足" if p.gold < cost else ""), func(_ev: Array) -> Dictionary: return g.repair(p, id)))
+		rows.append(_go_row("赠送", "rings", "受赠者获得这件宝物", 2, {"piece": id, "gift": true}))
+		for j in range(a.history.size() - 1, -1, -1):
+			var owner: Person = world.people[a.history[j]]
+			var row: Dictionary = _look_row(owner.name, "book", "现任主人" if j == a.history.size() - 1 else "第 %d 任主人" % (j + 1))
+			row.person = owner
+			row.do = func(_ev: Array) -> Dictionary:
+				show_person(owner.id)
+				return GreatHall.success("")
+			rows.append(row)
+		return rows
+	if g.orders.has(p.id):
+		var job: Dictionary = g.orders[p.id]
+		rows.append(_look_row("正在制作" + GreatHall.WORKS[job.kind][0], "anvil", "工匠%s，预计 %s 完工" % [world.people[job.maker].name, GameDate.text(int(job.due))]))
+	elif g.independent(p):
+		rows.append(_go_row("委托工匠", "anvil", "选一位在场的廷臣或议员，查看手艺、工期和报价", 2, {"makers": true}))
+	for a in mine:
+		var info: Array = GreatHall.WORKS[a.kind]
+		rows.append(_go_row(info[0] + {"": "    收藏", "wear": "    佩戴中", "display": "    陈列中"}[a.place], info[1],
+			"%d 年制成，品质 %d，耐久 %d / 60" % [a.year, a.quality, a.life], 2, {"piece": a.id}))
+		rows.back().relic = a.kind
+	return rows
 
 
 ## 十一个职位: 谁在当、几档、有什么好处
@@ -2498,6 +2719,70 @@ func _open_culture(id: String, tab := 0) -> void:
 	_open_window("culture", tab, {"culture": id})
 
 
+func _branch_link(title: String, desc: String, extra: Dictionary) -> Dictionary:
+	extra.culture = window.culture
+	return _go_row(title, "book", desc, 4, extra, "culture")
+
+
+func _branch_rows(p: Person) -> Array:
+	var cu := world.cultures
+	if p.culture != window.culture:
+		return [_branch_link("返回本族文化", "只能为自己的文化选择分支", {}).merged({"do": func(_ev: Array) -> Dictionary:
+			_open_culture_window(4)
+			return GreatHall.success("")}, true)]
+	var rows := []
+	var x: Dictionary = cu.all[p.culture]
+	var opts := cu.hybrids_for(p)
+	if window.has("mix"):
+		for o in opts:
+			if o.id != window.mix:
+				continue
+			var y := cu.blend(p, o)
+			var lands := world.lands_of(p).filter(func(c: Dictionary) -> bool: return c.folk in [p.culture, o.other])
+			var names := lands.map(func(c: Dictionary) -> String: return c.name)
+			var tech: Array = y.known.filter(func(i: String) -> bool: return not x.known.has(i))
+			var traditions: Array = y.traditions.map(func(t: String) -> String: return Cultures.TRADITIONS[t].name)
+			var id: String = o.id
+			rows.append(_choice("成为" + o.name, "rings", "花 %d 威望，你和本家未成年的孩子改随新文化" % o.cost,
+				o.why, func(ev: Array) -> Dictionary: return cu.merge(p, id, clock.day, ev), true))
+			rows.append(_look_row("语言和精神", "book", "%s，%s" % [Cultures.LANGUAGES[y.language], Cultures.ETHOS[y.ethos].name]))
+			rows.append(_look_row("传统", "banner", "、".join(traditions)))
+			rows.append(_look_row("共 %d 项发明，新增 %d 项" % [y.known.size(), tech.size()], "anvil", "沿用新文化的研究进度",
+				"、".join(y.known.map(func(i: String) -> String: return Cultures.INVENTIONS[i].name))))
+			rows.append(_look_row("跟随的直辖郡共 %d 个" % names.size(), "hut", "、".join(names.slice(0, 4)) + ("等" if names.size() > 4 else ""), "、".join(names)))
+			return rows
+	if window.has("ethos"):
+		var ethos: String = window.ethos
+		for key in cu.new_traditions(p.culture):
+			var t: String = key
+			var d: Dictionary = Cultures.TRADITIONS[t]
+			var title := "%s，选%s" % [Cultures.ETHOS[ethos].name, d.name]
+			if x.traditions.size() >= cu.slots(p.culture):
+				title += "替换" + Cultures.TRADITIONS[x.traditions.back()].name
+			var row := _choice(title, d.icon, d.desc, cu.divergence_problem(p), func(ev: Array) -> Dictionary: return cu.diverge(p, ethos, t, clock.day, ev), true)
+			row.tip = "花 %d 威望，首府%s改随新文化，保留所有发明和语言。\n%s" % [Cultures.TRADITION_COST, cu.capital_of(p).name, d.desc]
+			rows.append(row)
+		return rows
+	if window.has("diverge"):
+		for name in Cultures.ETHOS:
+			if name != x.ethos:
+				rows.append(_branch_link("改为" + Cultures.ETHOS[name].name, Cultures.ETHOS[name].desc, {"ethos": name}))
+		return rows
+	var why := cu.divergence_problem(p)
+	var label := "分化出本地文化"
+	if why == "":
+		label = "分化为" + cu._local_name(p, "本地人")
+	var split := _branch_link(label, "花 %d 威望，首府和认同你的廷臣改随新文化，保留语言与发明" % Cultures.TRADITION_COST, {"diverge": true})
+	split.ok = why == ""
+	split.why = why
+	rows.append(split)
+	for o in opts:
+		rows.append(_branch_link("与%s混合" % Cultures.culture_name(o.other), "接纳度 %d%%，需要 %d%%，花 %d 威望" % [cu.accepted(p.culture, o.other), o.need, o.cost], {"mix": o.id}))
+	if opts.is_empty():
+		rows.append(_look_row("混合文化", "rings", "领内需有本族和另一种不同祖源的文化"))
+	return rows
+
+
 func _culture_rows(m: Person) -> Array:
 	match int(window.tab):
 		0:
@@ -2506,6 +2791,8 @@ func _culture_rows(m: Person) -> Array:
 			return _culture_inventions(m)
 		2:
 			return _culture_others()
+		4:
+			return _branch_rows(m)
 	return _culture_tongues(m)
 
 
@@ -5279,7 +5566,7 @@ class Root:
 				title = "挑一条信条"
 				icon = "book"
 			"court":
-				title = "宫廷 (每月 %.1f 金币)" % w.household.pay(p)
+				title = "宫廷    每月 %.2f 金币" % (w.household.pay(p) + w.hall.bill(p))
 				icon = "throne"
 			"court_pick":
 				title = "谁来当%s" % Household.title(p, win.pos)
@@ -5323,6 +5610,7 @@ class Root:
 		if kind == "land":
 			_wide_button(MATCH_MATRI, "市场", false)
 		if kind == "court":
+			_hall_header(win)
 			_wide_button(MATCH_MATRI, "住在这里的人 (%d)" % w.household.at_court(p).size(), false)
 		if kind == "match":
 			for i in MATCH_TABS.size():
@@ -5385,7 +5673,7 @@ class Root:
 					"realm": "你没有领地", "grant": "没有合适的人", "declare": "没有宣战的理由", "commander": "没有能带兵的人", "war": "这场仗已经打完了",
 					"scheme": "这个阴谋已经结束了", "factions": "现在没有派系", "faction": "这个派系已经散了", "agents": "没有能拉的人", "schemes": "",
 					"council_pick": "没有能当的人", "courtiers": "没有人住在这里", "dynasty": "" if int(win.tab) == 1 else "跟谁家都没有恩怨", "council_target": "没有能挑的目标",
-					"decisions": "现在没有能做的决议", "army": "没有能打的人", "act_guests": "没有能请的人"}
+					"court": "没有宝物", "decisions": "现在没有能做的决议", "army": "没有能打的人", "act_guests": "没有能请的人"}
 			Look.text_center(self, Rect2(r.position.x, hud._row_top() + 60, r.size.x, 40), none.get(kind, ""), 20, Look.TEXT_DIM, "sans")
 		var start: int = win.page * hud._win_rows()
 		var action_like: bool = kind in ["actions", "army", "war", "declare", "schemes", "scheme", "decisions", "council_task", "council_target", "factions", "faction", "faith", "tenet", "rite", "court", "court_pick", "courtiers", "land", "land_new", "land_district", "markets", "market", "market_link", "culture", "tradition", "dynasty", "look", "reg", "recruit", "acts", "act_plan", "act_place", "act_guests", "act_target"]
@@ -5408,7 +5696,10 @@ class Root:
 						draw_rect(Rect2(rr.position + Vector2(8, 4), Vector2(56, 65)), Color(0.12, 0.12, 0.13), false, 1.0)
 					else:
 						draw_circle(rr.position + Vector2(38, 36), 25, Color("161b1c"))
-						Icons.draw(self, row.icon, rr.position + Vector2(38, 36), 34, Look.TEXT_DIM if off else Look.GOLD)
+						if row.has("relic"):
+							HallArt.object(self, row.relic, rr.position + Vector2(38, 36))
+						else:
+							Icons.draw(self, row.icon, rr.position + Vector2(38, 36), 34, Look.TEXT_DIM if off else Look.GOLD)
 					Look.text(self, rr.position + Vector2(76, 30), row.name + ("  (再点一次确定)" if armed else ""), 20, Look.RED if armed else (Look.TEXT_DIM if off else Look.TEXT), HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 90, "sans")
 					if off and kind in ["land_new", "land_district", "land", "recruit", "act_guests", "act_place"] and row.desc != "":  # 盖不了也要看得到有什么用
 						Look.text(self, rr.position + Vector2(330, 30), row.why, 16, Look.RED, HORIZONTAL_ALIGNMENT_RIGHT, rr.size.x - 350, "sans")
@@ -5544,6 +5835,35 @@ class Root:
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(row.progress) * 0.01, 0, 1), 9)), ink)
 			Look.text(self, side + Vector2(151, 55), "%d%%" % int(row.progress), 16, ink, HORIZONTAL_ALIGNMENT_RIGHT, 52, "sans")
 		Look.text(self, side + Vector2(0, 29 if row.has("progress") else 43), row.estimate, 17, ink, HORIZONTAL_ALIGNMENT_RIGHT, 203, "sans")
+
+	func _hall_header(win: Dictionary) -> void:
+		for i in COURT_TABS.size():
+			var box := hud._win_tab_rect(i, COURT_TABS.size())
+			var active: bool = win.tab == i
+			Look.tab(self, box, active, hot(box))
+			Look.text_center(self, box, COURT_TABS[i], 19, Look.TEXT if active else Look.TEXT_DIM, "sans")
+		if win.tab == 3:
+			return
+		if win.tab != 0:
+			Look.text(self, Vector2(606, 250), win.summary, 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 766, "sans")
+			Look.text(self, Vector2(606, 286), win.detail, 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 766, "sans")
+			return
+		draw_texture_rect(win.art, HALL_AREA, false)
+		for i in 5:
+			var step := (hud._ember_tick + i * 3) % 13
+			var x := 176 + i * 9 + roundi(2.0 * sin(step * 0.8 + i))
+			draw_rect(Rect2(HALL_AREA.position + Vector2(x * 2, 226 - step * 3), Vector2(2, 2)), Color("d5a26c") if step < 6 else Color("976c46"))
+		draw_rect(HALL_AREA, Look.GOLD_DIM, false, 2)
+		for i in win.guests.size():
+			var face_box: Rect2 = HALL_FACES[i]
+			var label := Rect2(face_box.get_center().x - 107, 496, 214, 34)
+			draw_rect(label, Color("211e1b"))
+			draw_rect(label, Look.GOLD if hot(face_box) else Look.GOLD_DIM, false, 1)
+			Look.text_center(self, label, win.guests[i].name, 17, Look.TEXT, "sans")
+		Look.text(self, Vector2(605, 577), win.case_name, 26, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 765)
+		Look.text(self, Vector2(605, 616), win.summary, 19, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 765, "sans")
+		Look.text(self, Vector2(605, 658), win.request, 20, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 765, "sans")
+
 
 	func _culture_header(win: Dictionary) -> void:
 		var cu := hud.world.cultures

@@ -159,7 +159,7 @@ func looks(day: int) -> Dictionary:
 
 
 func culture_name() -> String:
-	return CULTURE_NAMES.get(culture, culture)
+	return CULTURE_NAMES.get(culture, Cultures.culture_name(culture))
 
 
 func has_trait(t: String) -> bool:

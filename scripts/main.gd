@@ -68,6 +68,8 @@ func _process(delta: float) -> void:
 		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty():
 			map.overlay.queue_redraw()  # 军队在走
 		var ym: Array = GameDate.from_day(clock.day)
+		if int(ym[2]) <= days:
+			hud.refresh_hall()
 		var half: int = int(ym[0]) * 2 + (1 if int(ym[1]) >= 7 else 0)
 		if half != _year:
 			var new_year: bool = int(ym[0]) != _year / 2
@@ -201,6 +203,9 @@ func handle_events(events: Array) -> void:
 				if hud.me() != null and e.person != hud.player_id and world.dynasties.same(bp.house, hud.me().house):
 					hud.notify("%s自立门户: %s" % [bp.name, world.house_name(e.house)])
 				map_changed = true
+			"treasure":
+				if e.person == hud.player_id:
+					hud.notify(e.text)
 			"tongue":
 				if e.person == hud.player_id:
 					hud.notify(e.text)

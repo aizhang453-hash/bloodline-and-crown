@@ -716,6 +716,8 @@ func refresh_opinions() -> void:
 				_add_opinion(v, owner, "我有实力, 却没让我进议会", POWERFUL_OPINION)
 	if w.household != null:
 		w.household.court_opinions()
+	if w.hall != null:
+		w.hall.opinions()
 
 
 func _add_opinion(p: Person, about: Person, text: String, value: int) -> void:

@@ -95,7 +95,7 @@ func _run() -> void:
 			main._on_county_clicked(home.index)
 			await _frame()
 			main.close_panel()
-			for tab in 4:  # 文化: 四个标签, 每页都看
+			for tab in Hud.CULTURE_TABS.size():
 				hud._open_culture_window(tab)
 				await _frame()
 				for turn in hud._win_pages() - 1:
@@ -227,6 +227,13 @@ func _run() -> void:
 			if randf() < 0.7:
 				w.household.appoint(k, pos, w.household.stranger(k, pos, randf() < 0.5, w.household.rng), main.clock.day)
 		w.household._arrive(k, main.clock.day, [])
+		for tab in Hud.COURT_TABS.size():
+			hud._open_window("court", tab)
+			await _frame()
+		hud._open_window("court", 2, {"makers": true})
+		await _frame()
+		hud._open_window("court", 1, {"amenity": 0})
+		await _frame()
 		for kind in ["court", "courtiers"]:
 			hud._open_window(kind)
 			await _frame()

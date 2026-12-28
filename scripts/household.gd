@@ -538,12 +538,14 @@ func _people_come_and_go(day: int, events: Array) -> void:
 		if q.court == "" or q.hostage_of != "" or not q.adult(day):
 			continue
 		if q.guest_until > 0:
-			if day >= q.guest_until and rng.randf() < GUEST_LEAVE:
+			var host := w.council.owner_of(q.court)
+			var favor := w.hall.favor(host) if host != null else 0
+			if day >= q.guest_until and not w.hall.busy(q) and rng.randf() < GUEST_LEAVE * (1.0 - 0.07 * favor):
 				var mine: bool = m != null and q.court == w.council.key_of(m)
 				_go_away(q)
 				if mine:
 					events.append({"type": "guest_left", "person": q.id, "day": day})
-		elif not q.clergy and q.claims.is_empty() and rng.randf() < LEAVE:
+		elif not q.clergy and q.claims.is_empty() and not w.hall.busy(q) and rng.randf() < LEAVE:
 			var owner: Person = w.council.owner_of(q.court)
 			if owner == null or (w.council.seat_of(owner, q) == "" and job_of(owner, q) == "" and not w.troops.is_knight(owner, q)):
 				_go_away(q)
