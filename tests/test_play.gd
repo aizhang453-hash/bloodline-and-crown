@@ -143,11 +143,26 @@ func test_faces_in_hud() -> void:
 	check(not hud._player_face.visible, "没选国王时左下角没有头像")
 	main.play_as("gwynedd")
 	check(hud._player_face.visible, "选了国王, 左下角有头像")
-	eq(hud._player_face.texture, hud.face(world.ruler("gwynedd")))
+	eq(hud._player_face.person, world.ruler("gwynedd"))
+	var tex := hud._player_face.texture
+	eq(tex.get_size(), Hud.PORTRAIT.size)
+	var start := world.rng.state
+	hud._player_face.advance(0)
+	var before := hud._player_face.frame.get_data()
+	hud._player_face.advance(36)
+	hud._player_face.advance(16 - hud._player_face.motion.phase + 1)
+	var closed := hud._player_face.frame.get_data()
+	hud._player_face.advance(12 - hud._player_face.motion.phase)
+	check(closed != hud._player_face.frame.get_data(), "暂停日期时仍然会眨眼")
+	hud._player_face.advance(240)
+	check(before == hud._player_face.frame.get_data(), "待机循环接回原姿势")
+	eq(hud._player_face.texture, tex, "不必每帧换纹理")
+	eq(world.rng.state, start, "动画不消耗游戏随机数")
 	main._on_county_clicked(world.by_id.york.index)
 	check(hud._county_face.visible, "领地窗口里有主人的头像")
+	eq(hud._county_face.texture.get_size(), Hud.PANEL_FACE.size)
 	check(not hud._player_face.visible, "左边窗口开着时盖住左下角的头像")
-	eq(hud._county_face.texture, hud.face(world.ruler("great_army")))
+	eq(hud._county_face.person, world.ruler("great_army"))
 	key(KEY_ESCAPE)
 	check(hud._player_face.visible and not hud._county_face.visible, "关了窗口, 左下角的头像回来")
 
@@ -252,6 +267,8 @@ func test_player_ruler_dies() -> void:
 	var events := []
 	world.kill(world.ruler("wessex"), main.clock.day, events)
 	main.handle_events(events)
+	check(not hud._popup_faces[0].motion.alive, "去世的人静止")
+	eq(hud._popup_faces[1].person, world.ruler("wessex"), "继承人的头像会动")
 	eq(hud.popup.get("kind", ""), "succession", "跳出国王去世的窗口")
 	check(main.clock.paused, "游戏暂停")
 	eq(hud.player, "wessex", "还是玩威塞克斯")
@@ -259,7 +276,7 @@ func test_player_ruler_dies() -> void:
 	key(KEY_SPACE)
 	check(hud.popup.is_empty(), "空格关上窗口")
 	check(main.clock.paused, "关窗口不会顺手让时间走")
-	eq(hud._player_face.texture, hud.face(world.ruler("wessex")), "左下角换成阿尔弗雷德的头像")
+	eq(hud._player_face.person, world.ruler("wessex"), "左下角换成阿尔弗雷德的头像")
 
 
 func test_game_over_when_house_dies_out() -> void:
@@ -401,6 +418,7 @@ func test_birth_popup_and_naming() -> void:
 	check(main.clock.paused, "游戏暂停")
 	var baby: Person = world.people[hud.popup.child]
 	var names: Array = hud.popup.names
+	eq(hud._popup_faces[0].person, baby, "起名时显示孩子的动态头像")
 	eq(names[0], baby.name, "第一个是现在的名字")
 	check(names.size() >= 4, "有几个名字可以挑")
 	check(names.has(king.name) or baby.female, "儿子可以用父亲的名字")
@@ -530,7 +548,7 @@ func test_actions_gift_and_arrest() -> void:
 
 func test_play_as_vassal() -> void:
 	main._on_county_clicked(world.by_id.berkshire.index)
-	eq(hud._county_face.texture, hud.face(world.people["aethelwulf_berkshire"]), "领地窗口的主人是郡长")
+	eq(hud._county_face.person, world.people["aethelwulf_berkshire"], "领地窗口的主人是郡长")
 	check(click_hud(Vector2(280, 988)), "点「玩这个人」")
 	eq(hud.player_id, "aethelwulf_berkshire", "玩伯克郡郡长")
 	eq(hud.player, "wessex", "他在威塞克斯")
@@ -724,6 +742,7 @@ func test_menu_save_and_load() -> void:
 	map = main.map
 	eq(main.clock.day, world.start_day, "回到存档的那天")
 	eq(hud.player_id, world.realms.wessex.ruler_id, "还是玩威塞克斯国王")
+	eq(hud._player_face.person, world.ruler("wessex"), "读档后用新世界里的国王")
 	eq(world.people["alfred"].name, alfred_before)
 	check(main.clock.paused, "读完是暂停的")
 
@@ -1044,10 +1063,12 @@ func test_story_popup_click() -> void:
 			d = x
 	me.gold = 0.0
 	var s := world.story.build(d, {"w": world, "me": me, "day": main.clock.day, "events": []})
+	s.face = me.id
 	main.clock.paused = false
 	main.handle_events([{"type": "story", "story": s, "day": main.clock.day}])
 	eq(hud.popup.get("kind", ""), "story", "事件弹窗")
 	check(main.clock.paused, "弹窗时暂停")
+	eq(hud._popup_faces[0].person, me, "事件有主角时显示他的动态头像")
 	no_meta("事件窗口")
 	click_hud(hud.story_option_rect(0, s.options.size()).get_center())
 	eq(hud.popup.get("kind", ""), "story", "钱不够: 点了没用")
@@ -1298,10 +1319,10 @@ func test_seduce_from_window() -> void:
 	has_text(hud.window.rows[0].name, "勾引", "阴谋窗口里看得到")
 	hud._open_scheme(int(world.intrigue.scheme_of(k.id, "seduce").id))
 	eq(hud.window.kind, "scheme")
-	for age in [16, 17]:
+	for age in [15, 16, 17]:
 		hud.show_person(noble(true, age).id)
 		hud._open_actions()
-		check(not row_names().has("勾引"), "%d 岁的没有这一行" % age)
+		eq(row_names().has("勾引"), age >= 16, "%d 岁的互动" % age)
 	hud.show_person(noble(false, 25).id)
 	hud._open_actions()
 	check(not row_names().has("勾引"), "同性的没有")
@@ -1630,6 +1651,56 @@ func tap(prefix: String) -> bool:
 	return i >= 0 and click_row(hud.window.rows[i].name)
 
 
+func test_wander_window() -> void:
+	main.new_game({"wars": "off"}, 7)
+	world = main.world
+	hud = main.hud
+	main.play_as("wessex")
+	var m := hud.me()
+	m.gold = 300
+	hud._open_life_window()
+	click_hud(hud._win_tab_rect(5, 6).get_center())
+	eq(hud.window.tab, 5)
+	click_hud(hud.life_way_rect(0).get_center())
+	eq(m.way, "destination")
+	main.handle_events([{"type": "perk_point", "path": "wander", "day": world.today, "person": m.id}])
+	for i in [1, 2, 3]:
+		has_text(hud._trait_tip("walker_%d" % i), "行")
+	hud._open_acts()
+	click_row("看名胜")
+	eq(hud.window.kind, "act_plan")
+	tap("去哪里")
+	eq(hud.window.kind, "act_place")
+	no_meta("名胜")
+	check(hud.window.rows.any(func(r: Dictionary) -> bool: return r.desc.contains("圣地")))
+	hud._choose_row(0)
+	tap("上路")
+	tap("上路")
+	eq(world.activities.current(m).kind, "sights")
+	check(not row_names().any(func(n: String) -> bool: return n.contains("心思")))
+	main.handle_events([{"type": "sight", "day": world.today, "place": "伦敦", "lines": ["王都, 漫游经验 +100"]}])
+
+
+func test_wander_peers() -> void:
+	main.new_game({"wars": "off"}, 7)
+	world = main.world
+	hud = main.hud
+	main.play_as("wessex")
+	var m := hud.me()
+	var kid := world._new_child(m, m.living_spouse(), world.today - 7 * GameDate.YEAR_DAYS)
+	kid.remember(m.id, "测试", 40, world.today + 200)
+	m.birth_day = world.today - 10 * GameDate.YEAR_DAYS
+	hud._open_acts()
+	eq(row_names(), ["见小伙伴"])
+	click_row("见小伙伴")
+	tap("发请帖")
+	tap("发请帖")
+	tap("心思")
+	eq(hud.window.kind, "act_target")
+	for n in row_names():
+		check(n == "散心" or n.ends_with("交朋友"), n)
+
+
 func test_acts_window() -> void:
 	main.new_game({"wars": "off"}, 5)
 	world = main.world
@@ -1642,7 +1713,7 @@ func test_acts_window() -> void:
 	check(click_hud(Hud.BOTTOM_ROW[4][0]), "左下角最右边的「活动」")
 	eq(hud.window.get("kind", ""), "acts")
 	no_meta("活动")
-	eq(row_names(), ["宴会", "打猎", "朝圣"])
+	eq(row_names(), ["宴会", "打猎", "朝圣", "巡查", "看名胜"])
 	click_row("打猎")
 	eq(hud.window.kind, "act_plan")
 	no_meta("安排打猎")
@@ -1783,7 +1854,7 @@ func test_concubine_window() -> void:
 	hud._open_window("match", 0, {"concubine": true})
 	check(hud.window.rows.size() >= 3)
 	for r in hud.window.rows:
-		check(r.person.age(main.clock.day) >= 18, "都满 18 岁")
+		check(r.person.age(main.clock.day) >= 16, "都满 16 岁")
 	check(hud.window.rows[0].acc.total > 0, "有肯的")
 	click_hud(hud._win_row_rect(0).get_center())
 	eq(k.concubines.size(), 1)
@@ -1954,7 +2025,7 @@ func test_life_window() -> void:
 	check(hud.alerts_now().any(func(a: Dictionary) -> bool: return a.kind == "perk" and a.count == n), "提醒能学技能")
 	click_hud(Vector2(1898, Hud.RIGHT_MENU_Y[6]))
 	eq(hud.window.get("kind", ""), "life")
-	click_hud(hud._win_tab_rect(1, 5).get_center())
+	click_hud(hud._win_tab_rect(1, Lifestyle.PATHS.size()).get_center())
 	eq(hud.window.tab, 1, "换到军事")
 	click_hud(hud.life_way_rect(2).get_center())
 	eq(m.way, "strategy", "第一次挑重点点一下就行")
@@ -2029,6 +2100,13 @@ func test_life_messages() -> void:
 		hud._notes.clear()
 		main.handle_events([e])
 		eq(hud._notes.size(), 1, e.type)
+	# 一口气走过一个月，结盟的人可能已经失去王位。
+	var rid := q.realm
+	q.realm = ""
+	hud._notes.clear()
+	main.handle_events([{"type": "pact", "a": q.id, "b": world.ruler("alba").id, "day": day}])
+	eq(hud._notes.size(), 0, "不再通知失效的同盟")
+	q.realm = rid
 	hud.show_popup({"kind": "story", "story": world.story.build(LifeEvents.defs()[0], {"w": world, "me": m, "day": day, "events": []})})
 	no_meta("生活方式的事件")
 	hud._pick_story(1)
@@ -2451,3 +2529,39 @@ func test_terrain_map() -> void:
 func test_county_mood_shown() -> void:
 	main._on_county_clicked(world.by_id.york.index)
 	has_text(hud._mood_spot.tooltip_text, "信仰不同", "约克的民心写着为什么低")
+
+
+func test_tribal_reform_row() -> void:
+	main.play_as("alba")
+	var k := hud.me()
+	k.prestige = 200.0
+	world.by_id[world.realms.alba.capital].control = 80
+	hud._open_realm_window()
+	var gov: int = hud.window.rows.find_custom(func(r: Dictionary) -> bool: return r.type == "government")
+	check(gov >= 0)
+	click_hud(hud._win_row_rect(gov).get_center())
+	var clan: int = hud.window.rows.find_custom(func(r: Dictionary) -> bool: return r.get("to", "") == "clan")
+	check(clan >= 0)
+	var at := hud._win_row_rect(clan).get_center()
+	click_hud(at)
+	eq(world.government(k), "tribal")
+	click_hud(at)
+	eq(world.government(k), "clan")
+	eq(k.prestige, 50.0)
+	has_text(hud._government_line(k), "税官")
+
+
+func test_north_atlantic_map() -> void:
+	main.play_as("faroe")
+	eq(hud.me(), world.ruler("faroe"))
+	var seat: Vector2 = world.islands[0].county.seat
+	map.focus(seat, 2.0)
+	click_map(map.map_to_screen(seat))
+	eq(hud.county, 0)
+	var events := []
+	world._settle_islands(GameDate.to_day(870, 1, 1), events)
+	main.handle_events(events)
+	map.set_mode(MapView.Mode.KINGDOM)
+	click_map(map.map_to_screen(seat))
+	eq(hud.county, world.by_id.iceland.index)
+	eq(map.selected, hud.county)

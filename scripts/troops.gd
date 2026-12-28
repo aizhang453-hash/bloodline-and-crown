@@ -90,10 +90,12 @@ static func info(type: String) -> Dictionary:
 
 # ---- 开局 ----
 
-func setup() -> void:
-	for id in BANDS:
-		bands[id] = _fresh_band(id)
-	for rid in w.realm_order:
+func setup(only := "") -> void:
+	if only == "":
+		for id in BANDS:
+			bands[id] = _fresh_band(id)
+	var realms: Array = w.realm_order if only == "" else [only]
+	for rid in realms:
 		var k := w.ruler(rid)
 		var n := w.counties_of(rid).size()
 		if k.id == "" or off:
@@ -107,7 +109,7 @@ func setup() -> void:
 			if t != "":
 				_add(k, t)
 	index()
-	for rid in w.realm_order:
+	for rid in realms:
 		if off:
 			break
 		var k := w.ruler(rid)
@@ -174,6 +176,21 @@ func shown(p: Person) -> Array:
 		return need(p, t) == "" or t in ["lancer", "engine"])
 
 
+func currency(p: Person) -> String:
+	return "威望" if w.government(p) == "tribal" else "金币"
+
+
+func funds(p: Person) -> float:
+	return p.prestige if w.government(p) == "tribal" else p.gold
+
+
+func _spend(p: Person, type: String) -> void:
+	if w.government(p) == "tribal":
+		p.prestige -= cost(p, type)
+	else:
+		p.gold -= cost(p, type)
+
+
 func cost(p: Person, type: String) -> float:
 	return roundf(TYPES[type].gold * (1.0 - minf(0.5, p.mod("reg_cut"))))
 
@@ -198,8 +215,8 @@ func recruit_problem(p: Person, type: String) -> String:
 		return why
 	if used(p) >= slots(p):
 		return "满了 (最多 %d 队)" % slots(p)
-	if p.gold < cost(p, type):
-		return "钱不够 (有 %d, 要 %d)" % [int(p.gold), int(cost(p, type))]
+	if funds(p) < cost(p, type):
+		return "%s不够 (有 %d, 要 %d)" % [currency(p), int(funds(p)), int(cost(p, type))]
 	return join_problem(p)
 
 
@@ -207,7 +224,7 @@ func recruit(p: Person, type: String) -> Dictionary:
 	var why := recruit_problem(p, type)
 	if why != "":
 		return {"ok": false, "text": why}
-	p.gold -= cost(p, type)
+	_spend(p, type)
 	_add(p, type)
 	return {"ok": true, "text": "招了一队%s (%d 人)" % [TYPES[type].name, int(TYPES[type].men)]}
 
@@ -223,8 +240,8 @@ func grow_problem(p: Person, r: Dictionary) -> String:
 		return "这队扩不了"
 	if int(r.size) >= SIZE:
 		return "最多 %d 人" % int(full(r))
-	if p.gold < cost(p, r.type):
-		return "钱不够 (有 %d, 要 %d)" % [int(p.gold), int(cost(p, r.type))]
+	if funds(p) < cost(p, r.type):
+		return "%s不够 (有 %d, 要 %d)" % [currency(p), int(funds(p)), int(cost(p, r.type))]
 	return join_problem(p)
 
 
@@ -233,7 +250,7 @@ func grow(p: Person, r: Dictionary) -> Dictionary:
 	var why := grow_problem(p, r)
 	if why != "":
 		return {"ok": false, "text": why}
-	p.gold -= cost(p, r.type)
+	_spend(p, r.type)
 	r.size = int(r.size) + 1
 	r.men = float(r.men) + float(TYPES[r.type].men)
 	return {"ok": true, "text": "%s扩到 %d 人" % [TYPES[r.type].name, int(full(r))]}
@@ -798,7 +815,7 @@ func monthly(day: int, events: Array) -> void:
 		if army_with(p).is_empty():
 			for r in regs[pid]:
 				r.fled = 0.0
-		if p.gold < 0.0 or join_problem(p) != "":
+		if funds(p) < 0.0 or join_problem(p) != "":
 			continue  # 欠着钱、在敌人地上补不了
 		for r in regs[pid]:
 			if not r.get("free", false):
@@ -873,6 +890,8 @@ func _room(p: Person) -> float:
 	for r in of(p):
 		if not r.get("free", false):
 			idle += int(r.size) * float(TYPES[r.type].idle)
+	if w.government(p) == "tribal":
+		return (w.prestige_gain(p).total + pay(p)) * AI_SHARE - idle
 	return (w.income(p).gold + pay(p)) * AI_SHARE - idle
 
 
@@ -880,7 +899,7 @@ func _room(p: Person) -> float:
 func _ai(p: Person, _day: int) -> void:
 	if p.id == w.player or not p.alive or p.prisoner_of != "":
 		return
-	if p.gold < -20.0 and used(p) > 0 and rng.randf() < 0.25:
+	if funds(p) < -20.0 and used(p) > 0 and rng.randf() < 0.25:
 		var paid := of(p).filter(func(r: Dictionary) -> bool: return not r.get("free", false))
 		dismiss(p, paid[paid.size() - 1])
 		return
@@ -889,19 +908,21 @@ func _ai(p: Person, _day: int) -> void:
 	if rng.randf() >= (0.25 if p.realm != "" else 0.04):
 		return
 	var spare := 40.0 if p.realm != "" else 30.0
-	if p.gold < spare + 15.0:
+	if maxf(p.gold, funds(p)) < spare + 15.0:
 		return
 	if p.realm != "" and candidates(p).size() < knight_slots(p) and p.gold >= spare + INVITE_GOLD and invite_problem(p) == "" and rng.randf() < 0.3:
 		invite(p)
 		return
+	if funds(p) < spare + 15.0:
+		return
 	var room := _room(p)
 	if used(p) < slots(p):
 		var t := pick_type(p, room)
-		if t != "" and p.gold >= cost(p, t) + spare:
+		if t != "" and funds(p) >= cost(p, t) + spare:
 			recruit(p, t)
 		return
 	for r in of(p):
-		if grow_problem(p, r) == "" and p.gold >= cost(p, r.type) + spare * 2.0 and room >= float(TYPES[r.type].idle):
+		if grow_problem(p, r) == "" and funds(p) >= cost(p, r.type) + spare * 2.0 and room >= float(TYPES[r.type].idle):
 			grow(p, r)
 			return
 

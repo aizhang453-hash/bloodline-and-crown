@@ -116,20 +116,20 @@ func test_kin_rules() -> void:
 	eq(Rites.stricter("uncle", "church"), "church", "两边不一样照严的")
 
 
-func test_close_kin_must_be_18() -> void:
+func test_close_kin_must_be_16() -> void:
 	var id := found("wessex", {"kin": "uncle"})
 	var k := king("wessex")
-	var girl := w._new_child(k, k.living_spouse(), w.today - 17 * GameDate.YEAR_DAYS, 1)
+	var girl := w._new_child(k, k.living_spouse(), w.today - 15 * GameDate.YEAR_DAYS, 1)
 	var uncle: Person = w.siblings_of(k).filter(func(s: Person) -> bool: return s.alive and not s.female)[0]
 	uncle.rite = id
 	girl.rite = id
 	uncle.birth_day = w.today - 25 * GameDate.YEAR_DAYS
-	check(Marriage.kin_problem(w, uncle, girl) != "", "17 岁不行")
-	girl.birth_day = w.today - 18 * GameDate.YEAR_DAYS - 5
+	check(Marriage.kin_problem(w, uncle, girl) != "", "15 岁不行")
+	girl.birth_day = w.today - 16 * GameDate.YEAR_DAYS - 5
 	eq(Marriage.kin_problem(w, uncle, girl), "")
 	check(Marriage.kin_problem(w, k, girl) != "", "父女不行")
-	uncle.birth_day = w.today - 17 * GameDate.YEAR_DAYS
-	check(Marriage.kin_problem(w, uncle, girl) != "", "两个人都要满 18")
+	uncle.birth_day = w.today - 15 * GameDate.YEAR_DAYS
+	check(Marriage.kin_problem(w, uncle, girl) != "", "两个人都要满 16")
 	uncle.rite = "roman"
 	uncle.birth_day = w.today - 25 * GameDate.YEAR_DAYS
 	check(Marriage.kin_problem(w, uncle, girl) != "", "另一个人的教派不准也不行")

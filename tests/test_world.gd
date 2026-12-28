@@ -9,10 +9,10 @@ func before_each() -> void:
 
 
 func test_counts() -> void:
-	eq(world.counties.size(), 130)
-	eq(world.duchies.size(), 33)
-	eq(world.kingdoms.size(), 7, "英格兰、苏格兰、威尔士、爱尔兰 + 能建立的丹麦法区、群岛、坎布里亚 (第 8 块)")
-	eq(world.realms.size(), 26)
+	eq(world.counties.size(), 131)
+	eq(world.duchies.size(), 34)
+	eq(world.kingdoms.size(), 8, "北大西洋群岛、英格兰、苏格兰、威尔士、爱尔兰 + 能建立的丹麦法区、群岛、坎布里亚 (第 8 块)")
+	eq(world.realms.size(), 27)
 	eq(GameDate.text(world.start_day), "867 年 1 月 1 日")
 
 
@@ -45,7 +45,7 @@ func test_867_rulers() -> void:
 func test_random_rulers_only_where_history_is_silent() -> void:
 	var random := world.realm_order.filter(func(id: String) -> bool: return world.realms[id].random)
 	random.sort()
-	eq(random, ["galloway", "man", "orkney"])
+	eq(random, ["faroe", "galloway", "man", "orkney"])
 	var again := World.load_867()
 	eq(again.realms.orkney.ruler, world.realms.orkney.ruler, "同一个种子起的名字一样")
 
@@ -53,7 +53,7 @@ func test_random_rulers_only_where_history_is_silent() -> void:
 func test_random_names_fit_the_place() -> void:
 	# 随机的统治者用当地当时的名字: 奥克尼用诺斯名, 加洛韦和马恩岛用诺斯-盖尔名
 	var names: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(World.NAMES_FILE))
-	var culture := {"orkney": "norse", "galloway": "norse_gael", "man": "norse_gael"}
+	var culture := {"faroe": "norse", "orkney": "norse", "galloway": "norse_gael", "man": "norse_gael"}
 	for seed in range(1, 40):
 		var w := World.load_867(seed)
 		for id in culture:

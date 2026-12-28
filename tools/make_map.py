@@ -5,12 +5,13 @@
 
 海岸线用 Natural Earth 的 ne_10m_land.shp (公共领域, https://www.naturalearthdata.com/,
 下载 ne_10m_land.zip 解压就有)。下载的原文件不放进仓库, 放进仓库的是这个工具做出来的两个文件:
-    data/generated/provinces.png  每个像素是哪块领地: 红 × 256 + 绿 = 领地编号 (从 1 开始, 0 是海)
+    data/generated/provinces.png  每个像素是哪块领地: 红 × 256 + 绿 = 领地编号 (从 1 开始, 0 是海，蓝色 255 是不可通行的冰原)
     data/generated/map.json       图的大小、每块领地的中心和邻居、海岸线
 
 领地的形状: 从每块领地的都城出发, 沿着陆地往外长 (不能跨海), 谁先到就归谁;
 走每一步的「难度」带一点平滑的随机起伏, 边界就弯弯曲曲, 不会是直线。随机数种子固定, 每次做出来都一样。
 """
+from array import array
 import heapq
 import json
 import math
@@ -163,19 +164,106 @@ def grow(land, w, h, seeds, noise):
     return owner
 
 
-def write_png(path, w, h, owner):
+def write_png(path, w, h, owner, ice):
     raw = bytearray()
     for y in range(h):
         raw.append(0)
         for x in range(w):
             cid = owner[y * w + x]
-            raw += bytes((cid >> 8, cid & 255, 0))
+            raw += bytes((cid >> 8, cid & 255, ice[y * w + x]))
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
     with open(path, "wb") as f:
         f.write(png)
+
+
+def north_atlantic(shp, islands, owner, width, height, rings, seeds, seats):
+    """原图整体平移，原有领地编号、边界和距离不变。外岛各自缩放，远洋航程另算。"""
+    dx, dy = 1770, 510
+    w, h = width + dx, height + dy
+    # 东西和南北一律用同一个局部比例，冰岛和格陵兰之间的海面压缩。
+    frames = {
+        "faroe": (-7, 62, 2360, 303, 2.0),
+        "iceland": (-19, 65, 1350, 332, 1.4),
+        "greenland": (-45, 60, 450, 710, 1.0),
+    }
+    land = array('H', [0]) * (w * h)
+    for y in range(height):
+        offset = (y + dy) * w + dx
+        land[offset:offset + width] = array('H', owner[y * width:(y + 1) * width])
+    for n in seats:
+        x, y = seats[n]
+        seats[n] = x + dx, y + dy
+    coast = [[(x + dx, y + dy) for x, y in ring] for ring in rings]
+    parts = {key: [] for key in frames}
+    for ring in read_rings(shp):
+        xs, ys = zip(*ring)
+        if min(xs) > -8 and max(xs) < -6 and min(ys) > 61.2 and max(ys) < 63:
+            parts["faroe"].append(ring)
+        elif min(xs) > -25 and max(xs) < -13 and min(ys) > 63 and max(ys) < 67:
+            parts["iceland"].append(ring)
+        elif min(ys) > 59 and min(ys) < 66.5 and min(xs) < -35 and max(xs) > -55:
+            parts["greenland"].append(ring)
+    ice = bytearray(w * h)
+    scales = {}
+    for c in islands:
+        key = c["id"]
+        lon0, lat0, cx, cy, scale = frames[key]
+
+        def project_local(lon, lat):
+            return (cx + scale * 111.2 * math.cos(math.radians(lat)) * (lon - lon0),
+                    cy - scale * 111.2 * (lat - lat0))
+
+        local = []
+        for ring in parts[key]:
+            pts = [project_local(*p) for p in ring]
+            if ring_area(pts) < MIN_ISLAND_KM2 * scale ** 2:
+                continue
+            # 只保留格陵兰南端。裁切线在屏幕外面，不能把冰盖画成额外的国土。
+            if key == "greenland":
+                cut = []
+                for a, b in zip(pts, pts[1:] + pts[:1]):
+                    if (a[1] < -2) != (b[1] < -2):
+                        cut.append((a[0] + (b[0] - a[0]) * (-2 - a[1]) / (b[1] - a[1]), -2))
+                    if b[1] >= -2:
+                        cut.append(b)
+                pts = cut
+            if len(pts) > 2:
+                local.append(pts)
+        coast.extend(local)
+        mask = rasterize(local, w, 850)
+        if key == "greenland":
+            # 从海岸向内量约四十公里，用峡湾的形状划出可居住的地带。
+            fringe = {i for i, p in enumerate(mask) if p and i >= w and
+                      any(not mask[i + u] for u in (-1, 1, w, -w))}
+            near = fringe.copy()
+            for _ in range(42):
+                fringe = {i + u for i in fringe for u in (-1, 1, w, -w)
+                          if i + u >= w and mask[i + u] and i + u not in near}
+                near.update(fringe)
+        n = len(seeds) + 1
+        fx, fy = project_local(c["lon"], c["lat"])
+        best = (math.inf, 0, 0)
+        for i, pixel in enumerate(mask):
+            if not pixel:
+                continue
+            x, y = i % w, i // w
+            if key == "greenland":
+                # 西南峡湾附近的沿海地带可用，内陆冰盖和东岸仅作地理背景。
+                if i not in near or x > 514 or y < 410 + (x - 330) * .38:
+                    ice[i] = 255
+                    continue
+            assert land[i] == 0
+            land[i] = n
+            best = min(best, ((x+.5-fx)**2 + (y+.5-fy)**2, x, y))
+        if best[0] > 25**2:
+            raise ValueError(key + " 的聚落离海岸太远")
+        seeds[n] = best[1:]
+        seats[n] = (best[1]+.5, best[2]+.5)
+        scales[n] = 1 / scale
+    return w, h, land, coast, ice, scales, (dx, dy)
 
 
 def main(shp):
@@ -234,6 +322,12 @@ def main(shp):
         owner[i] = min(seeds, key=lambda c: (seeds[c][0] - x) ** 2 + (seeds[c][1] - y) ** 2)
     print("没有都城的小岛 %d 像素, 归了最近的领地" % len(lost))
 
+    with open(os.path.join(ROOT, "data", "north_atlantic.json"), encoding="utf-8") as f:
+        islands = json.load(f)["islands"]
+    w, h, owner, rings_px, ice, scales, offset = north_atlantic(
+        shp, islands, owner, w, h, rings_px, seeds, seats)
+    counties = counties + islands
+
     # 每块领地: 中心、大小、范围、邻居、靠不靠海
     info = {n: {"px": 0, "sx": 0, "sy": 0, "min": [w, h], "max": [0, 0], "nb": set(), "coast": False} for n in seeds}
     for i, cid in enumerate(owner):
@@ -265,7 +359,7 @@ def main(shp):
             "index": n,
             "seat": [round(seats[n][0], 1), round(seats[n][1], 1)],
             "center": [round(a["sx"] / a["px"] + 0.5, 1), round(a["sy"] / a["px"] + 0.5, 1)],
-            "area_km2": round(a["px"] * KM_PER_PX ** 2),
+            "area_km2": round(a["px"] * scales.get(n, KM_PER_PX) ** 2),
             "rect": [a["min"][0], a["min"][1], a["max"][0] + 1 - a["min"][0], a["max"][1] + 1 - a["min"][1]],
             "neighbors": sorted(counties[m - 1]["id"] for m in a["nb"]),
             "coastal": a["coast"],
@@ -277,10 +371,11 @@ def main(shp):
         coast.append([round(v, 1) for p in s for v in p])
 
     os.makedirs(OUT_DIR, exist_ok=True)
-    write_png(os.path.join(OUT_DIR, "provinces.png"), w, h, owner)
+    write_png(os.path.join(OUT_DIR, "provinces.png"), w, h, owner, ice)
     meta = {
         "说明": "tools/make_map.py 做出来的, 别手改。坐标都是领地图上的像素。",
         "width": w, "height": h, "km_per_px": KM_PER_PX,
+        "mainland_offset": offset,
         "projection": {"type": "横轴墨卡托", "lon0": LON0, "lat0": LAT0, "x0_km": round(x0, 3), "y0_km": round(y0, 3)},
         "counties": out_counties,
         "coastline": coast,

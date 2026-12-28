@@ -300,9 +300,10 @@ func test_divorce_irish_and_norse() -> void:
 
 func test_concubines() -> void:
 	var d := king("orkney")
-	eq(Faith.CONCUBINE_AGE, 18)
+	eq(Faith.CONCUBINE_AGE, 16)
 	check(fa.can_keep(king("wessex")) != "", "基督徒不能纳妾")
-	check(fa.concubine_problem(d, woman(17)) != "", "不满 18 岁不行")
+	check(fa.concubine_problem(d, woman(15)) != "", "不满 16 岁不行")
+	eq(fa.concubine_problem(d, woman(16)), "")
 	var tied := woman()
 	tied.prisoner_of = d.id
 	check(fa.concubine_problem(d, tied) != "", "关着的人不行")
@@ -418,6 +419,6 @@ func test_ten_years() -> void:
 			eq(p.faith(), "norse")
 		for id in p.concubines:
 			var g: Person = w.people[id]
-			check(g.alive and g.concubine_of == p.id and not g.married() and g.age(day) >= 18, "两边对得上")
+			check(g.alive and g.concubine_of == p.id and not g.married() and g.age(day) >= 16, "两边对得上")
 		if p.concubine_of != "":
 			check(w.people[p.concubine_of].concubines.has(p.id), "两边对得上")

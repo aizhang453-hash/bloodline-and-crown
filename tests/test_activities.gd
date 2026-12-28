@@ -70,7 +70,7 @@ func test_data() -> void:
 
 
 func test_kinds() -> void:
-	eq(ac.kinds(k), ["feast", "hunt", "pilgrim"])
+	eq(ac.kinds(k), ["feast", "hunt", "pilgrim", "inspect", "sights"])
 	check(ac.kinds(w.ruler("orkney")).has("blot"), "信旧神的办大祭")
 	check(not ac.kinds(w.ruler("orkney")).has("pilgrim"))
 
@@ -251,7 +251,7 @@ func test_pilgrimage() -> void:
 	check(not ac.host(k, "pilgrim", "iona", 1, [], [], w.today, []).ok, "已经在路上了")
 	var ev := go(80)
 	check(k.journey.is_empty(), "回来了")
-	near(k.piety, 50.0, 0.01)
+	near(k.piety, 150.0, 0.01, "朝圣加首次到圣地")
 	check(not Church.is_out(k), "教会原谅了")
 	has_text(ac.problem(k, "pilgrim", "canterbury"), "五年内")
 	eq(ac.problem(k, "pilgrim", "iona"), "", "别的圣地还能去")
@@ -266,7 +266,7 @@ func test_rome() -> void:
 	check(ac.trip_days(k, "rome") > 130.0)
 	go(200)
 	if k.alive:
-		near(k.piety, 375.0, 0.01, "走着去虔诚多")
+		near(k.piety, 575.0, 0.01, "罗马和路过的坎特伯雷各给一次虔诚")
 	go(200)
 	check(not k.alive or k.journey.is_empty())
 
@@ -356,10 +356,12 @@ func test_friend() -> void:
 
 func test_seduce_is_adults_only() -> void:
 	var a := throw()
-	var girl := w.make_noble("anglo_saxon", true, 17, w.today)
+	var girl := w.make_noble("anglo_saxon", true, 15, w.today)
 	w._register(girl)
 	a.guests.append({"id": girl.id, "here": true, "asked": false, "intent": "relax", "target": ""})
-	has_text(ac.set_intent(k, a, "seduce", girl.id).text, "满 18 岁")
+	has_text(ac.set_intent(k, a, "seduce", girl.id).text, "满 16 岁")
+	girl.birth_day = w.today - 16 * GameDate.YEAR_DAYS
+	check(ac.set_intent(k, a, "seduce", girl.id).ok)
 
 
 func test_murder() -> void:

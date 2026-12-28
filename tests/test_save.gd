@@ -51,7 +51,11 @@ func test_round_trip_keeps_everything() -> void:
 	for rid in w.realm_order:
 		eq(w2.ruler(rid).id, w.ruler(rid).id)
 		eq(w2.realms[rid].color, w.realms[rid].color)
-		eq(w2.income(w2.ruler(rid)).gold, w.income(w.ruler(rid)).gold, rid + " 收入一样")
+		var before := w.income(w.ruler(rid))
+		var after := w2.income(w2.ruler(rid))
+		# JSON 读回后累加的最后一位可能不同，兵数必须完全相同。
+		check(absf(after.gold - before.gold) < 1e-12, "%s 月收入差 %.16f" % [rid, after.gold - before.gold])
+		eq(after.levy, before.levy, rid + " 征召兵一样")
 	eq(w2.children_of(w2.people["ruler_gwynedd"]).size(), w.children_of(w.people["ruler_gwynedd"]).size())
 
 

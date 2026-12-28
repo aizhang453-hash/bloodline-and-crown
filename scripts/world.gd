@@ -55,6 +55,8 @@ var today := 0:          # 现在是哪天 (advance 时更新; 算直辖上限�
 		today = v
 		Person.now = v
 var houses := {}         # 家族 id -> {id, name, desc, color, design}
+var islands := []  # 待出现的诺斯聚落，按年份和领地编号排列
+var mainland_offset := Vector2.ZERO
 var map_size: Vector2i
 var km_per_px: float
 var coastline: Array = [] # 每个岛一圈 PackedVector2Array (领地图上的像素坐标)
@@ -86,12 +88,14 @@ const STUDY_YEARS := 10       # 6 岁学到 15 岁
 
 
 ## seed: 随机的东西 (查不到的人的名字、长相基因、生日、性格, 开局以后谁什么时候死) 用的种子, 每局开新游戏换一个
-static func load_867(name_seed: int = 867, p_rules: Dictionary = {}) -> World:
+static func load_867(name_seed: int = 867, p_rules: Dictionary = {}, restoring := false) -> World:
 	var w := World.new()
 	w.name_seed = name_seed
 	w.rules.merge(p_rules, true)
 	Person.child_health = Rules.CHILD_HEALTH.get(w.rules.child_death, Rules.CHILD_HEALTH.normal)
 	w._load(_read_json(WORLD_FILE), _read_json(MAP_FILE), _read_json(NAMES_FILE), name_seed)
+	if not restoring:
+		w._settle_islands(w.start_day, [])
 	return w
 
 
@@ -140,6 +144,7 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	for r in data.realms:
 		var realm := {
 			"id": r.id, "title": r.title, "color": Color(r.color), "culture": r.culture,
+			"government": Feudal.initial_government(r.culture),
 			"random": r.ruler == null, "index": _next_index, "titles": r.get("titles", []).duplicate(),
 		}
 		_next_index += 1
@@ -205,12 +210,20 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	var shapes := {}
 	for s in map.counties:
 		shapes[s.id] = s
-	for i in data.counties.size():
-		var c: Dictionary = data.counties[i]
+	var atlantic := _read_json("res://data/north_atlantic.json")
+	kingdoms[atlantic.kingdom.id] = atlantic.kingdom
+	mainland_offset = Vector2(map.mainland_offset[0], map.mainland_offset[1])
+	var regions: Array = data.counties.duplicate()
+	for island in atlantic.islands:
+		island.duchy = island.id
+		island.holder = island.id
+		regions.append(island)
+	for i in regions.size():
+		var c: Dictionary = regions[i]
 		var s: Dictionary = shapes[c.id]
 		assert(int(s.index) == i + 1, "地图和领地表对不上, 要重新跑 tools/make_map.py")
 		var rect: Array = s.rect
-		counties.append({
+		var county := {
 			"id": c.id, "name": c.name, "duchy": c.duchy, "holder": c.holder, "index": i + 1,
 			"seat": Vector2(s.seat[0], s.seat[1]), "center": Vector2(s.center[0], s.center[1]),
 			"area_km2": int(s.area_km2), "rect": Rect2i(rect[0], rect[1], rect[2], rect[3]),
@@ -218,8 +231,14 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 			"folk": "", "rite": "", "mood": Factions.MOOD_BASE, "mood_bonus": 0.0, "mood_until": 0, "relief_until": 0,
 			"occupier": "", "garrison": 0.0, "fort_bonus": int(data.get("forts", {}).get(c.id, 0)),
 			"terrain": "plains", "prosper": 0.0, "prosper_xp": 0.0, "control": 50.0, "places": [], "founding": {}, "scar_until": 0, "lodes": {}, "trade": {"sales": 0.0, "toll": 0.0, "food": 0.0, "supplied": 1.0, "road": 0}, "out": {"gold": 1.0, "levy": 200, "control": 0.0, "prosper": 0.0},
-		})
-		by_id[c.id] = counties[i]
+		}
+		if c.has("year"):
+			c.since = GameDate.to_day(int(c.year), 1, 1)
+			c.county = county
+			islands.append(c)
+		else:
+			counties.append(county)
+			by_id[c.id] = county
 	for ring in map.coastline:
 		var pts := PackedVector2Array()
 		for k in range(0, ring.size(), 2):
@@ -261,6 +280,75 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	warfare.monthly_history_only(start_day)  # 开局就在打的仗 (867 年 1 月)
 
 
+## 领地图中的编号是固定的。尚未出现的诺斯聚落不参与征税、继承或寻路。
+## 存档始终按编号追加领地。读档先补地理资料，再覆盖当时的领主和占领状态。
+func _add_island_land() -> Dictionary:
+	var entry: Dictionary = islands.pop_front()
+	var c: Dictionary = entry.county
+	assert(c.index == counties.size() + 1)
+	duchies[c.duchy] = {"id": c.duchy, "name": c.name, "kingdom": "atlantic"}
+	counties.append(c)
+	by_id[c.id] = c
+	c.folk = "norse"
+	c.rite = Rites.default_rite(c.folk)
+	c.terrain = "hills"
+	c.prosper = Land.START_PROSPER[c.terrain]
+	var port := Land._new_place("seat", entry.port, entry.size)
+	port.districts = [Land._new_district("village"), Land._new_district("port")]
+	c.places = [port]
+	c.routes = entry.routes
+	trade.add_island(c)
+	return entry
+
+
+func _settle_islands(day: int, events: Array) -> void:
+	while not islands.is_empty() and day >= islands[0].since:
+		var entry := _add_island_land()
+		var c: Dictionary = entry.county
+		var rid: String = c.id
+		var p := make_noble("norse", false, entry.get("age", 30), day)
+		if entry.has("ruler"):
+			p.name = entry.ruler
+			houses[p.house].name = p.name + "家族"
+		p.rank = "king"
+		p.homeland = "atlantic"
+		p.realm = rid
+		p.prestige = War.START_PRESTIGE_KING
+		p.piety = Faith.START_KING
+		_register(p)
+		c.lord = p.id
+		var color := Color(entry.color)
+		houses[p.house].color = color
+		houses[p.house].design = _next_index
+		houses[p.house].head = p.id
+		realms[rid] = {"id": rid, "title": entry.title, "culture": p.culture, "house": p.house,
+				"ruler_id": p.id, "ruler": p.name, "color": color, "random": not entry.has("ruler"),
+				"index": _next_index, "titles": [rid], "viceroys": {}, "capital": rid, "special": 0,
+				"government": Feudal.initial_government(p.culture)}
+		_next_index += 1
+		realm_order.append(rid)
+		_feudal_dirty = true
+		_kin_dirty = true
+		cultures._count()
+		land.refresh(c)
+		c.control = land.control_base(c).total
+		trade.recount()
+		warfare.rebuild_graph()
+		if day == start_day:
+			_generate_families(rng, p)
+		council._ai_fill(p, day)
+		council._ai_tasks(p)
+		council.refresh_opinions()
+		if not Dynasties.off:
+			dynasties._entry(p.house).head = p.id
+			dynasties._count()
+		if not Lifestyle.off:
+			lifestyle.begin(p)
+		troops.setup(rid)
+		c.garrison = warfare.max_garrison(c)
+		events.append({"type": "settlement", "county": rid, "port": entry.port, "day": day})
+
+
 # ---- 存档 (照三代: 随时能存、能读, 每年自动存一次) ----
 
 var name_seed := 867     # 开局用的种子 (读档时先照它把地图、名字表这些读出来, 再盖上存档里的)
@@ -291,7 +379,10 @@ func to_save() -> Dictionary:
 
 ## 读档: 先照开局的种子读出地图、名字表、史料这些不变的东西, 再换成存档里的人、国家、家族、领地
 static func from_save(s: Dictionary) -> World:
-	var w := World.load_867(int(s.name_seed), s.get("rules", {}))
+	var w := World.load_867(int(s.name_seed), s.get("rules", {}), true)
+	while w.counties.size() < s.counties.size() and not w.islands.is_empty():
+		w._add_island_land()
+	w.warfare.rebuild_graph()
 	w.people = {}
 	w.living = {}
 	w.kids_of = {}
@@ -304,6 +395,8 @@ static func from_save(s: Dictionary) -> World:
 		var r: Dictionary = s.realms[rid]
 		r.color = Color(r.color)
 		r.index = int(r.index)
+		if not r.has("government"):
+			r.government = Feudal.initial_government(r.culture)
 		w.realms[rid] = r
 	w.realm_order = s.realm_order.duplicate()
 	w.houses = {}
@@ -358,6 +451,7 @@ static func from_save(s: Dictionary) -> World:
 	w.trade.from_save(s.get("trade", {}))
 	w.land.from_save(s.get("land", {}))
 	w.household.refresh()  # 技能算好了, 大臣、宫廷的人的好感和照顾再算一遍
+	w._settle_islands(w.today, [])  # 扩图前的旧档补上该年代已有的聚落
 	w.household._look_after()
 	return w
 
@@ -483,10 +577,10 @@ func remove_generated_family(head_id: String) -> void:
 
 ## 开局「生成家人」(照三代的游戏规则, 三代默认开): 有领地、但没有记载家人 (没配偶、没孩子) 的人,
 ## 配一个妻子和一个能继承的儿子; 妻子 25 岁以上再一个孩子, 33 岁以上再一个 (名字照当时当地)
-func _generate_families(setup: RandomNumberGenerator) -> void:
+func _generate_families(setup: RandomNumberGenerator, only: Person = null) -> void:
 	if rules.generate_families == "off":
 		return
-	for p in living.values().duplicate():
+	for p in ([only] if only != null else living.values().duplicate()):
 		if not is_landed(p) or p.female or p.spouse != "" or not p.former_spouses.is_empty() or not kids_of.get(p.id, []).is_empty():
 			continue
 		var a: int = p.age(start_day)
@@ -739,6 +833,7 @@ func _month_index(day: int) -> int:
 func _monthly(month: int, events: Array) -> void:
 	var day := GameDate.to_day(month / 12, month % 12 + 1, 1)
 	today = day
+	_settle_islands(day, events)
 	for p in living.values():
 		if not p.alive:
 			continue
@@ -831,6 +926,11 @@ func prestige_gain(p: Person) -> Dictionary:
 	if rate != 0.0:
 		parts.append(["涨得快 %d%%" % roundi(rate * 100.0), total * rate])
 		total *= 1.0 + rate
+	if troops != null and government(p) == "tribal":
+		var pay := troops.pay(p)
+		if pay > 0.0:
+			parts.append(["常备兵", -pay])
+			total -= pay
 	return {"total": total, "parts": parts}
 
 
@@ -970,9 +1070,17 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
 	if law == "partition" and realm.titles.size() > 1:
 		# 平分: 主要的王国给继承人, 别的王国一个儿子一个
 		var sons := heirs.filter(func(s: Person) -> bool: return (s.father == dead.id or s.mother == dead.id) and s.id != heir.id and s.realm == "")
-		var extra: Array = realm.titles.slice(1)
-		for i in mini(extra.size(), sons.size()):
-			ev.splits.append([_split_realm(realm_id, extra[i], sons[i]), sons[i].id])
+		var i := 0
+		for title in realm.titles.slice(1):
+			if i >= sons.size():
+				break
+			# 头衔可能早已丢光了地。不能封出空国，也不能把原国最后的地全分走。
+			var lands := counties_of(realm_id)
+			var share := lands.filter(func(c: Dictionary) -> bool: return c.duchy == title)
+			if share.is_empty() or share.size() == lands.size():
+				continue
+			ev.splits.append([_split_realm(realm_id, title, sons[i]), sons[i].id])
+			i += 1
 	events.append(ev)
 
 
@@ -999,6 +1107,7 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 	var id := "%s_%d" % [title, _next_index]
 	var c: Color = parent.color
 	var realm := {
+		"government": parent.government,
 		"id": id, "title": duchies[title].name + "国王", "culture": parent.culture, "house": son.house, "ruler_id": son.id, "ruler": son.name,
 		"color": Color(Color.from_hsv(fmod(c.h + 0.07 * (1 + _next_index % 3), 1.0), c.s, clampf(c.v * 0.9, 0.3, 0.9)).to_html()),  # 存档只存到 0–255, 一开始就照存的来
 		"random": false, "index": _next_index, "titles": [title], "viceroys": {}, "capital": "",
@@ -1022,7 +1131,9 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 	_take_throne(id, son, today, [])
 	_set_ruler(id, son)
 	var mine := counties.filter(func(cc: Dictionary) -> bool: return cc.holder == id)
-	realm.capital = mine[0].id if not mine.is_empty() else ""
+	realm.capital = mine[0].id
+	if not by_id.has(parent.capital) or by_id[parent.capital].holder != realm_id:
+		parent.capital = counties_of(realm_id)[0].id
 	return id
 
 
@@ -1163,6 +1274,10 @@ func _come_of_age(p: Person, day: int, events: Array) -> void:
 	for id in [p.father, p.mother]:
 		if people.has(id) and people[id].alive and people[id].mod("kids_skill") != 0.0:
 			p.base_skills[p.education.skill] = int(p.base_skills.get(p.education.skill, 0)) + lifestyle.rng.randi_range(1, 3)  # 技能「家教」
+			break
+	for id in [p.father, p.mother]:
+		if people.has(id) and people[id].alive and people[id].mod("kids_prowess") > 0:
+			p.base_skills.prowess = int(p.base_skills.get("prowess", 0)) + int(people[id].mod("kids_prowess"))
 			break
 	if teacher != null and teacher.alive and not Lifestyle.is_kin(p, teacher):
 		dynasties.good(teacher, p, "%s教大了%s" % [teacher.name, p.name])
@@ -1794,6 +1909,11 @@ func vassal_kind(p: Person) -> String:
 	return Feudal.kind(self, p.liege_realm)
 
 
+func government(p: Person) -> String:
+	var rid := realm_of_person(p)
+	return realms[rid].government if realms.has(rid) else "feudal"
+
+
 ## 一个月的收入: 直辖领地 (上限以内) 出的 + 封臣交上来的, 封臣再按合同交一部分给上面。
 ## memo: 一次算很多人时存已经算过的 (每月收钱时用)
 func income(p: Person, memo: Dictionary = {}) -> Dictionary:
@@ -1819,6 +1939,8 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 		var iv := income(v, memo)
 		var tax := 1.0 + p.mod("vassal_tax") + more
 		var men := 1.0 + p.mod("vassal_levy")
+		if p.mods.has("judge") and v.fear_of(p) > 0:
+			tax += p.mod("judge")
 		if p.mods.has("fear_tax"):
 			tax += p.mod("fear_tax") * v.fear_of(p)
 			men += p.mod("fear_tax") * v.fear_of(p)
@@ -1830,13 +1952,14 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 	var paid_gold := 0.0
 	var paid_levy := 0
 	if p.realm == "" and liege_of(p) != null and (warfare == null or not warfare.is_rebel(p.id)):  # 造反的不交钱不出兵
-		paid_gold = (own_gold + from_gold) * Feudal.TAX_SHARE[p.contract]
-		paid_levy = roundi((own_levy + from_levy) * Feudal.LEVY_SHARE[p.contract])
+		var rate := Feudal.rates(self, p)
+		paid_gold = (own_gold + from_gold) * rate[0]
+		paid_levy = roundi((own_levy + from_levy) * rate[1])
 	var boons := 0.0  # 一阵子多收 (少收) 的钱: 集市、金匠、强盗…… (第 8 块的事件)
 	for b in p.boons:
 		boons += float(b.gold)
 	var wages: float = household.pay(p) if household != null else 0.0
-	var guard: float = troops.pay(p) if troops != null else 0.0  # 常备兵 (第 17 块)
+	var guard: float = troops.pay(p) if troops != null and government(p) != "tribal" else 0.0  # 常备兵 (第 17 块)
 	var result := {"wages": wages, "guard": guard, "domain": dom.size(), "limit": limit, "active": active, "own_gold": own_gold, "own_levy": own_levy,
 			"from_gold": from_gold, "from_levy": from_levy, "paid_gold": paid_gold, "paid_levy": paid_levy, "boons": boons,
 			"gold": own_gold + from_gold - paid_gold + boons - wages - guard, "levy": own_levy + from_levy - paid_levy}
@@ -2204,6 +2327,8 @@ func gift(giver: Person, target: Person, day: int) -> Dictionary:
 func set_contract(liege: Person, vassal: Person, level: int, day: int) -> Dictionary:
 	if liege_of(vassal) != liege:
 		return {"ok": false, "text": "%s不是你的封臣" % vassal.name}
+	if government(liege) != "feudal":
+		return {"ok": false, "text": "只有封建制能改合同"}
 	level = clampi(level, 0, Feudal.CONTRACTS.size() - 1)
 	if level == vassal.contract:
 		return {"ok": false, "text": "合同没变"}
@@ -2236,7 +2361,7 @@ func title_counties(kind: String, id: String) -> Array:
 			return counties_in_duchy(id)
 		"kingdom":
 			return counties.filter(func(c: Dictionary) -> bool: return duchies[c.duchy].kingdom == id)
-	return counties.duplicate()
+	return counties.filter(func(c: Dictionary) -> bool: return not c.has("routes"))
 
 
 func title_name(kind: String, id: String) -> String:
@@ -2645,6 +2770,7 @@ func make_independent(p: Person, day: int, events: Array) -> String:
 	var id := "%s_%d" % [mine[0].id, _next_index]
 	var col: Color = parent.color
 	var realm := {
+		"government": parent.government,
 		"id": id, "title": (duchies[vice].name + "国王") if vice != "" else mine[0].name + "领主",
 		"culture": p.culture, "house": p.house, "ruler_id": p.id, "ruler": p.name,
 		"color": Color(Color.from_hsv(fmod(col.h + 0.11 * (1 + _next_index % 4), 1.0), clampf(col.s, 0.35, 0.8), clampf(col.v * 0.95, 0.35, 0.9)).to_html()),

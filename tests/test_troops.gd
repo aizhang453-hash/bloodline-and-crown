@@ -120,7 +120,7 @@ func test_recruit() -> void:
 	eq(Troops.full(x), 300.0)
 	has_text(tr.grow_problem(k, x), "最多 300 人")
 	k.gold = 3.0
-	has_text(tr.grow_problem(k, tr.of(k)[1]), "钱不够")
+	has_text(tr.grow_problem(k, tr.of(k)[1]), "金币不够")
 	check(tr.dismiss(k, x).ok)
 	check(not tr.of(k).has(x))
 	has_text(tr.recruit_problem(w.make_noble("anglo_saxon", false, 30, w.today), "light"), "没有领地")

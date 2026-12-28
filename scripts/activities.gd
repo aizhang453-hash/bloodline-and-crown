@@ -19,6 +19,9 @@ const KINDS := {
 		"likes": {"zealous": 1.5, "gregarious": 1.25, "cynical": 0.3}},
 	"fair": {"name": "塔尔蒂大会", "icon": "banner", "years": 1, "days": 14, "host": 20.0, "guest": 10.0, "thanks": "请我去大会",
 		"likes": {"gregarious": 1.5, "shy": 0.3}},
+	"inspect": {"name": "巡查", "icon": "decree", "years": 2, "days": 10, "host": 8.0, "guest": 5.0, "thanks": "教我巡查", "likes": {"diligent": 1.5}},
+	"sights": {"name": "看名胜", "icon": "mountain", "years": 0, "days": 3, "host": 5.0, "guest": 0.0, "thanks": "", "likes": {}},
+	"peers": {"name": "见小伙伴", "icon": "tree", "years": 3, "days": 5, "host": 12.0, "guest": 8.0, "thanks": "", "likes": {}},
 }
 const BASE := [10, 20, 30, 40]   # 底价: 小国王和封臣、公国、王国、帝国 (照三代部落的价)
 ## 排场三档: [名字, 多花多少, 客人好感, 威望, 最多几个客人]
@@ -28,6 +31,9 @@ const STYLES := {
 	"pilgrim": [["走着去", 0, 0, 0, 0], ["骑马去", 10, 0, 8, 0], ["带着大队人马", 25, 0, 25, 0]],
 	"blot": [["杀猪", 0, 10, 5, 6], ["杀牛", 15, 15, 10, 10], ["杀好马", 35, 20, 20, 14]],
 	"fair": [["照老规矩", 0, 10, 20, 12], ["请诗人, 赛马", 15, 15, 30, 16], ["大办", 35, 20, 45, 20]],
+	"inspect": [["走访农户", 0, 5, 5, 1], ["召集乡老", 10, 10, 10, 1], ["召集全郡", 25, 15, 20, 1]],
+	"sights": [["独自上路", 0, 0, 0, 0], ["带个书记", 10, 0, 10, 0], ["带上诗人", 20, 0, 25, 0]],
+	"peers": [["一起玩", 0, 10, 0, 4], ["搭小木堡", 5, 15, 0, 6], ["办场赛跑", 10, 20, 0, 8]],
 }
 const WALK_PIETY := [1.25, 1.0, 0.9]   # 朝圣: 走着去虔诚多
 const ALONE_STRESS := 20.0       # 一个客人都没来 (照三代)
@@ -61,9 +67,10 @@ const FAIR_MISS := 10.0          # 一年没办: 威望
 const GAME := {"hare": ["野兔和野鸡", 3, 0.0, 0.0], "deer": ["一头大鹿", 12, 15.0, 0.02], "boar": ["一头野猪", 22, 25.0, 0.12], "wolf": ["一只狼", 16, 20.0, 0.07]}
 
 ## 做得多了有名声: 几次到第几档
-const FEATS := {"hunt": "hunter", "feast": "reveler", "pilgrim": "pilgrim"}
+const FEATS := {"walk": "walker", "hunt": "hunter", "feast": "reveler", "pilgrim": "pilgrim"}
 const FEAT_STEPS := [2, 5, 9]
 
+var roam: Roaming
 var w: World
 var rng := RandomNumberGenerator.new()
 var list: Array = []             # 正在办的活动
@@ -74,6 +81,7 @@ var fair_year := 0               # 塔尔蒂大会上回哪年办成的
 
 func _init(p_world: World) -> void:
 	w = p_world
+	roam = Roaming.new(w)
 
 
 # ---- 看一看 ----
@@ -136,8 +144,12 @@ func rank_of(p: Person) -> int:
 
 ## 能办的几种 (别族、别教的不列)
 func kinds(p: Person) -> Array:
+	if not p.adult(w.today):
+		return ["peers"] if Roaming.peer(p, w.today) else []
 	return KINDS.keys().filter(func(k: String) -> bool:
 		match k:
+			"peers":
+				return false
 			"blot":
 				return p.faith() == "norse"
 			"pilgrim":
@@ -156,10 +168,13 @@ func fair_host() -> Person:
 
 
 ## 身体、手头的事行不行 (去别人那里也看这个): 空 = 行
-func free_problem(p: Person) -> String:
+func free_problem(p: Person, kind := "") -> String:
 	if not p.alive:
 		return "已经去世了"
-	if not p.adult(w.today):
+	if kind == "peers":
+		if not Roaming.peer(p, w.today):
+			return "要满 4 岁, 还没满 14 岁"
+	elif not p.adult(w.today):
 		return "还没成年"
 	if p.prisoner_of != "":
 		return "关在大牢里"
@@ -180,9 +195,12 @@ func free_problem(p: Person) -> String:
 
 
 func problem(p: Person, kind: String, site := "") -> String:
-	if not w.is_landed(p):
+	if kind == "peers":
+		if home(p) == "":
+			return "没有落脚的地方"
+	elif not w.is_landed(p):
 		return "没有领地"
-	var why := free_problem(p)
+	var why := free_problem(p, kind)
 	if why != "":
 		return why
 	var key := "trip:" + site if kind == "pilgrim" else kind
@@ -206,6 +224,12 @@ func problem(p: Person, kind: String, site := "") -> String:
 ## 能在哪办, 好的在前: [领地 id 或者圣地 id]
 func places(p: Person, kind: String) -> Array:
 	match kind:
+		"inspect":
+			return roam.inspect_places(p)
+		"sights":
+			return roam.destinations(p)
+		"peers":
+			return [home(p)] if home(p) != "" else []
 		"pilgrim":
 			return Church.PLACES.keys().filter(func(id: String) -> bool: return Church.PLACES[id].faith == p.faith())
 		"fair":
@@ -235,10 +259,26 @@ func cost(p: Person, kind: String, place: String, style: int, kit := []) -> int:
 			g *= 0.5
 	if kind == "fair":
 		g *= 0.75
+	if kind == "peers":
+		g = STYLES[kind][style][1]
+	elif kind == "inspect":
+		g *= 1.0 - p.mod("inspect_cut")
 	g *= 1.0 - minf(0.5, p.mod("act_cut"))
 	for k in kit:
-		g += KIT[k].gold * (1 + mini(2, rank_of(p)))
+		g += kit_price(p, k)
 	return roundi(g)
+
+
+func kit_price(p: Person, k: String) -> int:
+	return roundi(KIT[k].gold * (1 + mini(2, rank_of(p))) * (1.0 - p.mod("kit_cut")))
+
+
+func has_guests(p: Person, kind: String) -> bool:
+	return kind not in ["sights", "pilgrim"] and (kind != "inspect" or p.mod("ward_trip") > 0)
+
+
+static func social(kind: String) -> bool:
+	return kind in ["hunt", "feast", "blot", "fair", "peers"]
 
 
 ## 能请谁: 封臣、家里人、朋友、盟友、近处处得来的国王; 大会请盖尔人的王, 大祭请信旧神的
@@ -247,7 +287,16 @@ func invitees(p: Person, kind: String) -> Array:
 	var add := func(q: Person) -> void:
 		if q != null and q != p and q.alive and q.adult(w.today) and not out.has(q) and home(q) != "" and q.prisoner_of == "" and q.hostage_of == "":
 			out.append(q)
-	if kind == "pilgrim":
+	if not has_guests(p, kind):
+		return out
+	if kind == "peers" or kind == "inspect":
+		var pool := w.children_of(p) if kind == "inspect" else w.living.values()
+		for q in pool:
+			if q == p or not q.alive or not Roaming.peer(q, w.today):
+				continue
+			var at := home(q)
+			if at != "" and w.warfare.days_between(home(p), at) <= FAR and q.prisoner_of == "" and q.hostage_of == "":
+				out.append(q)
 		return out
 	if kind == "fair":
 		for rid in w.realm_order:
@@ -281,8 +330,18 @@ func invitees(p: Person, kind: String) -> Array:
 	return out
 
 
+func guest_problem(p: Person, q: Person, kind: String) -> String:
+	if not has_guests(p, kind) or p == q:
+		return "不请客"
+	if kind == "inspect" and q.father != p.id and q.mother != p.id:
+		return "只能带自己的孩子"
+	return free_problem(q, "peers" if kind == "inspect" else kind)
+
+
 ## 肯不肯来: {total, parts}; 0 以上肯
 func willing(p: Person, q: Person, kind: String, place: String) -> Dictionary:
+	if kind == "inspect":
+		return {"total": 100, "parts": [["跟着父母", 100]], "why": guest_problem(p, q, kind), "days": w.warfare.days_between(home(q), place)}
 	var parts := [["对你的好感", int(q.opinion_of(p).total)], ["本来", 5]]
 	if w.liege_of(q) == p:
 		parts.append(["是你的封臣", 15])
@@ -301,7 +360,7 @@ func willing(p: Person, q: Person, kind: String, place: String) -> Dictionary:
 	var total := 0
 	for x in parts:
 		total += int(x[1])
-	var why := free_problem(q)
+	var why := guest_problem(p, q, kind)
 	if why == "" and days > FAR:
 		why = "太远了"
 	return {"total": total, "parts": parts, "why": why, "days": days}
@@ -323,6 +382,11 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 	var why := problem(p, kind, site)
 	if why != "":
 		return {"ok": false, "text": why}
+	if kind in ["inspect", "sights", "peers"] and not places(p, kind).has(place):
+		return {"ok": false, "text": "不能去那里"}
+	if kind == "peers" and not guests.any(func(id: String) -> bool:
+			return w.people.has(id) and guest_problem(p, w.people[id], kind) == "" and willing(p, w.people[id], kind, place).days <= FAR):
+		return {"ok": false, "text": "没有能来的小伙伴"}
 	var gold := cost(p, kind, place, style, kit)
 	if p.gold < gold:
 		return {"ok": false, "text": "钱不够 (有 %d, 要 %d)" % [int(p.gold), gold]}
@@ -339,7 +403,9 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 	var asked := 0
 	for id in guests:
 		var q: Person = w.people.get(id)
-		if q == null or free_problem(q) != "":
+		if a.guests.size() >= int(STYLES[kind][style][4]):
+			break
+		if q == null or guest_problem(p, q, kind) != "" or (kind == "peers" and willing(p, q, kind, at).why != ""):
 			continue
 		asked += 1
 		if q.id == w.player:
@@ -353,18 +419,22 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 	if kind == "pilgrim":
 		events.append({"type": "pilgrim", "person": p.id, "to": site, "day": day})
 	var text := "你上路去%s朝圣, 大约 %d 天" % [place_name(a), int(trip_days(p, at))] if kind == "pilgrim" else "请帖发出去了: %d 个人里有 %d 个肯来" % [asked, a.guests.size()]
+	if kind in ["inspect", "sights"]:
+		text = "去%s%s" % [place_name(a), KINDS[kind].name]
 	return {"ok": true, "text": text, "act": a.id}
 
 
 ## 单程要走几天
-func trip_days(p: Person, at: String) -> float:
+func trip_days(p: Person, at: String, kit := []) -> float:
 	if at == "rome":
-		return (w.warfare.days_between(home(p), ROME_GATE) + ROME_DAYS) / speed(p)
-	return w.warfare.days_between(home(p), at) / speed(p)
+		return (w.warfare.days_between(home(p), ROME_GATE) + ROME_DAYS) / speed(p, kit)
+	return w.warfare.days_between(home(p), at) / speed(p, kit)
 
 
 ## 去参加 (电脑肯了, 或者玩家点了去)
 func join(q: Person, a: Dictionary) -> void:
+	if a.kind in ["peers", "inspect"] and (not Roaming.peer(q, w.today) or not q.alive or q.prisoner_of != "" or q.hostage_of != "" or not q.journey.is_empty()):
+		return
 	var g := _guest(a, q.id)
 	if g.is_empty():
 		g = {"id": q.id, "here": false, "asked": false, "intent": "relax", "target": ""}
@@ -393,8 +463,8 @@ func set_intent(p: Person, a: Dictionary, intent: String, target := "") -> Dicti
 func intent_problem(p: Person, a: Dictionary, intent: String, target: String) -> String:
 	if intent == "relax":
 		return ""
-	if a.kind == "pilgrim":
-		return "朝圣就好好朝圣"
+	if not social(a.kind) or (a.kind == "peers" and intent != "friend"):
+		return "不能这样做"
 	if target == "" or not w.people.has(target) or not members(a).has(target) or target == p.id:
 		return "要挑一个一起去的人"
 	var t: Person = w.people[target]
@@ -416,7 +486,7 @@ func intent_problem(p: Person, a: Dictionary, intent: String, target: String) ->
 
 ## 电脑带着什么心思去: 正在害谁就找机会下手, 不然有时想交个朋友
 func _ai_intent(q: Person, g: Dictionary, a: Dictionary) -> void:
-	if q.id == w.player or a.kind == "pilgrim":
+	if q.id == w.player or not social(a.kind) or a.kind == "peers":
 		return
 	var s := w.intrigue.scheme_of(q.id, "murder")
 	if not s.is_empty() and s.owner == q.id and members(a).has(s.target):
@@ -433,7 +503,7 @@ func _ai_intent(q: Person, g: Dictionary, a: Dictionary) -> void:
 # ---- 走路 ----
 
 func speed(p: Person, kit := []) -> float:
-	var v := 1.0 + p.mod("travel")
+	var v := 1.0 + p.mod("travel") + (0.1 if p.has_trait("walker_3") else (0.05 if p.has_trait("walker_2") else 0.0))
 	for t in p.traits:
 		if String(t).begins_with("pilgrim_"):
 			v += 0.05
@@ -454,7 +524,7 @@ func _path(from: String, to: String) -> Array:
 
 func _set_out(p: Person, a: Dictionary, kit: Array) -> void:
 	var from := home(p)
-	p.journey = {"act": a.id, "to": a.site if a.site != "" else a.place, "path": _path(from, a.place), "leg": 0.0, "at": from, "back": false, "kit": kit.duplicate(), "kind": a.kind}
+	p.journey = {"act": a.id, "away": from != a.place, "to": a.site if a.site != "" else a.place, "path": _path(from, a.place), "leg": 0.0, "at": from, "back": false, "kit": kit.duplicate(), "kind": a.kind}
 	roads[p.id] = true
 	w.troops.dirty()
 	if p.journey.path.is_empty():
@@ -535,7 +605,7 @@ func danger(p: Person, e: Array) -> float:
 	for t in p.traits:
 		if String(t).begins_with("pilgrim_"):
 			d -= 4.0
-	return maxf(0.0, d)
+	return maxf(0.0, d - p.mod("road_safe"))
 
 
 func _walk(p: Person, day: int, events: Array) -> void:
@@ -549,15 +619,18 @@ func _walk(p: Person, day: int, events: Array) -> void:
 	j.at = e[0]
 	j.leg = 0.0
 	var trouble := rng.randf() * 100.0 < danger(p, e) * RISK
-	if p.id == w.player:
+	var escorted: bool = not p.adult(day) or j.kind == "peers"
+	if not escorted and p.id == w.player:
 		if trouble or rng.randf() < NICE:
 			var s := ActivityEvents.on_road(w, p, e, trouble, day, rng)
 			if not s.is_empty():
 				events.append({"type": "story", "story": s, "day": day})
-	elif trouble:
+	elif trouble and not escorted:
 		_mishap(p, day, events)
 		if not p.alive or p.journey.is_empty():
 			return
+	if not escorted:
+		roam.visit(p, e[0], day, events)
 	if not j.path.is_empty():
 		return
 	if j.back:
@@ -609,6 +682,21 @@ func daily(day: int, events: Array) -> void:
 
 func _step(a: Dictionary, day: int, events: Array) -> void:
 	var h: Person = w.people[a.host]
+	if a.kind == "inspect" and (w.by_id[a.place].occupier != "" or (w.by_id[a.place].lord != h.id and w.by_id[a.place].holder != h.realm)):
+		cancel(a, "这块地已不归你管", day, events)
+		return
+	if a.kind == "peers":
+		if not Roaming.peer(h, day):
+			cancel(a, "主人长大了", day, events)
+			return
+		for g in a.guests.duplicate():
+			var kid: Person = w.people[g.id]
+			if not Roaming.peer(kid, day):
+				a.guests.erase(g)
+				go_home(kid)
+		if a.guests.is_empty():
+			cancel(a, "小伙伴都没来", day, events)
+			return
 	if day % 5 == 0:
 		if w.warfare.is_at_war(h.id):
 			cancel(a, "打仗了", day, events)
@@ -628,7 +716,7 @@ func _step(a: Dictionary, day: int, events: Array) -> void:
 		for g in waiting:  # 等不及了, 没到的回去吧
 			a.guests.erase(g)
 			go_home(w.people[g.id])
-		if a.guests.is_empty() and a.kind in ["feast", "blot", "fair"]:
+		if a.guests.is_empty() and a.kind in ["feast", "blot", "fair", "peers"]:
 			h.add_stress(ALONE_STRESS)
 			cancel(a, "一个客人都没来", day, events)
 			return
@@ -670,7 +758,7 @@ static func calm(p: Person, kind: String, is_host: bool, intent := "relax") -> f
 	for t in KINDS[kind].likes:
 		if p.has_trait(t):
 			v *= float(KINDS[kind].likes[t])
-	return v * (RELAX if intent == "relax" else 1.0)
+	return v * (RELAX if intent == "relax" and kind not in ["inspect", "sights"] else 1.0)
 
 
 func _finish(a: Dictionary, day: int, events: Array) -> void:
@@ -681,6 +769,13 @@ func _finish(a: Dictionary, day: int, events: Array) -> void:
 	var lines := []
 	var fame: float = st[3] + 2.0 * (all.size() - 1)
 	match a.kind:
+		"inspect":
+			roam.inspect(h, a, day, events, lines)
+		"peers":
+			roam.meet(all, int(a.style), day, lines)
+		"sights":
+			w.lifestyle.add_xp(h, "wander", 50, day, events)
+			lines.append("漫游经验 +50")
 		"hunt":
 			fame += _hunt(a, all, day, events, lines)
 		"pilgrim":
@@ -704,6 +799,7 @@ func _finish(a: Dictionary, day: int, events: Array) -> void:
 		h.prestige += fame
 		var down := calm(h, a.kind, true, a.intent)
 		h.add_stress(-down)
+		down = -h.stress_gain(-down)
 		_feat(h, a.kind, lines)
 		lines.push_front("威望 +%d, 压力 -%d" % [int(fame), int(down)])
 	for g in a.guests:
@@ -716,6 +812,15 @@ func _finish(a: Dictionary, day: int, events: Array) -> void:
 				w.dynasties.good(h, q, "请%s来%s" % [q.name, KINDS[a.kind].name])
 		q.add_stress(-calm(q, a.kind, false, g.intent))
 		_feat(q, a.kind, lines if q.id == w.player else [])
+	for p in all:
+		if not p.alive:
+			continue
+		if p.journey.get("away", false) and p.adult(day):
+			_feat(p, "walk", lines if p.id == w.player else [])
+		if p.mod("companion") > 0:
+			for q in all:
+				if q != p and q.alive:
+					q.remember(p.id, "一路相伴", int(p.mod("companion")), day + 3 * GameDate.YEAR_DAYS, true)
 	if h.alive and a.intent != "relax":
 		_intent(h, a, a, day, events, lines)
 	for g in a.guests.duplicate():
@@ -883,7 +988,16 @@ func monthly(day: int, events: Array) -> void:
 
 ## 压力大、爱热闹、爱打猎的多办
 func _ai(p: Person, day: int, events: Array, k: float) -> void:
-	if p.id == w.player or p.gold < BASE[rank_of(p)] + 30:
+	if p.id == w.player:
+		return
+	if Roaming.peer(p, day):
+		if rng.randf() < k / 24.0:
+			_ai_host(p, "peers", day, events)
+		return
+	if p.gold < BASE[rank_of(p)] + 30:
+		return
+	if rng.randf() < k / (36.0 if Lifestyle.path_of(p) == "wander" else 120.0):
+		_ai_host(p, "sights" if Lifestyle.path_of(p) == "wander" and rng.randf() < 0.5 else "inspect", day, events)
 		return
 	var want := k * (2.5 if p.stress >= 60.0 else 1.0)
 	if rng.randf() < want / 60.0 * (2.0 if p.has_trait("gregarious") else (0.3 if p.has_trait("shy") or p.has_trait("greedy") else 1.0)):
@@ -903,7 +1017,7 @@ func _ai_host(p: Person, kind: String, day: int, events: Array) -> void:
 	var at: String = ps[0]
 	var style := 2 if p.gold > 200.0 and p.has_trait("generous") else (1 if p.gold > 110.0 else 0)
 	var guests := pick_guests(p, kind, at, style)
-	if guests.is_empty() and kind != "hunt":
+	if guests.is_empty() and kind not in ["hunt", "inspect", "sights"]:
 		return
 	host(p, kind, at, style, [], guests, day, events)
 
@@ -911,10 +1025,12 @@ func _ai_host(p: Person, kind: String, day: int, events: Array) -> void:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"list": list, "next_id": next_id, "fair_year": fair_year, "seed": str(rng.seed), "state": str(rng.state)}
+	return {"battles": roam.battles, "welcome": roam.welcome, "list": list, "next_id": next_id, "fair_year": fair_year, "seed": str(rng.seed), "state": str(rng.state)}
 
 
 func from_save(d: Dictionary) -> void:
+	roam.battles = d.get("battles", {})
+	roam.welcome = d.get("welcome", {})
 	list = d.get("list", [])
 	for a in list:
 		for k in ["id", "style", "start", "begin", "end", "next"]:

@@ -284,6 +284,12 @@ func refresh(c: Dictionary) -> void:
 	for x in parts:
 		base += float(x[1])
 	var pct: float = 1.0 + c.prosper * PROSPER_TAX + float(m.get("tax", 0.0)) + mood_rate(c.mood)
+	var lord: Person = w.people.get(c.lord)
+	if lord != null:
+		if not c.lodes.is_empty():
+			pct += lord.mod("mine_tax")
+		if c.terrain in ["farmland", "plains"]:
+			pct += lord.mod("field_tax")
 	var ctl := control_rate(c.control)
 	var levy: float = (LEVY + 20.0 * big + float(m.get("levy", 0.0))) * (1.0 + mood_rate(c.mood) + maxf(0.0, c.control - 50.0) * 0.005) * ctl
 	c.out = {"gold": (base * pct + float(c.trade.sales) + float(c.trade.toll)) * ctl, "levy": int(levy), "base": base, "parts": parts, "pct": pct, "ctl": ctl, "tax": float(m.get("tax", 0.0)),

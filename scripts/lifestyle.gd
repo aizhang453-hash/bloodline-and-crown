@@ -1,6 +1,6 @@
 class_name Lifestyle
 extends RefCounted
-## 生活方式 (第 12 块的主要部分 v1.7, 用户 2026-12-26 说「按你推荐的来」): 五个方向, 每个方向三个重点、三棵技能树 (「建筑师」v1.8 跟领地建设一起补上)。
+## 生活方式 (第 12 块的主要部分 v1.7, 用户 2026-12-26 说「按你推荐的来」): 六个方向, 每个方向三个重点、三棵技能树 (「建筑师」v1.8 跟领地建设一起补上)。
 ## 照三代 (官方百科 Lifestyle / Ruler lifestyle, 1.21)。每月 25 点经验, 1000 点学一项, 上面的学了才能学下面的, 九项学满得一个特点;
 ## 重点五年能换一次; 一辈子能洗掉重学一次, 压力 +100。要靠兵种、骑士、文化、名声等级的技能, 换成我们现在有的好处 (写「换的」)。
 ## 有领地的大人才学 (玩家不管有没有都学); 开局和当上领主时按年纪补: 18 岁一项, 以后每三岁一项 (三代给自建人物就是这么算的)。
@@ -12,13 +12,14 @@ const EDU_XP := 0.1              # 照三代: 教育对路, 每档多 10%
 const SMART_XP := 0.1            # 聪明一档多 10%, 笨一档少 10%
 const CHANGE_YEARS := 5          # 照三代: 重点五年能换一次
 const RESET_STRESS := 100.0      # 照三代
+const ABDUCT_AGE := 18           # 绑架目标另算
 const FIRST_AGE := 18            # 照三代的自建人物: 18 岁一项, 每三岁多一项, 最多 20 项
 const PER_AGE := 3
 const MOST := 20
 const FAME_STEP := 200.0         # 「威望每满 200」(换的: 三代看名声等级)
 const FAME_MAX := 3
 
-const PATHS := ["diplomacy", "martial", "stewardship", "intrigue", "learning"]
+const PATHS := ["diplomacy", "martial", "stewardship", "intrigue", "learning", "wander"]
 
 ## 重点
 const WAYS := {
@@ -37,6 +38,9 @@ const WAYS := {
 	"medicine": {"path": "learning", "name": "医药", "icon": "herbs", "desc": "学识 +1, 健康 +0.25", "mods": {"learning": 1, "health": 0.25}},
 	"scholarship": {"path": "learning", "name": "学问", "icon": "book", "desc": "学识 +3", "mods": {"learning": 3}},
 	"theology": {"path": "learning", "name": "神学", "icon": "cross", "desc": "每月虔诚 +1, 虔诚涨得快 5%", "mods": {"piety": 1.0, "piety_rate": 0.05}},
+	"destination": {"path": "wander", "name": "目的地", "icon": "banner", "desc": "军事、管理 +1, 名胜给 50 威望", "mods": {"martial": 1, "stewardship": 1, "sight_fame": 50}},
+	"journey": {"path": "wander", "name": "旅程", "icon": "ship", "desc": "外交 +2, 每处名胜压力 -2", "mods": {"diplomacy": 2, "sight_calm": 2}},
+	"domestic": {"path": "wander", "name": "国内事务", "icon": "tower", "desc": "管理 +2, 巡查多 5 点掌控", "mods": {"stewardship": 2, "inspect_order": 5}},
 }
 
 ## 树的样子 (每棵一样): 第几项要先学哪几项, 画在第几排的什么位置
@@ -195,6 +199,36 @@ const TREES := {
 		["心里亮堂", "心安 +15", {"serenity": 15}],
 		["护教", "同教派的封臣好感 +10, 虔诚涨得快 10%", {"flock_liked": 10, "piety_rate": 0.1}],
 		["神学", "直辖上限 +1, 虔诚涨得快 10%", {"domain": 1, "piety_rate": 0.1}]]},
+	"inspector": {"path": "wander", "name": "巡查官", "perks": [
+		["熟悉地形", "在走过的地方作战, 兵的伤害 +10%", {"known_ground": 0.1}],
+		["查账", "巡查花费减半, 有矿的直辖领地税 +10%", {"inspect_cut": 0.5, "mine_tax": 0.1}],
+		["问农事", "直辖沃野和平原的税 +5%, 巡查能带孩子", {"field_tax": 0.05, "ward_trip": 1}],
+		["修水渠", "直辖领地繁荣涨得快 10%", {"prosper_rate": 0.1}],
+		["旅行日志", "每处新名胜多得 50 漫游经验", {"journal": 50}],
+		["当庭断案", "怕你的封臣多交 20% 的税, 巡查多 10 点民心", {"judge": 0.2, "inspect_mood": 10}],
+		["耳目", "同国阴谋保密 +10, 出门快 10%", {"local_secret": 10, "travel": 0.1}],
+		["量地", "直辖上限 +1", {"domain": 1}],
+		["巡查官", "巡查多 1 点繁荣", {"inspect_prosper": 1}]]},
+	"traveler": {"path": "wander", "name": "旅人", "perks": [
+		["识途", "路上危险 -10, 出门带人便宜 25%", {"road_safe": 10, "kit_cut": 0.25}],
+		["讲故事", "每处新名胜多得 50 外交经验", {"tales_xp": 50}],
+		["入乡随俗", "不同文化、不同教派的人好感各 +5", {"culture_liked": 5, "faith_liked": 5}],
+		["教骑术", "孩子成年时武力 +2", {"kids_prowess": 2}],
+		["沿途施惠", "走过的地民心 +20, 两年", {"road_mood": 20}],
+		["同路人", "一起参加活动的人好感 +10, 三年", {"companion": 10}],
+		["善谈", "外交 +2", {"diplomacy": 2}],
+		["心旷神怡", "在外时压力多降 50%", {"road_calm": 0.5}],
+		["旅人", "出门快 15%", {"travel": 0.15}]]},
+	"voyager": {"path": "wander", "name": "远行者", "perks": [
+		["安家", "封臣不太想闹派系, 民心 +5", {"calm_vassals": 10, "mood": 5}],
+		["结识佣兵", "多雇一支雇佣兵, 雇佣便宜 15%", {"mercs": 1, "merc_cut": 0.15}],
+		["访古", "学话快 250 天, 古战场多给 100 军事经验", {"tongue_days": 250, "battle_xp": 100}],
+		["通译", "多学一门话", {"extra_tongue": 1}],
+		["开眼界", "每处新名胜威望 +10, 压力 -5", {"sight_fame": 10, "sight_calm": 5}],
+		["带回手艺", "每处新名胜给家乡 25 点繁荣进度", {"carry_home": 25}],
+		["广结善缘", "别人对你好感 +5", {"liked": 5}],
+		["精打细算", "出门带人便宜 20%", {"kit_cut": 0.2}],
+		["远行者", "出门快 10%, 路上危险 -5", {"travel": 0.1, "road_safe": 5}]]},
 }
 
 ## 史料: 阿塞尔写阿尔弗雷德打仗、生病的时候还在学, 开局就让他学
@@ -278,6 +312,10 @@ static func trees_of(path: String) -> Array:
 
 static func ways_of(path: String) -> Array:
 	return WAYS.keys().filter(func(x: String) -> bool: return WAYS[x].path == path)
+
+
+static func path_name(path: String) -> String:
+	return "漫游" if path == "wander" else Traits.skill_info(path).name
 
 
 static func path_of(p: Person) -> String:
@@ -520,6 +558,9 @@ func pick_way(p: Person) -> String:
 	if HISTORY.has(p.id):
 		return HISTORY[p.id]
 	var path: String = p.education.skill if not p.education.is_empty() and PATHS.has(p.education.skill) else PATHS[absi(hash(p.id + str(w.name_seed))) % PATHS.size()]
+	# 受教育的五种方向以外, 也有爱远游的领主。
+	if absi(hash("wander" + p.id + str(w.name_seed))) % 10 == 0:
+		path = "wander"
 	var list := ways_of(path)
 	for t in [["zealous", "theology"], ["ambitious", "dignity"], ["gregarious", "family"], ["brave", "chivalry"], ["wrathful", "authority"], ["greedy", "wealth"],
 			["just", "duty"], ["sadistic", "threat"], ["deceitful", "cunning"], ["lustful", "temptation"], ["temperate", "medicine"]]:
@@ -531,14 +572,19 @@ func pick_way(p: Person) -> String:
 ## 电脑学技能: 先学完一棵再学下一棵 (照三代)
 func _ai_learn(p: Person) -> void:
 	while total_points(p) > 0:
-		var pick := _ai_pick(p)
+		var pick := _ai_pick(p, path_of(p))
+		if pick == "":
+			for path in PATHS:
+				if int(p.points.get(path, 0)) > 0:
+					pick = _ai_pick(p, path)
+					if pick != "":
+						break
 		if pick == "":
 			return
 		learn(p, pick)
 
 
-func _ai_pick(p: Person) -> String:
-	var path := path_of(p)
+func _ai_pick(p: Person, path: String) -> String:
 	var trees := trees_of(path)
 	var start := absi(hash(p.id + str(w.name_seed) + "tree"))
 	var best := ""
@@ -598,8 +644,8 @@ func scheme_problem(p: Person, t: Person, kind: String) -> String:
 		"abduct":
 			if p.mod("abduct") == 0.0:
 				return "要先学「绑架」"
-			if t.age(w.today) < Love.AGE:
-				return "他还没满 %d 岁" % Love.AGE
+			if t.age(w.today) < ABDUCT_AGE:
+				return "他还没满 %d 岁" % ABDUCT_AGE
 			if t.prisoner_of != "":
 				return "他关在大牢里"
 			if w.warfare.hostile(p.id, t.id):

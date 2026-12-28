@@ -61,9 +61,13 @@ func test_who_can_be_seduced() -> void:
 	eq(love.problem(b, a), "", "女的也能勾引男的")
 	for age in [15, 16, 17]:
 		var young := make("y%d" % age, true, "wessex", "anglo_saxon", "england", age)
-		has_text(love.problem(a, young), "18", "%d 岁不行" % age)
-		has_text(love.problem(young, a), "18")
-		check(ig.start_problem(a, young, "seduce") != "")
+		if age < 16:
+			has_text(love.problem(a, young), "16")
+			has_text(love.problem(young, a), "16")
+			check(ig.start_problem(a, young, "seduce") != "")
+		else:
+			eq(love.problem(a, young), "")
+			eq(love.problem(young, a), "")
 	check(love.problem(a, make("c", false)) != "", "要一男一女")
 	b.prisoner_of = a.id
 	has_text(love.problem(a, b), "大牢", "关着的人不行")
@@ -319,13 +323,19 @@ func test_husband_thinks_it_is_his() -> void:
 	check(not kid.has_trait("bastard") and kid.can_inherit())
 	var told: Array = ev.filter(func(e: Dictionary) -> bool: return e.type == "birth")
 	eq(told[0].father, h.id, "消息里不说穿")
-	var sec: Dictionary = b.secrets[b.secrets.size() - 1]
-	eq(sec.type, "child")
+	# 一胎可能有两个孩子，每个孩子的身世要和自己的记录配对。
 	var spy := make("spy", false)
-	sec.known.append(spy.id)
-	check(ig.expose(spy, b, sec, w.today, []).ok)
-	check(kid.has_trait("disputed"), "来历有争议")
-	check(kid.can_inherit(), "还能继承 (照三代)")
+	for child_id in told[0].children:
+		var child: Person = w.people[child_id]
+		var secrets := b.secrets.filter(func(s: Dictionary) -> bool: return s.type == "child" and s.target == child_id)
+		eq(secrets.size(), 1, "每个孩子有一条身世记录")
+		if secrets.size() != 1:
+			continue
+		var sec: Dictionary = secrets[0]
+		sec.known.append(spy.id)
+		check(ig.expose(spy, b, sec, w.today, []).ok)
+		check(child.has_trait("disputed"), "来历有争议")
+		check(child.can_inherit(), "还能继承 (照三代)")
 	check(h.memories.any(func(m: Dictionary) -> bool: return m.who == b.id and int(m.value) == -40))
 
 
@@ -410,7 +420,7 @@ func test_save_and_load() -> void:
 
 
 func test_thirty_years() -> void:
-	# 30 年里电脑自己会有情人、私生子, 但不多; 每个月情人两边对得上, 都满 18 岁
+	# 30 年里电脑自己会有情人、私生子, 但不多; 每个月情人两边对得上, 都满 16 岁
 	var day := w.start_day
 	var born := 0
 	var affairs := 0
@@ -427,7 +437,7 @@ func test_thirty_years() -> void:
 			for id in p.lovers:
 				var q: Person = w.people[id]
 				check(q.alive and q.lovers.has(p.id), "%s 和 %s 对得上" % [p.name, q.name])
-				check(p.age(day) >= 18 and q.age(day) >= 18, "都满 18 岁")
+				check(p.age(day) >= 16 and q.age(day) >= 16, "都满 16 岁")
 		if not failures.is_empty():
 			return
 	print("  30 年: 电脑勾引成了 %d 次, 情人的孩子 %d 个" % [affairs, born])

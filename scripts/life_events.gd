@@ -11,7 +11,7 @@ static var _defs: Array = []
 static func defs() -> Array:
 	if _defs.is_empty():
 		_defs = [_envoy(), _feud(), _table(), _drill(), _veteran(), _beans(), _granary(), _mill(), _false_coin(),
-			_curtain(), _letter(), _merchant(), _old_book(), _stars(), _herbs()]
+			_curtain(), _letter(), _merchant(), _old_book(), _stars(), _herbs(), _ford(), _landmark(), _tide()]
 	return _defs
 
 
@@ -248,3 +248,39 @@ static func _herbs() -> Dictionary:
 		_way("锄了种菜", "金钱 +3", func(c: Dictionary) -> String:
 			c.me.gold += 3.0
 			return "卷心菜长得很好。")])
+
+
+# ---- 漫游 ----
+
+static func _ford() -> Dictionary:
+	return _event("ford", "wander", "河底的石头", "一队驮马停在渡口。赶羊人说, 水底那排白石头是条老路。渡船上的人却说, 昨夜涨了水。", [
+		_way("请赶羊人带路, 先拿长杆探底", "金钱 -5, 经验 +150", func(c: Dictionary) -> String:
+			c.me.gold -= 5
+			_xp(c, 150)
+			return "杆尖顺着石头一路敲到了对岸。原来浅滩拐了两道弯。", {"gold": 5}),
+		_way("等水退了再看", "经验 +60", func(c: Dictionary) -> String:
+			_xp(c, 60)
+			return "傍晚水落, 一排石头露了出来。")])
+
+
+static func _landmark() -> Dictionary:
+	return _event("landmark", "wander", "树上的旧记号", "林子里有棵倒下的老橡树。邻村说树是地界, 可谁也说不清树根原来长在哪一边。", [
+		_way("沿着旧土堤走一趟", "经验 +180, 压力 +5", func(c: Dictionary) -> String:
+			c.me.add_stress(5)
+			_xp(c, 180)
+			return "靴子灌满了泥, 你也找到了第二棵刻着同样记号的树。"),
+		_way("请两村的老人各说一回", "经验 +80, 威望 +5", func(c: Dictionary) -> String:
+			c.me.prestige += 5
+			_xp(c, 80)
+			return "他们记不清地界, 却都记得当年是一起种下的树。")])
+
+
+static func _tide() -> Dictionary:
+	return _event("tide", "wander", "潮水的时辰", "一个船夫在木板上刻了两行缺口。他说第一行记月亮, 第二行记哪天能把满载的船驶进河口。", [
+		_way("拿蜡板抄下来", "经验 +120", func(c: Dictionary) -> String:
+			_xp(c, 120)
+			return "船夫用指甲划掉一个缺口。遇上东风, 还得再等一会。"),
+		_way("坐下来等潮水", "经验 +50, 压力 -10", func(c: Dictionary) -> String:
+			c.me.add_stress(-10)
+			_xp(c, 50)
+			return "泥滩一点点消失, 船底终于离开了沙。")])

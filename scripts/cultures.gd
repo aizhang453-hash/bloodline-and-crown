@@ -671,7 +671,7 @@ func turn(c: Dictionary, id: String) -> void:
 
 func capital_of(p: Person) -> Dictionary:
 	if p.realm != "" and w.realms.has(p.realm):
-		return w.by_id[w.realms[p.realm].capital]
+		return w.by_id.get(w.realms[p.realm].capital, {})
 	var ls := w.lands_of(p)
 	return ls[0] if not ls.is_empty() else {}
 
@@ -811,7 +811,7 @@ func raise_runes(p: Person, day: int) -> Dictionary:
 # ---- 学话 ----
 
 func tongue_limit(p: Person) -> int:
-	return 1 + p.skill("learning", w.today) / 8
+	return 1 + p.skill("learning", w.today) / 8 + int(p.mod("extra_tongue"))
 
 
 func tongue_problem(p: Person, lang: String) -> String:
@@ -827,7 +827,10 @@ func tongue_problem(p: Person, lang: String) -> String:
 
 
 func tongue_rate(p: Person) -> float:
-	return TONGUE_BASE + TONGUE_PER * p.skill("learning", w.today)
+	var rate := TONGUE_BASE + TONGUE_PER * p.skill("learning", w.today)
+	if p.mod("tongue_days") == 0:
+		return rate
+	return 100.0 / maxf(1.0, 100.0 / rate - p.mod("tongue_days") * 12.0 / GameDate.YEAR_DAYS)
 
 
 func study(p: Person, lang: String) -> Dictionary:

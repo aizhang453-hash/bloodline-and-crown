@@ -291,6 +291,7 @@ func test_old_save_without_trade() -> void:
 		x[9].erase("trade")
 	var w2 := World.from_save(s)
 	eq(w2.trade.markets.size(), w.duchies.size(), "旧存档用开局的市场")
+	check(w2.trade.markets.has("faroe"), "新增离岸市场也能恢复")
 	check(w2.by_id.london.out.gold > 0.0)
 	w2.advance(30, w2.today + 30)
 

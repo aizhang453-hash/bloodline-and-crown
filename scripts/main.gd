@@ -79,6 +79,9 @@ func handle_events(events: Array) -> void:
 	var map_changed := false
 	for e in events:
 		match e.type:
+			"settlement":
+				hud.notify("诺斯人在%s建立了聚落，港口是%s" % [world.by_id[e.county].name, e.port])
+				map_changed = true
 			"vassal_succession":
 				if hud.player_id != "" and e.dead == hud.player_id:
 					clock.paused = true
@@ -154,7 +157,7 @@ func handle_events(events: Array) -> void:
 			"converted", "county_rite", "divorce", "concubine", "baptism_ask", "rite_founded", "heresy", "excommunicated", "absolved", "pilgrim", "pilgrim_back":
 				_on_faith_event(e)
 				map_changed = true
-			"act_ask", "act_begin", "act_end", "act_cancel", "act_home", "fair_missed":
+			"act_ask", "act_begin", "act_end", "act_cancel", "act_home", "fair_missed", "sight":
 				_on_act_event(e)
 				map_changed = true
 			"band_ask", "band_left":
@@ -358,7 +361,7 @@ func _on_act_event(e: Dictionary) -> void:
 			var h: Person = world.people[a.host]
 			var info: Dictionary = Activities.KINDS[a.kind]
 			clock.paused = true
-			hud.show_popup({"kind": "ask", "icon": info.icon, "title": "%s请你%s" % [h.name, {"feast": "赴宴", "hunt": "打猎", "blot": "去大祭", "fair": "去塔尔蒂大会"}[a.kind]],
+			hud.show_popup({"kind": "ask", "icon": info.icon, "title": "%s请你%s" % [h.name, {"feast": "赴宴", "hunt": "打猎", "blot": "去大祭", "fair": "去塔尔蒂大会", "peers": "一起玩", "inspect": "一起巡查"}[a.kind]],
 					"lines": ["在%s, 路上大约 %d 天, 办 %d 天。" % [ac.place_name(a), ceili(ac.trip_days(m, a.place)), int(info.days)], "压力 -%d。出门的时候不能带兵。" % int(Activities.calm(m, a.kind, false)),
 						"%s对你好感 %+d; 不去的话 -5 (三年)。" % [h.name, int(h.opinion_of(m).total)]],
 					"yes": "去", "no": "不去",
@@ -370,11 +373,13 @@ func _on_act_event(e: Dictionary) -> void:
 					"on_no": func() -> void: ac.decline(m, a, clock.day)})
 		"act_begin":
 			var a := ac.by_id(int(e.act))
-			if not a.is_empty() and a.kind != "pilgrim":
+			if not a.is_empty() and Activities.social(a.kind):
 				hud.notify("%s开始了, 来了 %d 个客人" % [Activities.KINDS[a.kind].name, a.guests.size()])
+		"sight":
+			hud.notify("%s: %s" % [e.place, ", ".join(e.lines)])
 		"act_end":
 			clock.paused = true
-			hud.show_popup({"kind": "info", "icon": Activities.KINDS[e.kind].icon, "title": "从%s回家" % e.place if e.kind == "pilgrim" else "%s散场了" % Activities.KINDS[e.kind].name, "lines": e.lines.slice(0, 7)})
+			hud.show_popup({"kind": "info", "icon": Activities.KINDS[e.kind].icon, "title": "从%s回家" % e.place if e.kind in ["pilgrim", "inspect", "sights"] else "%s散场了" % Activities.KINDS[e.kind].name, "lines": e.lines.slice(0, 7)})
 		"act_cancel":
 			if e.who.has(m.id) or e.host == m.id:
 				hud.notify("%s散了: %s" % [Activities.KINDS[e.kind].name, e.why])
@@ -637,7 +642,7 @@ func _on_life_event(e: Dictionary) -> void:
 	var me := hud.player_id
 	match e.type:
 		"perk_point":
-			hud.notify("%s的经验攒够了, 能学一项技能" % Traits.skill_info(e.path).name)
+			hud.notify("%s的经验攒够了, 能学一项技能" % Lifestyle.path_name(e.path))
 			if hud.window.get("kind", "") == "life":
 				hud._open_window("life", int(hud.window.tab))
 		"foretold":
@@ -676,7 +681,7 @@ func _on_life_event(e: Dictionary) -> void:
 		"pact":
 			var a: Person = world.people[e.a]
 			var b: Person = world.people[e.b]
-			if e.a != me and e.b != me:
+			if e.a != me and e.b != me and a.alive and b.alive and world.realms.has(a.realm) and world.realms.has(b.realm):
 				hud.notify("%s跟%s结了盟" % [world.realm_name(a.realm), world.realm_name(b.realm)])
 
 
@@ -860,7 +865,11 @@ func load_game(path: String) -> void:
 		hud.set_player(w.player)
 	var ex: Dictionary = d.get("extra", {})
 	map.set_mode(int(ex.get("mode", 0)))
-	map.focus(Vector2(float(ex.get("cam_x", 0)), float(ex.get("cam_y", 0))), float(ex.get("zoom", 0.5)))
+	if ex.has("cam_x") and ex.has("cam_y"):
+		var pos := Vector2(float(ex.cam_x), float(ex.cam_y))
+		if d.world.counties.size() < w.by_id.faroe.index:
+			pos += w.mainland_offset
+		map.focus(pos, float(ex.get("zoom", 0.5)))
 	hud.toast("读了存档: %s (%s)" % [d.get("label", ""), GameDate.text(c.day)])
 
 

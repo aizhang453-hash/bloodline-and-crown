@@ -12,7 +12,7 @@ uniform int selected = 0;
 uniform float time_s = 0.0;
 
 int id_at(ivec2 p, ivec2 size) {
-	p = clamp(p, ivec2(0), size - 1);
+	if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) { return 0; }
 	vec4 c = texelFetch(provinces, p, 0);
 	return int(round(c.r * 255.0)) * 256 + int(round(c.g * 255.0));
 }
@@ -47,7 +47,11 @@ void fragment() {
 	float s = max(fwidth(tp.x), 0.35);
 	float grain = paper(tp / 24.0) * 0.6 + paper(tp / 6.0) * 0.4;
 	if (id == 0) {
-		COLOR = vec4(sea_color.rgb * (0.94 + 0.1 * grain), 1.0);
+		// 蓝色通道标记格陵兰冰盖。它没有领地编号，也不参与选取。
+		float ice = texture(provinces, clamp(UV, vec2(0.0), vec2(1.0))).b;
+		bool inside = all(greaterThanEqual(UV, vec2(0.0))) && all(lessThan(UV, vec2(1.0)));
+		vec3 base = (ice > 0.5 && inside) ? vec3(0.73, 0.81, 0.82) : sea_color.rgb;
+		COLOR = vec4(base * (0.94 + 0.1 * grain), 1.0);
 	} else {
 		vec3 col = texelFetch(lookup, ivec2(id, 0), 0).rgb;
 		vec4 occ = texelFetch(lookup, ivec2(id, 3), 0);

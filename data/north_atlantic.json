@@ -1,0 +1,20 @@
+{
+  "kingdom": {"id": "atlantic", "name": "北大西洋群岛"},
+  "islands": [
+    {
+      "id": "faroe", "name": "法罗群岛", "title": "法罗首领", "color": "#528e82",
+      "year": 867, "port": "托尔斯港", "lon": -6.77, "lat": 62.0,
+      "routes": {"shetland": 370, "orkney": 400}, "size": 110
+    },
+    {
+      "id": "iceland", "name": "冰岛", "title": "冰岛首领", "color": "#7798b2",
+      "year": 870, "port": "雷克雅未克", "lon": -21.94, "lat": 64.15,
+      "ruler": "英戈尔夫", "age": 32, "routes": {"faroe": 800}, "size": 105
+    },
+    {
+      "id": "greenland", "name": "格陵兰西南岸", "title": "格陵兰首领", "color": "#907ba1",
+      "year": 985, "port": "布拉塔利德", "lon": -45.52, "lat": 61.15,
+      "ruler": "红发埃里克", "age": 35, "routes": {"iceland": 1220}, "size": 100
+    }
+  ]
+}

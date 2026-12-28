@@ -170,6 +170,8 @@ func create(v: Person, kind: String, claimant: String, day: int, events: Array) 
 		return {"ok": false, "text": "已经在一个派系里了"}
 	if kind == "claimant" and claimant == "":
 		return {"ok": false, "text": "没有能拥立的人"}
+	if kind == "liberty" and w.government(v) != "feudal":
+		return {"ok": false, "text": "只有封建制能改合同"}
 	if kind == "liberty" and v.contract == 0:
 		return {"ok": false, "text": "合同已经是最少的了"}
 	for f in against(k.realm):
@@ -188,6 +190,8 @@ func join(v: Person, f: Dictionary, events: Array) -> Dictionary:
 	var why := problem(v, k, f) if k != null else "国王不在了"
 	if why == "" and f.kind == "peasants":
 		why = "这是农民的事"
+	if why == "" and f.kind == "liberty" and w.government(v) != "feudal":
+		why = "只有封建制能改合同"
 	if why == "" and f.kind == "liberty" and v.contract == 0:
 		why = "合同已经是最少的了"
 	if why != "":
@@ -315,7 +319,7 @@ func _check(f: Dictionary, day: int, _events: Array) -> void:
 		var stuck: bool = int(f.forced.get(id, 0)) > day
 		var out: bool = v == null or problem(v, k, f) != "" and not (stuck and v.alive and w.liege_of(v) == k and v.prisoner_of == "")
 		if not out and not stuck and id != w.player:
-			out = v.opinion_of(k).total >= 20 or (f.kind == "liberty" and v.contract == 0)  # 国王讨好了他, 他就不闹了
+			out = v.opinion_of(k).total >= 20 or (f.kind == "liberty" and (v.contract == 0 or w.government(v) != "feudal"))  # 国王讨好了他, 他就不闹了
 		if out:
 			_drop(f, id)
 
@@ -354,7 +358,7 @@ func _ai_vassals(day: int, events: Array) -> void:
 ## 挑哪一种: 有更喜欢的人能拥立就拥立; 文化不同、或者地不在国王那个王国里的想独立; 不然争取少交。已经有派系的多半跟着去
 func _pick_kind(v: Person, k: Person, rid: String) -> Array:
 	var odds := []   # [[种类, 拥立谁], 分数]
-	if v.contract > 0:
+	if v.contract > 0 and w.government(v) == "feudal":
 		odds.append([["liberty", ""], 2.0 + v.contract])
 	var ls := w.lands_of(v)
 	var away: bool = not ls.is_empty() and w.kingdom_of(ls[0]).id != w.realm_kingdom(rid)
@@ -547,6 +551,8 @@ func mood_base(c: Dictionary) -> Dictionary:
 	var tired: float = w.realms[c.holder].get("weary", 0.0) if w.realms.has(c.holder) else 0.0
 	if tired >= 1.0:
 		parts.append(["在外面打了太久的仗", -tired])
+	if int(w.activities.roam.welcome.get(c.id, 0)) > w.today:
+		parts.append(["沿途施惠", 20.0])
 	if int(c.get("mood_until", 0)) > w.today:
 		parts.append(["得了安抚", float(c.mood_bonus)])
 	var total := 0.0
@@ -669,7 +675,9 @@ func to_save() -> Dictionary:
 
 
 func from_save(d: Dictionary) -> void:
-	list = d.get("list", [])
+	list = d.get("list", []).filter(func(f: Dictionary) -> bool:
+		# 旧存档里还没起兵的减税派系，在不使用合同的政府下解散。
+		return f.kind != "liberty" or not w.realms.has(f.realm) or w.realms[f.realm].government == "feudal")
 	for f in list:
 		f.id = int(f.id)
 		f.start = int(f.start)

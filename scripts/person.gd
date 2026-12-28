@@ -91,6 +91,7 @@ var awe := 0.0                # 宫廷的勇士: 平常的恐惧加多少 (不�
 var tenet := ""               # 个人信条 (第 13 块第二版, 见 Church; 数据在 Rites.TENETS)
 var peace := 0.0              # 心安里做过的事那一份 (朝圣、被逐出教会……), 每月淡掉
 var journey := {}             # 出门在外 (第 18 块, 见 Activities): {act 哪个活动, to, path, leg, at, back, kit, kind}; 旧存档是 {to, until}
+var visited := {}             # 到过的地及见过的名胜, 见 Roaming
 var feats := {}               # 办过、去过几次: {hunt, feast, pilgrim}
 var concubines: Array = []    # 妾的 id (信北欧旧神的男人)
 var concubine_of := ""        # 她是谁的妾
@@ -260,10 +261,10 @@ func add_stress(amount: float) -> void:
 	stress = clampf(stress + stress_gain(amount), 0.0, MAX_STRESS)
 
 
-## 压力真的会变多少: 涨的时候看心安 (见 Church.PEACE_LEVELS), 降的时候不变
+## 压力真的会变多少: 涨的时候看心安 (见 Church.PEACE_LEVELS), 在外时「心旷神怡」多降
 func stress_gain(amount: float) -> float:
 	if amount <= 0.0:
-		return amount
+		return amount * (1.0 + mod("road_calm") if journey.has("act") and journey.get("away", false) else 1.0)
 	var k := 1.0 + mod("stress_gain") - minf(0.25, mod("friend_calm") * friends.size()) - (0.1 if celibate else 0.0)
 	return amount * Church.stress_factor(self) * maxf(0.2, k)
 
@@ -276,7 +277,7 @@ const SAVE_FIELDS := ["id", "name", "female", "birth_day", "birth_estimated", "c
 	"betrothed", "pregnant", "last_birth", "focus", "guardian", "edu_points", "edu_years", "taught", "house", "alive",
 	"death_day", "prestige", "liege_realm", "contract", "gold", "tyranny", "prisoner_of", "dungeon", "crimes", "memories",
 	"claims", "weak_claims", "levy_ratio", "secrets", "hooks", "scheme_blocked", "break_level", "last_break", "conditions", "decision_used", "boons", "court", "clergy", "dread", "matrilineal",
-	"lovers", "avoid", "real_father", "acknowledged", "fresh", "rite", "piety", "concubines", "concubine_of", "tenet", "peace", "journey", "feats", "hostage_of", "guest_until",
+	"lovers", "avoid", "real_father", "acknowledged", "fresh", "rite", "piety", "concubines", "concubine_of", "tenet", "peace", "journey", "visited", "feats", "hostage_of", "guest_until",
 	"way", "way_day", "xp", "points", "perks", "perks_reset", "life_begun", "friends", "celibate", "doom", "dark", "tongues", "learning"]
 
 

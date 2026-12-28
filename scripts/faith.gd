@@ -36,7 +36,7 @@ const DIVORCE_YEARS := 10
 
 # ---- 妾 (照三代: 一个妻子, 最多三个妾, 没有同盟, 随时能放走) ----
 const CONCUBINES := 3
-const CONCUBINE_AGE := 18        # 两个人都要满 18 岁 (固定的)
+const CONCUBINE_AGE := Person.ADULT
 const CONCUBINE_WIFE := -15      # 照三代: 信一夫一妻的妻子不高兴
 const LEAVE_OPINION := -20       # 放走 (我们定的)
 

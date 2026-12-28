@@ -313,7 +313,7 @@ const BADGE := {
 }
 const SKILL_ICONS := {
 	"diplomacy": "decree", "martial": "swords", "stewardship": "coins",
-	"intrigue": "p_dagger", "learning": "book", "prowess": "p_round_shield",
+	"intrigue": "p_dagger", "learning": "book", "prowess": "p_round_shield", "wander": "mountain",
 }
 
 

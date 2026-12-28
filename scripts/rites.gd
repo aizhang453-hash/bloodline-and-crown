@@ -209,6 +209,6 @@ static func kin_forbidden(kin: String, pair: Array) -> bool:
 	return false
 
 
-## 叔侄、兄妹: 准的教派也要两个人都满 18 岁
+## 叔侄、兄妹: 准的教派也要两个人都成年
 static func too_close(pair: Array) -> bool:
 	return not pair.is_empty() and mini(pair[0], pair[1]) == 1 and maxi(pair[0], pair[1]) <= 2

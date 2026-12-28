@@ -97,3 +97,91 @@ static func escape_chance(p: Person, day: int) -> float:
 ## 赎金: 30 金币 + 他半年的收入
 static func ransom(w: World, p: Person) -> int:
 	return 30 + int(w.income(p).gold * 6.0)
+
+
+## 政府跟着国家走。家族换人、统治者改文化都不重新分配。
+const GOVERNMENTS := {"feudal": "封建制", "tribal": "部落制", "clan": "氏族制"}
+const REFORM_COST := 150
+const REFORM_CONTROL := 60
+
+
+static func initial_government(culture: String) -> String:
+	return "tribal" if culture in ["gaelic", "norse", "norse_gael"] else "feudal"
+
+
+## 同族成年人的平均好感。没有别的成年族人时保持中立。
+static func unity(w: World, k: Person) -> int:
+	var total := 0
+	var n := 0
+	for q: Person in w.house_members(k.house):
+		if q != k and q.adult(w.today):
+			total += int(q.opinion_of(k).total)
+			n += 1
+	return clampi(50 + roundi(0.5 * total / maxi(1, n)), 0, 100)
+
+
+## 氏族由正在征税的管家兼任税官，换人或改派任务立即生效。
+static func collector(w: World, k: Person) -> Person:
+	if w.council == null or w.council.off:
+		return null
+	var q := w.council.member(k, "steward")
+	if q == null or not q.alive or q.prisoner_of != "":
+		return null
+	return q if w.council.council_of(k).steward.get("task", "") == "taxes" else null
+
+
+## 先是交税比例，再是交兵比例。
+static func rates(w: World, p: Person) -> Array:
+	var kind_id := w.government(p)
+	if kind_id == "feudal":
+		return [TAX_SHARE[p.contract], LEVY_SHARE[p.contract]]
+	var chief := w.ruler(w.realm_of_person(p))
+	if kind_id == "tribal":
+		var level := 0 if chief.prestige < 50 else (1 if chief.prestige < 200 else 2)
+		return [[0.10, 0.15], [0.20, 0.25], [0.30, 0.40]][level]
+	var taxer := collector(w, chief)
+	var tax := 0 if taxer == null else 5 + mini(15, taxer.skill("stewardship", w.today))
+	var bond := unity(w, chief)
+	return [(5 + roundi(bond * 0.10) + tax) / 100.0, (10 + roundi(bond * 0.30)) / 100.0]
+
+
+static func basis(w: World, p: Person) -> String:
+	match w.government(p):
+		"tribal":
+			return "首领威望"
+		"clan":
+			return "家族团结和税官"
+	return "合同「%s」" % CONTRACTS[p.contract]
+
+
+static func obligations(w: World, p: Person) -> String:
+	return basis(w, p) + ", " + rate_text(w, p)
+
+
+static func rate_text(w: World, p: Person) -> String:
+	var rate := rates(w, p)
+	return "交税 %d%%、交兵 %d%%" % [roundi(rate[0] * 100), roundi(rate[1] * 100)]
+
+
+static func reform_problem(w: World, p: Person, to: String) -> String:
+	if p.realm == "" or w.government(p) != "tribal" or to not in ["clan", "feudal"]:
+		return "只有独立的部落首领能改制"
+	if not p.alive or not p.adult(w.today) or p.prisoner_of != "":
+		return "首领要成年且没被关押"
+	if w.warfare.is_at_war(p.id):
+		return "打完仗才能改制"
+	var cap: Dictionary = w.by_id.get(w.realms[p.realm].capital, {})
+	if cap.is_empty() or cap.holder != p.realm or cap.occupier != "" or cap.control < REFORM_CONTROL:
+		return "都城掌控要达到 %d" % REFORM_CONTROL
+	if p.prestige < REFORM_COST:
+		return "要有 %d 威望" % REFORM_COST
+	return ""
+
+
+static func reform(w: World, p: Person, to: String) -> Dictionary:
+	var why := reform_problem(w, p, to)
+	if why != "":
+		return {"ok": false, "text": why}
+	p.prestige -= REFORM_COST
+	w.realms[p.realm].government = to
+	return {"ok": true, "text": "改为%s，常备兵改用金币供养" % GOVERNMENTS[to]}

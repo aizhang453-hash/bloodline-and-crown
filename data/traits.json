@@ -1273,9 +1273,75 @@
    "skills": {
     "learning": 2
    }
+  },
+  {
+   "id": "life_inspector",
+   "name": "巡查官",
+   "good": true,
+   "icon": "decree",
+   "desc": "走过田埂, 也听过佃户的冤屈",
+   "skills": {
+    "stewardship": 2,
+    "martial": 1
+   }
+  },
+  {
+   "id": "life_traveler",
+   "name": "旅人",
+   "good": true,
+   "icon": "mountain",
+   "desc": "在陌生人家也总有位子坐",
+   "skills": {
+    "diplomacy": 2,
+    "learning": 1
+   }
+  },
+  {
+   "id": "life_voyager",
+   "name": "远行者",
+   "good": true,
+   "icon": "ship",
+   "desc": "认得海岸, 听得懂船夫说的话",
+   "skills": {
+    "learning": 2,
+    "prowess": 1
+   }
   }
  ],
  "feats": [
+  {
+   "id": "walker_1",
+   "name": "行者",
+   "desc": "头一回走远路已经是往事",
+   "about": "见过许多地方",
+   "icon": "mountain",
+   "skills": {
+    "diplomacy": 1
+   }
+  },
+  {
+   "id": "walker_2",
+   "name": "老行者",
+   "desc": "翻山越岭, 出门快 5%",
+   "about": "见过许多地方",
+   "icon": "mountain",
+   "skills": {
+    "diplomacy": 1,
+    "learning": 1
+   }
+  },
+  {
+   "id": "walker_3",
+   "name": "四海为家",
+   "desc": "走遍各地, 出门快 10%",
+   "about": "见过许多地方",
+   "icon": "mountain",
+   "skills": {
+    "diplomacy": 1,
+    "learning": 2
+   },
+   "health": 0.25
+  },
   {
    "id": "hunter_1",
    "name": "猎人",

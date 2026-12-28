@@ -153,6 +153,8 @@ func secrecy(s: Dictionary) -> float:
 	var p: Person = w.people[s.owner]
 	var t: Person = w.people[s.target]
 	var v := Schemes.SECRECY_BASE + 2.0 * _skill(p, "intrigue") - _skill(t, "intrigue") + p.mod("secrecy")
+	if p.mod("local_secret") > 0 and w.home_realm(p) != "" and w.home_realm(p) == w.home_realm(t):
+		v += p.mod("local_secret")
 	for id in s.agents:
 		if w.people.has(id):
 			var ag: Person = w.people[id]

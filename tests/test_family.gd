@@ -210,3 +210,15 @@ func test_long_run_stays_consistent() -> void:
 	var share := young / maxf(1.0, grown)
 	check(share > 0.13 and share < 0.27, "%.0f%% 的孩子长不到 16 岁 (定的大约五个里一个)" % (share * 100))
 	check(w.living.size() < 2500, "150 年后活着 %d 人, 没有失控" % w.living.size())
+
+
+func test_partition_lost_duchy() -> void:
+	# 战争中失去波伊斯的全部领地，只剩公国头衔。
+	for c in w.counties_in_duchy("powys").duplicate():
+		w.transfer_county(c, "mercia", w.ruler("mercia"), w.today, [])
+	var before := w.realm_order.size()
+	var events := die("ruler_gwynedd")
+	var ev: Dictionary = events.filter(func(e: Dictionary) -> bool: return e.type == "succession")[0]
+	eq(ev.splits.size(), 0)
+	eq(w.realm_order.size(), before)
+	eq(w.by_id[w.realms.gwynedd.capital].holder, "gwynedd")

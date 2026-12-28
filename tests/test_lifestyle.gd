@@ -59,8 +59,8 @@ func near(a: float, b: float, gap: float, what := "") -> void:
 
 
 func test_data() -> void:
-	eq(Lifestyle.TREES.size(), 15)
-	eq(Lifestyle.WAYS.size(), 15)
+	eq(Lifestyle.TREES.size(), 18)
+	eq(Lifestyle.WAYS.size(), 18)
 	for t in Lifestyle.TREES:
 		eq(Lifestyle.TREES[t].perks.size(), 9, t)
 		check(not Traits.get_trait("life_" + t).is_empty(), t + " 有特点")
@@ -262,9 +262,9 @@ func test_opinions() -> void:
 	lf.set_way(k, "foreign", w.today)
 	eq(g.opinion_of(k).total, mini(100, b + 5), "外事")
 	give(k, "charm", 20.0)
-	var kid := w.make_noble("anglo_saxon", not k.female, 17, w.today)
-	check(not kid.opinion_of(k).parts.any(func(x: Array) -> bool: return x[0] == "会讨异性喜欢"), "不满 18 岁不算")
-	var grown := w.make_noble("anglo_saxon", not k.female, 25, w.today)
+	var kid := w.make_noble("anglo_saxon", not k.female, 15, w.today)
+	check(not kid.opinion_of(k).parts.any(func(x: Array) -> bool: return x[0] == "会讨异性喜欢"), "不满 16 岁不算")
+	var grown := w.make_noble("anglo_saxon", not k.female, 16, w.today)
 	check(grown.opinion_of(k).parts.any(func(x: Array) -> bool: return x[0] == "会讨异性喜欢"))
 
 
@@ -510,10 +510,10 @@ func test_seduce_numbers() -> void:
 	var ch: float = w.love.chance(k, q).total
 	give(k, "seduce", 15.0)
 	near(w.love.chance(k, q).total, minf(95.0, ch + 15.0), 0.01)
-	var young := w.make_noble("anglo_saxon", not k.female, 17, w.today)
+	var young := w.make_noble("anglo_saxon", not k.female, 15, w.today)
 	w._register(young)
 	give(k, "seduce_free", 1.0)
-	check(w.love.problem(k, young) != "", "技能也不能勾引不满 18 岁的人")
+	check(w.love.problem(k, young) != "", "技能也不能勾引不满 16 岁的人")
 	q.celibate = true
 	check(w.love.problem(k, q) != "", "守贞的人不行")
 

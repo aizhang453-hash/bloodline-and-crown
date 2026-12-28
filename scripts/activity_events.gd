@@ -12,7 +12,7 @@ static func defs() -> Array:
 			_stumble(), _hounds(), _lost(), _poacher(),
 			_relic(), _leper(), _monks(),
 			_race(), _two_kings(), _judge(),
-			_blood(), _old_song()]
+			_blood(), _old_song(), _mill_pond(), _boats()]
 	return _defs
 
 
@@ -526,3 +526,25 @@ static func _fork() -> Dictionary:
 static func _delay(p: Person, days: float) -> void:
 	if not p.journey.is_empty() and p.journey.has("leg"):
 		p.journey.leg = float(p.journey.leg) - days
+
+
+static func _mill_pond() -> Dictionary:
+	return _event("mill_pond", ["inspect"], "磨坊的水闸", "磨坊主把水闸关得紧紧的。下游的人带来了两只空水桶, 一声不响地摆在你脚边。", [
+		_way("叫两边轮流用水", "威望 +5", func(c: Dictionary) -> String:
+			c.me.prestige += 5
+			return "太阳照到磨坊门口时开闸, 影子过了井台再关。两边都点了头。"),
+		_way("出钱另挖一道沟", "金钱 -5, 漫游经验 +100", func(c: Dictionary) -> String:
+			c.me.gold -= 5
+			c.w.lifestyle.add_xp(c.me, "wander", 100, c.day, c.events)
+			return "水流进新沟的那天, 两只木桶都装满了。", {"gold": 5})], {"alone": true, "host": true, "face": ""})
+
+
+static func _boats() -> Dictionary:
+	return _event("boats", ["peers"], "树皮小船", func(c: Dictionary) -> String:
+		return "%s的小船卡在石缝里。你的小船已经顺着溪流, 快到桥下了。" % _p(c).name, [
+		_way("捡根树枝帮忙", "对方好感 +10", func(c: Dictionary) -> String:
+			_like(c, "帮我捞船", 10)
+			return "你把船拨了出来。两只小船一前一后钻过了桥洞。"),
+		_way("跑到桥上去等", "压力 -5", func(c: Dictionary) -> String:
+			c.me.add_stress(-5)
+			return "小船在桥下转了三个圈, 才又露出小小的叶帆。")])

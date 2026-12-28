@@ -97,6 +97,14 @@ func setup(data: Dictionary) -> void:
 	compute()
 
 
+## 离岸市场能走海路调货，不能在海上修陆路。
+func add_island(c: Dictionary) -> void:
+	_adj[c.duchy] = []
+	_lands[c.duchy] = [c]
+	tolls[c.duchy] = TOLL_START
+	hubs[c.duchy] = c.id
+
+
 static func key(a: String, b: String) -> String:
 	return "%s|%s" % ([a, b] if a < b else [b, a])
 
@@ -511,6 +519,8 @@ func to_save() -> Dictionary:
 
 func from_save(d: Dictionary) -> void:
 	if not d.has("hubs"):
+		# 读旧档时可能已经增加了离岸聚落，要把这些市场也算进去。
+		compute()
 		return
 	hubs = d.hubs
 	links = d.links

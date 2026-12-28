@@ -16,10 +16,10 @@ enum Mode { REALM, DUCHY, KINGDOM, EMPIRE, HOUSE, FAITH, TERRAIN, CULTURE }
 const MODE_NAMES := ["国家", "公国", "王国", "帝国", "家族", "宗教", "地形", "文化"]
 const SHIELD_ZOOM := 0.55      # 放大到这么大才画纹章 (再远只看国家, 跟三代的「纸地图」一样)
 const SHIELD_PX := 30.0        # 纹章在屏幕上多大
-const KINGDOM_COLORS := {"england": "a8433a", "scotland": "3d6299", "wales": "418a4b", "ireland": "c4a24c",
+const KINGDOM_COLORS := {"atlantic": "527d8a", "england": "a8433a", "scotland": "3d6299", "wales": "418a4b", "ireland": "c4a24c",
 		"danelaw": "5a5f6b", "k_isles": "2f7f86", "k_cumbria": "7a5d9c"}   # 后三个是特别决议建立的王国 (第 8 块)
 const EMPIRE_COLOR := Color("7b5a8f")
-const ZOOM_MIN := 0.36
+const ZOOM_MIN := 0.29
 const ZOOM_MAX := 4.0
 const KEY_PAN_SPEED := 900.0  # 每秒多少屏幕像素
 const CLICK_SLOP := 6.0       # 按下去动了这么多像素以内算「点」, 再多就算「拖」
@@ -66,7 +66,7 @@ func _ready() -> void:
 	add_child(overlay)
 	add_child(camera)
 	camera.make_current()
-	_lookup = Image.create(world.counties.size() + 1, 4, false, Image.FORMAT_RGBA8)
+	_lookup = Image.create(world.counties.size() + world.islands.size() + 1, 4, false, Image.FORMAT_RGBA8)
 	_lookup_tex = ImageTexture.create_from_image(_lookup)
 	_material.set_shader_parameter("lookup", _lookup_tex)
 	_material.set_shader_parameter("provinces", pmap.texture)
@@ -77,7 +77,7 @@ func _ready() -> void:
 ## 整个群岛都放进画面
 func show_all() -> void:
 	camera.position = Vector2(world.map_size) / 2.0
-	set_zoom(get_viewport_rect().size.y / float(world.map_size.y) * 1.02)
+	set_zoom(get_viewport_rect().size.y / float(world.map_size.y) * 0.97)
 
 
 func focus(p: Vector2, zoom := -1.0) -> void:
@@ -140,6 +140,8 @@ func house_color(house: String) -> Color:
 
 ## 按现在的地图模式重新上色。领地换了主人以后也要调一次。
 func refresh_colors() -> void:
+	for entry in world.islands:
+		_lookup.set_pixel(entry.county.index, 0, Color("8b9994"))
 	for c in world.counties:
 		var col: Color
 		var group: int
@@ -169,8 +171,8 @@ func refresh_colors() -> void:
 				group = Land.TERRAIN.keys().find(c.terrain) + 1
 				col = Color(Land.terrain(c).color)
 			_:
-				group = 1
-				col = EMPIRE_COLOR
+				group = 2 if c.has("routes") else 1
+				col = Color(KINGDOM_COLORS.atlantic) if c.has("routes") else EMPIRE_COLOR
 		# 同一个国家里不同主人之间画细线 (国家、家族模式才分)
 		var lord_code := group
 		if mode in [Mode.REALM, Mode.HOUSE]:
@@ -278,9 +280,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					if aid >= 0:
 						army_clicked.emit(aid)
 					else:
-						county_clicked.emit(pmap.index_at(screen_to_map(mb.position)))
+						county_clicked.emit(_active_county(mb.position))
 				elif mb.button_index == MOUSE_BUTTON_RIGHT and _drag_moved < CLICK_SLOP:
-					county_right_clicked.emit(pmap.index_at(screen_to_map(mb.position)))
+					county_right_clicked.emit(_active_county(mb.position))
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -306,12 +308,17 @@ func _zoom_at(screen_pos: Vector2, z: float) -> void:
 	_clamp_camera()
 
 
+func _active_county(screen_pos: Vector2) -> int:
+	var i := pmap.index_at(screen_to_map(screen_pos))
+	return i if i <= world.counties.size() else 0
+
+
 func _update_hover(screen_pos: Vector2) -> void:
 	var ha := army_at(screen_pos)
 	if ha != hovered_army:
 		hovered_army = ha
 		overlay.queue_redraw()
-	var i := pmap.index_at(screen_to_map(screen_pos))
+	var i := _active_county(screen_pos)
 	if i != hovered:
 		hovered = i
 		_material.set_shader_parameter("hovered", i)
@@ -359,6 +366,8 @@ class MapOverlay:
 					draw_line(a, b, Color(0.2, 0.13, 0.08, 0.85), (2.5 + lv * 1.2) / z, true)
 					draw_line(a, b, Color(0.93, 0.85, 0.66, 0.95), (1.0 + lv * 0.8) / z, true)
 		var font := Look.font("map")
+		for entry in w.islands:
+			_label(font, entry.county.center, entry.name, int(17.0 / z), 2.0 / z, 0.78)
 		var show_counties := z >= 1.0
 		if show_counties:
 			var size := int(15.0 / z)
@@ -563,8 +572,8 @@ class MapOverlay:
 					key = c[what] + ":" + (k if rites[k + c[what]] * 2 > rites[k] else c.duchy)
 					text = Rites.rite_name(c.rite) if what == "rite" else Cultures.culture_name(c.folk)
 				_:
-					key = "empire"
-					text = w.empire.name
+					key = "atlantic" if c.has("routes") else "empire"
+					text = w.kingdoms.atlantic.name if c.has("routes") else w.empire.name
 			if not groups.has(key):
 				groups[key] = {"text": text, "area": 0.0, "sum": Vector2.ZERO, "spots": [], "min": Vector2(INF, INF), "max": -Vector2(INF, INF)}
 			var g: Dictionary = groups[key]

@@ -16,8 +16,7 @@ var next_id := 1
 var _graph := {}          # 领地 id -> [[去哪, 几天, 坐不坐船], ...]
 var _rebels := {}         # 正在造反的封臣 (打独立战争的、参加内战的)
 var _pools := {}          # 内战里带头的人 -> 参加的人 (兵合成一支, 他带着)
-static var _graph_all := {}   # 地图不变: 路和最短路算一次, 开几局都用这一份
-static var _paths := {}       # 从哪 -> [天数, 上一步]
+var _paths := {}  # 路网随各局的聚落和道路变化，不能跨存档共用
 
 
 func _init(p_world: World) -> void:
@@ -28,9 +27,6 @@ func _init(p_world: World) -> void:
 
 ## 挨着的地走路, 靠海的地之间 (一次不超过 War.SEA_MAX_KM) 可以坐船
 func build_graph() -> void:
-	if not _graph_all.is_empty():
-		_graph = _graph_all
-		return
 	_graph = {}
 	var coastal := []
 	for c in w.counties:
@@ -40,7 +36,7 @@ func build_graph() -> void:
 			speed *= 1.0 + w.trade.road_speed(c, w.by_id[n])  # 路好走得快
 			edges.append([n, maxf(1.0, _km(c, w.by_id[n]) / War.LAND_KM / speed), false])
 		_graph[c.id] = edges
-		if c.coastal:
+		if c.coastal and not c.has("routes"):
 			coastal.append(c)
 	for a in coastal:
 		for b in coastal:
@@ -49,13 +45,18 @@ func build_graph() -> void:
 			var km := _km(a, b)
 			if km <= War.SEA_MAX_KM:
 				_graph[a.id].append([b.id, km * 1.2 / War.SEA_KM + War.EMBARK_DAYS, true])
-	_graph_all = _graph
+	# 北大西洋在画面上压缩了，远洋航线用港口间的航程，不按屏幕距离抄近道。
+	for c in w.counties:
+		for to in c.get("routes", {}):
+			if _graph.has(to):
+				var days := float(c.routes[to]) / War.SEA_KM + War.EMBARK_DAYS
+				_graph[c.id].append([to, days, true])
+				_graph[to].append([c.id, days, true])
 	_paths = {}
 
 
 ## 路变好了, 路线重算
 func rebuild_graph() -> void:
-	_graph_all = {}
 	build_graph()
 
 
@@ -756,7 +757,17 @@ func _units(side_list: Array) -> Array:
 func _hit(mine: Array, um: Array, uf: Array, foes: Array, men: float, width: float, terrain: String) -> float:
 	var share := minf(1.0, width / maxf(1.0, men))
 	var d := w.troops.damage(um, uf, terrain, _trained(mine), _best_mod(foes, "counter")) * share
-	return (d + w.troops.knight_damage(mine)) * War.DAMAGE_SCALE * (1.0 + _best_mod(mine, "damage"))
+	return (d + w.troops.knight_damage(mine)) * War.DAMAGE_SCALE * (1.0 + _best_mod(mine, "damage") + _known_ground(mine))
+
+
+func _known_ground(side: Array) -> float:
+	var bonus := 0.0
+	for a in side:
+		for id in [a.owner, a.get("commander", "")]:
+			var p: Person = w.people.get(id)
+			if p != null and p.visited.has(a.loc):
+				bonus = maxf(bonus, p.mod("known_ground"))
+	return bonus
 
 
 ## 打完了: 赢的那边逃散的兵回来; 输的那边逃散的兵被追着砍死三分之一 (头 12 天就垮了的全军覆没), 剩下的跟着撤退
@@ -816,6 +827,8 @@ func _end_battle(b: Dictionary, a_won: bool, day: int, events: Array) -> void:
 			captured.append(c.id)
 		elif w.rng.randf() < (War.DIE_LOSE if lost else War.DIE_WIN) * k:
 			dead.append(c.id)
+	if lost_w + lost_l >= Roaming.BATTLE_LOSS and not w.activities.roam.battles.has(b.loc):
+		w.activities.roam.battles[b.loc] = day
 	var ev := {"type": "battle", "war": int(b.war), "loc": b.loc, "winner": winner, "loser": loser, "lost_w": int(lost_w), "lost_l": int(lost_l),
 			"wiped": wiped and not L.is_empty(), "dead": dead, "captured": captured, "knights": knights, "day": day,
 			"winners": W.map(func(x: Dictionary) -> String: return x.owner), "losers": L.map(func(x: Dictionary) -> String: return x.owner),

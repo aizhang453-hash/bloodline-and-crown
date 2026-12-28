@@ -1,9 +1,10 @@
 extends SceneTree
 ## 查界面上的字有没有超出框: 打开各种窗口 (每块领地、每个国王、各种窗口、所有事件), 列出超出的字。
-##   /Applications/Godot.app/Contents/MacOS/Godot --path . -s tests/text_fit.gd
-## (要开真窗口才会画; 超出的字会自动缩小一点, 这里列的是缩小了还放不下、或者没给宽度超出面板的)
+##   Godot --headless --path . -s tests/text_fit.gd
+## (无窗口也会执行界面的 _draw; 超出的字会自动缩小一点, 这里列的是缩小了还放不下、或者没给宽度超出面板的)
 
 var main: Node
+var drawn := 0
 
 
 func _initialize() -> void:
@@ -15,9 +16,12 @@ func _initialize() -> void:
 
 
 func _frame() -> void:
+	Look._boxes.clear()
 	main.hud.redraw()
 	await process_frame
 	await process_frame
+	if not Look._boxes.is_empty():
+		drawn += 1
 
 
 func _run() -> void:
@@ -58,8 +62,15 @@ func _run() -> void:
 		for f in w.factions.against(rid):
 			hud._open_faction(int(f.id))
 			await _frame()
-		k.points = {"any": 200}  # 生活方式: 五个方向都画, 学满几棵树, 互动里就有新的做法
-		k.xp = {"diplomacy": 999.0, "martial": 999.0, "stewardship": 999.0, "intrigue": 999.0, "learning": 999.0}
+		hud._open_window("realm", 0, {"reforms": true})
+		await _frame()
+		if w.government(k) == "tribal":
+			w.realms[rid].government = "clan"
+			hud._open_window("realm")
+			await _frame()
+			w.realms[rid].government = "tribal"
+		k.points = {"any": 200}  # 生活方式: 六个方向都画, 学满几棵树, 互动里就有新的做法
+		k.xp = {"diplomacy": 999.0, "martial": 999.0, "stewardship": 999.0, "intrigue": 999.0, "learning": 999.0, "wander": 999.0}
 		for t in Lifestyle.TREES:
 			for i in Lifestyle.NEEDS.size():
 				w.lifestyle.learn(k, Lifestyle.perk_id(t, i))
@@ -155,6 +166,19 @@ func _run() -> void:
 			for what in ["act_plan", "act_place", "act_guests"]:
 				hud._open_window(what)
 				await _frame()
+				if what == "act_place":
+					for turn in hud._win_pages() - 1:
+						hud._turn_page(1)
+						await _frame()
+		var born := k.birth_day
+		k.birth_day = w.today - 10 * GameDate.YEAR_DAYS
+		hud._open_acts()
+		await _frame()
+		hud._plan_act("peers")
+		await _frame()
+		hud._open_window("act_guests")
+		await _frame()
+		k.birth_day = born
 		var spots: Array = w.activities.places(k, "feast")
 		if not spots.is_empty() and w.activities.problem(k, "feast") == "":
 			var got: Dictionary = w.activities.host(k, "feast", spots[spots.size() - 1], 1, [], w.activities.pick_guests(k, "feast", spots[spots.size() - 1], 1), main.clock.day, [])
@@ -226,7 +250,7 @@ func _run() -> void:
 				hud._open_match()
 				await _frame()
 			hud.close_window()
-		for other in rids.slice(0, 26):
+		for other in rids:
 			if other != rid and w.realms.has(other) and randf() < 0.15:
 				hud.show_person(w.ruler(other).id)
 				await _frame()
@@ -300,11 +324,17 @@ func _run() -> void:
 				await _frame()
 				hud.close_window()
 			hud.close_person()
+	if drawn == 0:
+		push_error("界面没画出来，无法查字")
+		quit(1)
+		return
+	print("实际画了 %d 帧" % drawn)
 	var list: Array = Look.overflows.keys()
 	list.sort_custom(func(a: String, b: String) -> bool: return Look.overflows[a] > Look.overflows[b])
 	for s in list:
 		print("超出 %d 像素: %s" % [int(Look.overflows[s]), s])
 	print("FIT %s 画=%d 超出=%d 秒=%d 游戏日=%d" % [":".join(spec), views, list.size(), (Time.get_ticks_msec() - t0) / 1000, main.clock.day - w.start_day])
-	for file in DirAccess.get_files_at(SaveGame.dir):
-		DirAccess.remove_absolute(SaveGame.dir.path_join(file))
+	if DirAccess.dir_exists_absolute(SaveGame.dir):
+		for file in DirAccess.get_files_at(SaveGame.dir):
+			DirAccess.remove_absolute(SaveGame.dir.path_join(file))
 	quit()
