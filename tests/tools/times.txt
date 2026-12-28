@@ -1,10 +1,12 @@
 268125 family 11
 179590 marriage 32
 176828 vassals 23
-154347 play 127
-139028 war 21
+258094 play 133
+261837 war 22
 89053 schemes 13
+80000 love 22
 79987 events 15
+76000 factions 28
 60696 prisoners 15
 51571 world 12
 36503 save 4
@@ -30,3 +32,5 @@
 12000 atlantic 4
 14500 chronicle 6
 5000 portrait 5
+16000 raids 13
+18085 late 10

@@ -195,16 +195,89 @@ func test_map_mode_buttons() -> void:
 	eq(map.mode, MapView.Mode.REALM)
 
 
-func test_unfinished_buttons_say_later() -> void:
+func test_right_menu_opens_and_closes_every_section() -> void:
+	main.play_as("wessex")
+	eq(Hud.RIGHT_MENU_Y.size(), 12)
 	for i in Hud.RIGHT_MENU_Y.size():
-		if i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]:
-			continue  # 「王朝」第 16 块、「文化」第 14 块、「生活方式」第 12 块、「宫廷」第 10 块、 「领地」第 5 块、「军队」第 6 块、「议会」第 9 块、「阴谋」第 7 块、「派系」第 11 块、「宗教」第 13 块做好了
-		var y: float = Hud.RIGHT_MENU_Y[i]
-		hud._toast = ""
-		check(click_hud(Vector2(1898, y)), "右边按钮 %d" % y)
-		has_text(hud._toast, "以后才有")
+		var at := Hud.section_rect(i).get_center()
+		check(click_hud(at), "右边按钮 %d" % i)
+		eq(hud.window.get("kind", ""), Hud.SECTIONS[i])
+		check(click_hud(at))
+		check(hud.window.is_empty(), "再点一次关上")
 	click_hud(Hud.MODE_SMALL[3])
 	eq(map.mode, MapView.Mode.TERRAIN)
+
+
+func test_research_shortcuts_era_and_wheel() -> void:
+	main.play_as("wessex")
+	key(KEY_F10)
+	eq(hud.window.get("kind", ""), "culture")
+	check(click_hud(hud._win_tab_rect(1, 4).get_center()))
+	eq(hud.window.tab, 1)
+	key(KEY_PAGEDOWN)
+	eq(hud.window.page, 1)
+	check(click_hud(hud._era_rect(4).get_center()))
+	eq(hud.window.era_filter, 3)
+	eq(hud.window.page, 0)
+	eq(hud.window.rows.size(), 13)
+	for r in hud.window.rows:
+		eq(r.state, "locked")
+		check(r.nav, "未开放的发明只显示说明")
+	var old: String = world.cultures.all[hud.me().culture].focus
+	check(click_hud(hud._win_row_rect(0).get_center()))
+	eq(world.cultures.all[hud.me().culture].focus, old, "867 年不能抢先选晚期发明")
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	hud._window_spots[0]._gui_input(wheel)
+	eq(hud.window.page, 1)
+	key(KEY_PAGEUP)
+	eq(hud.window.page, 0)
+	check(click_hud(hud._era_rect(0).get_center()))
+	eq(hud.window.era_filter, -1)
+	key(KEY_F10)
+	check(hud.window.is_empty())
+
+
+func test_army_summary_links() -> void:
+	main.new_game({"wars": "off"}, 7)
+	hud = main.hud
+	main.play_as("wessex")
+	for tab in [1, 2, 3]:
+		hud._open_army_window()
+		check(click_hud(hud._win_row_rect(tab).get_center()))
+		eq(hud.window.tab, tab)
+
+
+func test_all_map_layers_have_clickable_names() -> void:
+	for i in Hud.LAYERS.size():
+		check(click_hud(Hud.layer_rect(i).get_center() + Vector2(0, 14)))
+		eq(map.mode, Hud.LAYERS[i])
+	main.play_as("wessex")
+	for count in range(1, Hud.ALERT_LABELS.size() + 1):
+		var right := Hud.SIDE_PANEL.end.x
+		for i in count:
+			var r := hud._alert_rect(i, count)
+			check(r.position.x >= right and r.end.x < Hud.TOP_BAR.position.x)
+			right = r.end.x
+
+
+func test_short_lists_and_paging_fit_their_windows() -> void:
+	main.play_as("wessex")
+	hud._open_army_window()
+	check(hud._window_frame().size.y < Hud.WINDOW.size.y)
+	eq(hud._window_spots[0].size, hud._window_frame().size)
+	hud._open_culture_window(1)
+	hud._show_era(3)
+	var frame := hud._window_frame()
+	eq(hud._win_rows(), 7)
+	eq(hud._win_pages(), 2)
+	check(click_hud(frame.end - Vector2(100, 40)))
+	eq(hud.window.page, 1)
+	eq(hud._window_frame(), frame)
+	check(hud._win_row_rect(5).end.y < frame.end.y - 62)
+	check(click_hud(Vector2(frame.position.x + 100, frame.end.y - 40)))
+	eq(hud.window.page, 0)
 
 
 func test_speed_boxes() -> void:
@@ -2676,3 +2749,63 @@ func test_settlement_art() -> void:
 	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "borough")
 	v.places[0].districts = [{"id":"church"}]
 	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "minster")
+
+
+func test_raid_army_window() -> void:
+	main.new_game({"wars": "off"}, 7)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("dublin")
+	world.player = hud.player_id
+	var wf := world.warfare
+	world.ruler("dyfed").prisoner_of = world.ruler("wessex").id
+	hud._open_army_window()
+	check(click_row("召集劫掠队"))
+	var a := wf.army_of(hud.player_id)
+	eq(map.selected_army, a.id)
+	check(a.has("raid"))
+	no_meta("召集劫掠队")
+	var c: Dictionary = world.by_id.dyfed
+	has_text(" ".join(wf.raids.preview(a, c)), "船费")
+	map.focus(c.seat, 1.0)
+	click_map(map.map_to_screen(c.seat), MOUSE_BUTTON_RIGHT)
+	eq(a.raid.goal, "dyfed")
+	var events := []
+	for i in 45:
+		world.today += 1
+		wf.daily(world.today, events)
+	main.handle_events(events)
+	hud._open_army_window()
+	check(a.raid.loot > 0)
+	check(click_row("带队回国"))
+	eq(a.raid.goal, "dublin")
+	check(not a.path.is_empty())
+
+
+func test_raid_guard_window() -> void:
+	main.new_game({"wars": "off"}, 7)
+	world = main.world
+	hud = main.hud
+	map = main.map
+	main.play_as("dyfed")
+	world.player = hud.player_id
+	var wf := world.warfare
+	var foe := world.ruler("dublin")
+	check(wf.raids.muster(foe, world.today).ok)
+	var a := wf.army_of(foe.id)
+	check(wf.order_move(a, "dyfed").ok)
+	var events := []
+	main.clock.paused = false
+	for i in 25:
+		world.today += 1
+		wf.daily(world.today, events)
+		if a.raid.need > 0:
+			break
+	main.handle_events(events)
+	check(main.clock.paused)
+	hud._open_army_window()
+	no_meta("拦截劫掠队")
+	check(click_row("拦截劫掠队"))
+	check(not wf.army_of(hud.player_id).is_empty())
+	check(wf.wars.is_empty())

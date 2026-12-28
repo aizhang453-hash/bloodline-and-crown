@@ -79,7 +79,7 @@ func test_every_effect_is_used() -> void:
 			for d in x.get("unlock", []):
 				check(Land.DISTRICTS.has(d), d)
 	for d in Land.DISTRICTS:
-		check(Cultures.unlocks(d, 3) != "" and Cultures.unlocks(d, 4) != "", d + " 三级、四级都有发明")
+		check(Cultures.unlocks(d, 3) != "" and Cultures.unlocks(d, 4) != "" and Cultures.unlocks(d, 5) != "", d + " 三级至五级都有发明")
 
 
 func test_gifts_to_land() -> void:
@@ -414,4 +414,4 @@ func test_words() -> void:
 		for id in t:
 			for bad in ["·", "——", "→", "三代", "史料", "随机"]:
 				check(not (t[id].name + t[id].desc).contains(bad), "%s 里有 %s" % [id, bad])
-	eq(Cultures.effect_text("plough"), "粮食 +10; 村庄能盖到三级")
+	eq(Cultures.effect_text("plough"), "粮食 +10，村庄可升三级")

@@ -2,12 +2,12 @@ class_name Look
 extends RefCounted
 ## 界面的样子: 颜色、字体、面板的画法。学三代的感觉 (深色石板底、暗金色描边), 不用原版的图。
 
-const GOLD := Color("c2aa7d")
+const GOLD := Color("d2ba8c")
 const GOLD_DIM := Color("78684e")
-const PANEL := Color(0.075, 0.08, 0.095, 0.94)
-const PANEL_LIGHT := Color(0.13, 0.135, 0.15, 0.96)
-const TEXT := Color("e4dbc5")
-const TEXT_DIM := Color("b0a58f")
+const PANEL := Color("181d1ff5")
+const PANEL_LIGHT := Color("282e30fa")
+const TEXT := Color("ece4d2")
+const TEXT_DIM := Color("c2b9a5")
 const GREEN := Color("9eb38b")
 const RED := Color("d68572")
 
@@ -77,7 +77,7 @@ static func corners(ci: CanvasItem, r: Rect2) -> void:
 
 
 static func plate(ci: CanvasItem, r: Rect2, lit := false, main := false) -> void:
-	ci.draw_rect(r, Color("393224") if main else (Color("282620") if lit else Color("1c1d1f")))
+	ci.draw_rect(r, Color("4c4230") if main else (Color("39433e") if lit else Color("262e30")))
 	ci.draw_rect(r, GOLD if lit or main else Color(GOLD_DIM, 0.68), false, 1.5)
 	ci.draw_line(r.position + Vector2(2, 2), Vector2(r.end.x - 2, r.position.y + 2), Color(GOLD, 0.21 if main else 0.09), 2.0)
 	ci.draw_line(Vector2(r.position.x + 2, r.end.y - 2), r.end - Vector2(2, 2), Color("09090a9b"), 2.0)
@@ -132,3 +132,72 @@ static func round_button(ci: CanvasItem, center: Vector2, radius: float, icon: S
 		ci.draw_arc(center, radius - 4, PI, TAU, 24, Color(GOLD, 0.26), 1.4, true)
 		ci.draw_arc(center, radius - 4, 0, PI, 24, Color("08080a"), 2.0, true)
 	Icons.draw(ci, icon, center, radius * 1.35, color)
+
+
+## 人物背后的石拱、窄窗与帷幔。和头像同样的像素密度，地图头像按拱形裁边。
+static var _halls := {}
+
+
+static func hall(ci: CanvasItem, area: Rect2, arch := false) -> void:
+	if not _halls.has(arch):
+		var img := Image.create(120, 140, false, Image.FORMAT_RGBA8)
+		img.fill(Color.TRANSPARENT)
+		for y in 140:
+			for x in 120:
+				var dx := mini(x, 119 - x)
+				if arch and y < 60 and Vector2(x - 59.5, y - 59.5).length() > 59.5:
+					continue
+				var k := (x + (y / 9 % 2) * 10) % 21
+				var stone := Color("403e39").lightened(float((x / 21 * 13 + y / 9 * 7) % 5) * 0.013)
+				if k == 0 or y % 9 == 0:
+					stone = Color("302f2d")
+				if y % 9 == 1 and k != 0:
+					stone = stone.lightened(0.05)
+				var col := stone
+				# 两侧的窄窗，透过窗格可见远山和斜屋顶。
+				var u := dx - 19
+				var gate := y - 41
+				if absi(u) <= 11 and gate >= absi(u) and y < 106:
+					col = Color("272b2c")
+					if absi(u) < 9 and gate >= absi(u) + 3 and y < 102:
+						col = Color("526468").lerp(Color("a59d83"), float(y - 44) / 57.0)
+						if y > 87 + absi((x + 7) % 19 - 9) / 2:
+							col = Color("414d47")
+						if y > 91 + absi((x + 4) % 12 - 6):
+							col = Color("443634")
+						if u == 0 or y == 68 or y == 86:
+							col = Color("383a36")
+				if y >= 103 and y < 111:
+					col = Color("60574a") if y == 104 else Color("302e2b")
+				if dx < 8 or (dx <= 29 and y < 75 - dx * 2):
+					var fold := (dx + y / 24) % 7
+					col = Color("50302e").lerp(Color("784b40"), float(absi(fold - 3)) / 3.0)
+					if dx == 7 or absi(y + dx * 2 - 73) < 2:
+						col = Color("a7895b")
+				if y > 110:
+					col = Color("332c27") if x % 11 != 0 else Color("27221f")
+				img.set_pixel(x, y, col.darkened(0.1 + (0.10 if x > 60 else 0.0)))
+		_halls[arch] = ImageTexture.create_from_image(img)
+	ci.draw_texture_rect(_halls[arch], area, false)
+
+
+static func tab(ci: CanvasItem, r: Rect2, on: bool, hot: bool) -> void:
+	ci.draw_rect(r, Color("3b4943") if on else (Color("303939") if hot else Color("252a2c")))
+	ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 3), Vector2(r.size.x, 3)), GOLD if on or hot else Color("514b40"))
+	if on:
+		for x in [r.position.x + 7, r.end.x - 11]:
+			ci.draw_rect(Rect2(x, r.get_center().y - 2, 4, 4), GOLD_DIM)
+
+
+static func entry(ci: CanvasItem, r: Rect2, i: int, hot: bool, chosen: bool, armed: bool, off: bool) -> void:
+	var fill := Color("23292b") if i % 2 == 0 else Color("202628")
+	if off:
+		fill = Color("1c2022")
+	if hot or chosen or armed:
+		fill = Color("49302c") if armed else (Color("35443d") if chosen else Color("343733"))
+	ci.draw_rect(r, fill)
+	ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color("47473f"), 1.0)
+	if hot or armed or chosen:
+		var ink := RED if armed else GOLD
+		ci.draw_rect(Rect2(r.position, Vector2(4, r.size.y)), ink)
+		ci.draw_rect(r, Color(ink, 0.50), false, 1.0)

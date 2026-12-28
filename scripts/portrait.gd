@@ -118,6 +118,7 @@ class Painter:
 	var age: int
 	var culture: String
 	var rank: String
+	var garb := 0
 	var beardless := false   # 小时候被阉 (不长胡子)
 	var blind := false       # 被刺瞎 (眼睛画成灰白)
 	var skin: Array
@@ -144,6 +145,7 @@ class Painter:
 		age = who.get("age", 30)
 		culture = Portrait.style(who.get("culture", "anglo_saxon"))
 		rank = who.get("rank", "")
+		garb = who.get("garb", 0)
 		beardless = who.get("beardless", false)
 		blind = who.get("blind", false)
 		var base_skin := Color(Portrait.SKINS[int(dna.skin)])
@@ -171,6 +173,35 @@ class Painter:
 				px(x, y - 1, Color("4c3226"))
 				px(x, y, trim if x % 4 != 0 else trim.lightened(0.35))
 				px(x, y + 1, trim.darkened(0.36))
+
+			if garb >= 1 and age >= 16:
+				_mantle()
+
+	## 毛皮披肩、高领和链饰只画在衣料上，不参与头部的摆动。
+	func _mantle() -> void:
+		var fur := Color("bfaf94") if rank == "king" else Color("928273")
+		var wool := cloth_tones(int(dna.cloth) + 3)
+		for x in range(31, 90):
+			var d := absi(x - 60)
+			var y := 119 - int(0.52 * mini(d, 20)) + maxi(0, d - 20) / 2
+			var low := 6 if garb == 2 else 3
+			for i in range(-1, low + 1):
+				var shade := 0.06 * ((x * 13 + i * 3 + seed) % 4) + (0.15 if x > 68 else 0.0)
+				px(x, y + i, fur.darkened(shade) if i >= 0 and i < low else Color("514036"))
+			if garb == 2:
+				if d < 18:
+					for j in range(108 - int(d * 0.14), y - 1):
+						px(x, j, wool[1 if x < 60 else 2] if j > 108 - int(d * 0.14) else fur)
+				var link := y + 11 - int(d * 0.12)
+				px(x, link, Color("493627"))
+				px(x, link - 1, Color("b49a65") if x % 3 else Color("dfcea1"))
+		var clasp := 130 if garb == 2 else 119
+		for i in range(-3, 4):
+			for j in range(-4, 5):
+				var dist := absi(i) + absi(j)
+				if dist <= 4:
+					px(60 + i, clasp + j, Color("48372c") if dist == 4 else (Color("c0a46f") if dist >= 2 else Color("69423e")))
+		px(59, clasp - 1, Color("decaa0"))
 
 	func _head_base() -> void:
 		_hair_volume()

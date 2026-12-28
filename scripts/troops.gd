@@ -27,6 +27,12 @@ const TYPES := {
 		"beats": {"spear": 2.0, "bow": 2.0}, "good": [], "bad": []},
 	"lancer": {"name": "重骑兵", "cat": "horse", "icon": "t_horse", "gold": 65.0, "idle": 1.05, "raised": 2.62, "men": 50, "dmg": 100.0, "tough": 35.0, "chase": 20.0, "screen": 0.0,
 		"beats": {"bow": 1.0}, "good": ["farmland", "plains"], "bad": ["hills", "mountain", "wetland"]},
+	"crossbow": {"name": "弩手", "cat": "bow", "icon": "t_crossbow", "gold": 38.0, "idle": 0.54, "raised": 1.35, "men": 100, "dmg": 39.0, "tough": 14.0, "chase": 0.0, "screen": 0.0,
+		"beats": {"heavy": 1.0, "horse": 0.5}, "good": ["hills"], "bad": ["forest"]},
+	"trebuchet": {"name": "配重投石机", "cat": "", "icon": "t_engine", "gold": 40.0, "idle": 0.30, "raised": 0.75, "men": 10, "dmg": 0.0, "tough": 0.0, "chase": 0.0, "screen": 0.0,
+		"beats": {}, "good": [], "bad": [], "siege": 0.6},
+	"bombards": {"name": "攻城炮", "cat": "", "icon": "t_bombard", "gold": 80.0, "idle": 0.64, "raised": 1.60, "men": 10, "dmg": 0.0, "tough": 0.0, "chase": 0.0, "screen": 0.0,
+		"beats": {}, "good": [], "bad": [], "siege": 1.2},
 	"engine": {"name": "投石机", "cat": "", "icon": "t_engine", "gold": 22.0, "idle": 0.16, "raised": 0.41, "men": 10, "dmg": 0.0, "tough": 0.0, "chase": 0.0, "screen": 0.0,
 		"beats": {}, "good": [], "bad": [], "siege": 0.3},
 }
@@ -165,6 +171,8 @@ func need(p: Person, type: String) -> String:
 			return "只能有一队" if of(p).any(func(r: Dictionary) -> bool: return r.type == "house_guard") else ""
 		"lancer":
 			return "" if w.cultures.knows(p.culture, "knights") else "你的文化还不会「%s」" % Cultures.INVENTIONS.knights.name
+		"crossbow", "trebuchet", "bombards":
+			return "" if w.cultures.knows(p.culture, type) else "先学会「%s」" % Cultures.INVENTIONS[type].name
 		"engine":
 			return "" if w.cultures.knows(p.culture, "mangonel") else "你的文化还不会「%s」" % Cultures.INVENTIONS.mangonel.name
 	return ""
@@ -173,7 +181,7 @@ func need(p: Person, type: String) -> String:
 ## 窗口里列哪几种 (别族才有的不列)
 func shown(p: Person) -> Array:
 	return TYPES.keys().filter(func(t: String) -> bool:
-		return need(p, t) == "" or t in ["lancer", "engine"])
+		return need(p, t) == "" or t in ["lancer", "engine"] or (t in ["crossbow", "trebuchet", "bombards"] and int(w.cultures.all[p.culture].era) >= Cultures.INVENTIONS[t].era))
 
 
 func currency(p: Person) -> String:
@@ -235,10 +243,14 @@ func _add(p: Person, type: String) -> void:
 	regs[p.id].append({"type": type, "size": 1, "men": float(TYPES[type].men), "fled": 0.0})
 
 
+func size_limit(p: Person) -> int:
+	return SIZE + (2 if w.cultures.knows(p.culture, "contracts") else 0)
+
+
 func grow_problem(p: Person, r: Dictionary) -> String:
 	if r.get("free", false):
 		return "这队扩不了"
-	if int(r.size) >= SIZE:
+	if int(r.size) >= size_limit(p):
 		return "最多 %d 人" % int(full(r))
 	if funds(p) < cost(p, r.type):
 		return "%s不够 (有 %d, 要 %d)" % [currency(p), int(funds(p)), int(cost(p, r.type))]
@@ -276,7 +288,10 @@ func army_with(p: Person) -> Dictionary:
 
 ## 常备兵每月花多少钱: 平时便宜, 征着和正在补人的时候贵
 func pay(p: Person) -> float:
-	return _pay(p, not army_with(p).is_empty()) if not of(p).is_empty() else 0.0
+	if of(p).is_empty():
+		return 0.0
+	var a := army_with(p)
+	return _pay(p, not a.is_empty()) * (0.5 if a.has("raid") else 1.0)
 
 
 ## 征起来以后每月多少
@@ -546,7 +561,7 @@ func units(a: Dictionary) -> Array:
 		return out
 	for id in a.get("pool", [a.owner]):
 		for r in regs.get(id, []):
-			if r.type != "engine":
+			if not TYPES[r.type].has("siege"):
 				out.append({"src": r, "key": "men", "type": r.type})
 	for id in bands:
 		if bands[id].by != "" and (bands[id].by == a.owner or a.get("pool", []).has(bands[id].by)):
@@ -563,7 +578,7 @@ func men_with(a: Dictionary) -> float:
 	var n := 0.0
 	for id in a.get("pool", [a.owner]):
 		for r in regs.get(id, []):
-			if r.type != "engine":
+			if not TYPES[r.type].has("siege"):
 				n += float(r.men)
 	for b in bands.values():
 		if b.by != "" and (b.by == a.owner or a.get("pool", []).has(b.by)):
@@ -685,8 +700,8 @@ func siege_bonus(a: Dictionary) -> float:
 	var v := 0.0
 	for id in a.get("pool", [a.owner]):
 		for r in regs.get(id, []):
-			if r.type == "engine":
-				v += float(TYPES.engine.siege) * float(r.men) / float(TYPES.engine.men)
+			if TYPES[r.type].has("siege"):
+				v += float(TYPES[r.type].siege) * float(r.men) / float(TYPES[r.type].men)
 	return v
 
 
@@ -720,7 +735,7 @@ func band_worth(id: String) -> float:
 func full_men(p: Person) -> float:
 	var n := 0.0
 	for r in of(p):
-		if r.type != "engine":
+		if not TYPES[r.type].has("siege"):
 			n += full(r)
 	for id in hired(p):
 		n += _band_full(id)
@@ -869,10 +884,11 @@ func pick_type(p: Person, room := 100.0) -> String:
 	for t in TYPES:
 		if need(p, t) != "" or float(TYPES[t].idle) > room:
 			continue
-		var v: float = {"light": 2.0, "bow": 3.0, "spear": 3.0, "heavy": 4.0, "horse": 2.0, "huscarl": 5.0, "teulu": 5.0, "house_guard": 20.0, "lancer": 4.0, "engine": 0.0}[t]
+		var v: float = {"light": 2.0, "bow": 3.0, "spear": 3.0, "heavy": 4.0, "horse": 2.0, "huscarl": 5.0, "teulu": 5.0, "house_guard": 20.0, "lancer": 4.0, "engine": 0.0, "crossbow": 4.0, "trebuchet": 0.0, "bombards": 0.0}[t]
 		var has := of(p).filter(func(r: Dictionary) -> bool: return r.type == t).size()
-		if t == "engine" and used(p) >= 2 and has == 0 and p.realm != "":
-			v = 4.0
+		if TYPES[t].has("siege") and used(p) >= 2 and p.realm != "":
+			if not of(p).any(func(r: Dictionary) -> bool: return TYPES[r.type].has("siege")):
+				v = 4.0 * float(TYPES[t].siege) / 0.3
 		v *= [1.0, 1.6, 0.3][_ground(t, main)] / (1.0 + 2.0 * has)
 		weights[t] = v
 		sum += v

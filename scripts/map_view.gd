@@ -15,7 +15,8 @@ signal army_clicked(id: int)
 enum Mode { REALM, DUCHY, KINGDOM, EMPIRE, HOUSE, FAITH, TERRAIN, CULTURE }
 const MODE_NAMES := ["国家", "公国", "王国", "帝国", "家族", "宗教", "地形", "文化"]
 const Art := preload("res://scripts/settlement_art.gd")
-const DETAIL_ZOOM := 1.35
+const DETAIL_ZOOM := 1.15
+const TERRAIN_ZOOM := 1.35
 const SHIELD_ZOOM := 1.0      # 放大到这么大才画纹章 (再远只看国家, 跟三代的「纸地图」一样)
 const SHIELD_PX := 30.0        # 纹章在屏幕上多大
 const KINGDOM_COLORS := {"atlantic": "527d8a", "england": "a8433a", "scotland": "3d6299", "wales": "418a4b", "ireland": "c4a24c",
@@ -371,7 +372,15 @@ class MapOverlay:
 					draw_line(a, b, Color(0.2, 0.13, 0.08, 0.85), (2.5 + lv * 1.2) / z, true)
 					draw_line(a, b, Color(0.93, 0.85, 0.66, 0.95), (1.0 + lv * 0.8) / z, true)
 		var names := []
-		if z >= MapView.DETAIL_ZOOM:
+		# 在地图坐标下排字，平移相机时标签保持稳定。先为图标、军队和皇冠留位。
+		var occupied: Array[Rect2] = []
+		for army in w.warfare.armies.values():
+			occupied.append(Rect2(w.warfare.army_pos(army) - Vector2(34, 24) / z, Vector2(68, 48) / z))
+		for siege in w.warfare.sieges:
+			occupied.append(Rect2(w.by_id[siege].seat - Vector2(71, 10) / z, Vector2(42, 43) / z))
+		for battle in w.warfare.battles.values():
+			occupied.append(Rect2(w.by_id[battle.loc].seat - Vector2(18, 64) / z, Vector2(36, 36) / z))
+		if z >= MapView.TERRAIN_ZOOM:
 			_terrain(z)
 		for entry in w.islands:
 			names.append([entry.county.center, entry.name])
@@ -384,14 +393,16 @@ class MapOverlay:
 				var label: Vector2 = c.seat + Vector2(0, 15 / z)
 				if detail:
 					var tile := _settlement_rect(c.seat, z)
-					label.y = tile.end.y + 10 / z
+					occupied.append(tile)
+					label.y = tile.end.y + 14 / z
 					draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, w.today, w.cultures)), tile, false)
 				else:
+					occupied.append(Rect2(c.seat - Vector2.ONE * (3 / z), Vector2.ONE * (6 / z)))
 					draw_circle(c.seat, 2.6 / z, Color(0.12, 0.1, 0.07, 0.9))
 				names.append([label, c.name])
 		if z >= MapView.SHIELD_ZOOM and view.mode in [MapView.Mode.REALM, MapView.Mode.HOUSE]:
 			for sh in shields():
-				_shield(sh, z)
+				occupied.append(_shield(sh, z))
 		if view.plan_county != "" and w.by_id.has(view.plan_county):
 			var target: Vector2 = w.by_id[view.plan_county].seat
 			var d := 0.55 * _settlement_rect(target, z).size.x
@@ -401,13 +412,13 @@ class MapOverlay:
 				draw_arc(target, d, a, a + 0.63, 9, Color("d0bc8f"), 2.0 / z)
 		# 用屏幕像素写字。拉近时只写郡, 拉远时只写国家。
 		for item in names:
-			_label(item[0], item[1], 16, z, false)
+			_label(item[0], item[1], 16, z, false, occupied)
 		if z < 1.0:
 			for g in _groups():
 				var size := clampf(sqrt(g.area) * 0.11, 18.0, 150.0)
 				size = minf(size, g.width * 0.85 / maxf(1.0, g.text.length()))
 				if size * z >= 11.0:
-					_label(g.pos, g.text, clampi(roundi(size * z), 15, 44), z, true)
+					_label(g.pos, g.text, clampi(roundi(size * z), 15, 44), z, true, occupied)
 		_war_marks(z)
 
 	## 底纹随地图移动, 固定格点加小偏移, 不动世界随机数。图块四角都在同一块地上才画。
@@ -454,13 +465,20 @@ class MapOverlay:
 			draw_circle(c.seat - Vector2(0, 46) * k, 17 * k, Color(0.5, 0.1, 0.08, 0.9))
 			Icons.draw(self, "swords", c.seat - Vector2(0, 46) * k, 26 * k, Color("f0e0c0"))
 		var sel: Dictionary = wf.armies.get(view.selected_army, {})
+		if sel.has("raid"):
+			var rid: String = w.people[sel.owner].realm
+			for loc in wf.raids.recent:
+				if wf.raids.until(rid, loc) > w.today and w.by_id.has(loc):
+					var at: Vector2 = w.by_id[loc].seat + Vector2(17, -22) * k
+					draw_circle(at, 10 * k, Color("302c27"))
+					Icons.draw(self, "torch", at, 16 * k, Color("ac9880"))
 		if not sel.is_empty() and not sel.path.is_empty():
 			var pts := PackedVector2Array([wf.army_pos(sel)])
 			for e in sel.path:
 				pts.append(w.by_id[e[0]].seat)
 			for i in pts.size() - 1:
-				_dashed(pts[i], pts[i + 1], Color(0.95, 0.85, 0.4, 0.95), 3.0 * k, 10.0 * k)
-			draw_circle(pts[pts.size() - 1], 6 * k, Color(0.95, 0.85, 0.4, 0.95))
+				_dashed(pts[i], pts[i + 1], Color("c0b18b"), 3.0 * k, 10.0 * k)
+			draw_circle(pts[pts.size() - 1], 6 * k, Color("c0b18b"))
 		for a in wf.armies.values():
 			_army(a, z)
 		_travellers(z)
@@ -519,9 +537,18 @@ class MapOverlay:
 		var edge := Color(0.1, 0.08, 0.06)
 		if a.owner == w.player:
 			edge = Icons.GOLD
-		elif w.player != "" and wf.hostile(a.owner, w.player):
-			edge = Color("e04a3a")
+		elif w.player != "" and (wf.hostile(a.owner, w.player) or (a.has("raid") and a.raid.foes.has(w.people[w.player].realm))):
+			edge = Color("ab7460")
 		var lit: bool = view.selected_army == a.id or view.hovered_army == a.id
+		if a.has("raid"):
+			var mark := rect.position + Vector2(-14, 12) * k
+			draw_circle(mark, 12.0 * k, Color("292620"))
+			Icons.draw(self, "ship" if a.sea and not a.path.is_empty() else "torch", mark, 19.0 * k, Color("cbb79b"))
+			if int(a.raid.need) > 0:
+				var bar := Rect2(rect.position + Vector2(0, 25) * k, Vector2(58, 5) * k)
+				draw_rect(bar, Color("292620"))
+				bar.size.x *= float(a.raid.days) / float(a.raid.need)
+				draw_rect(bar, Color("c6ac83"))
 		# 旗杆和旗子
 		var pole := rect.position + Vector2(size.x * 0.18, 0)
 		draw_line(pole, pole - Vector2(0, 28 * k), Color(0.12, 0.09, 0.06), 3.0 * k)
@@ -563,7 +590,7 @@ class MapOverlay:
 		return out
 
 	## 一个纹章 (屏幕上大小不变): 国王画国家的纹章, 上面一顶小王冠; 封臣画家族的纹章
-	func _shield(sh: Dictionary, z: float) -> void:
+	func _shield(sh: Dictionary, z: float) -> Rect2:
 		var w := view.world
 		var s := MapView.SHIELD_PX / z
 		var p: Person = sh.person
@@ -585,10 +612,27 @@ class MapOverlay:
 			Icons.arms(self, r, int(hs.design) % Icons.DESIGNS, col, Icons.charge_color(col, int(hs.design)))
 		if dim:
 			draw_rect(r.grow(s * 0.05), Color(0.05, 0.05, 0.06, 0.45))
+		return r.grow_side(SIDE_TOP, s * 0.54 if sh.king else 0.0).grow(s * 0.05)
 
-	func _label(pos: Vector2, s: String, size: int, z: float, realm: bool) -> void:
+	func _label(pos: Vector2, s: String, size: int, z: float, realm: bool, occupied: Array[Rect2]) -> void:
 		var f := Look.font("serif" if realm else "sans")
 		var width := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var box_size := Vector2(width + 6, size + 6) / z
+		var placed := false
+		for offset in [Vector2.ZERO, Vector2(0, 0.52), Vector2(-0.31, 0.2), Vector2(0.31, 0.2), Vector2(0, 1.0)]:
+			var rect := Rect2(pos + (offset - Vector2(0.5, 0.5)) * box_size, box_size)
+			var overlaps := false
+			for other in occupied:
+				if rect.intersects(other):
+					overlaps = true
+					break
+			if not overlaps:
+				pos = rect.get_center()
+				occupied.append(rect)
+				placed = true
+				break
+		if not placed:
+			return
 		var p := Vector2(-width / 2, (f.get_ascent(size) - f.get_descent(size)) / 2).round()
 		draw_set_transform(pos, 0.0, Vector2.ONE / z)
 		draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4 if realm else 3, Color("201e19e3"))

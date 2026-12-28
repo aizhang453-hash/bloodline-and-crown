@@ -952,6 +952,8 @@ func _monthly(month: int, events: Array) -> void:
 	trade.monthly(day, events)
 	land.monthly(day, events)
 	cultures.monthly(day, events)
+	if month % 12 == 0:
+		Feudal.annual(self, day, events)
 	dynasties.monthly(day, events)
 	lifestyle.monthly(day, events)
 	Decisions.ai_monthly(self, day, events)
@@ -1080,7 +1082,7 @@ func _grieve(p: Person) -> void:
 
 func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
 	var realm: Dictionary = realms[realm_id]
-	var law := Succession.law_of(realm.culture)
+	var law := Succession.realm_law(self, realm_id)
 	var heirs := Succession.candidates(self, realm_id, dead, day)
 	dead.realm = ""
 	var ev := {"type": "succession", "realm": realm_id, "realm_name": realm_name(realm_id), "dead": dead.id,
@@ -1487,7 +1489,9 @@ func marry(a: Person, b: Person, day: int, events: Array, note := "", matri := f
 	var alliance := []
 	if before_a != "" and before_b != "" and before_a != before_b:
 		alliance = [before_a, before_b]
+	# 留下婚礼当日的教规，日后改宗或教派变动不会改变婚礼记录。
 	events.append({"type": "marriage", "husband": husband.id, "wife": wife.id, "day": day, "history": note,
+			"kin_rules": [Rites.rule(husband.own_rite(), "kin"), Rites.rule(wife.own_rite(), "kin")],
 			"alliance": alliance, "secondary": second, "matri": matri})
 
 

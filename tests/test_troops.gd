@@ -69,7 +69,7 @@ func test_types() -> void:
 			check(Troops.CATS.has(c), c)
 		for g in i.good + i.bad:
 			check(Land.TERRAIN.has(g), "地形 " + g)
-		if t != "engine":
+		if not i.has("siege"):
 			check(Troops.CATS.has(i.cat))
 			check(i.raised > i.idle, "打仗比平时贵: " + i.name)
 	# 转一圈: 轻步兵克重步兵克长矛兵克骑兵克弓箭手克轻步兵

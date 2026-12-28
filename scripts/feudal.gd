@@ -185,3 +185,24 @@ static func reform(w: World, p: Person, to: String) -> Dictionary:
 	p.prestige -= REFORM_COST
 	w.realms[p.realm].government = to
 	return {"ok": true, "text": "改为%s，常备兵改用金币供养" % GOVERNMENTS[to]}
+
+
+## 每年只评估一次，先核算改制后由国库承担的常备兵费用，不动玩家自己的制度。
+static func annual(w: World, day: int, events: Array) -> void:
+	if GameDate.from_day(day)[0] < 1050 or Cultures.off:
+		return
+	for rid in w.realm_order:
+		var p := w.ruler(rid)
+		if p.id == w.player or not w.cultures.all.has(p.culture) or not w.warfare.army_of(p.id).is_empty():
+			continue
+		if w.government(p) == "tribal":
+			if int(w.cultures.all[p.culture].era) < 2 or p.gold < 50.0 or reform_problem(w, p, "feudal") != "":
+				continue
+			var upkeep := w.troops.pay(p)
+			var inc := w.income(p)
+			if inc.gold - inc.boons < upkeep or p.gold < 50.0 + 12.0 * upkeep:
+				continue
+			if reform(w, p, "feudal").ok:
+				events.append({"type": "realm_law", "realm": rid, "text": w.realm_name(rid) + "的部落首领改行封建制", "day": day})
+		elif w.cultures.knows(p.culture, "primogeniture") and Succession.realm_law(w, rid) == "partition" and w.realms[rid].titles.size() > 1 and Succession.enact(w, p).ok:
+			events.append({"type": "realm_law", "realm": rid, "text": w.realm_name(rid) + "采用长子继承法", "day": day})

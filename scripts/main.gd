@@ -161,7 +161,7 @@ func handle_events(events: Array) -> void:
 				var p: Person = world.people[e.person]
 				if not e.was_ruler and e.person != hud.player_id and _mine(p):
 					hud.notify("你的家人%s%s, 享年 %d 岁" % [p.name, e.get("cause", "") if e.get("cause", "") != "" else "去世了", p.age(e.day)])
-			"war", "war_end", "battle", "siege", "ally_call", "peace_offer", "realm_gone", "independent", "crowned", "vassalized", "army_lost", "reinforce":
+			"war", "war_end", "battle", "raid", "siege", "ally_call", "peace_offer", "realm_gone", "independent", "crowned", "vassalized", "army_lost", "reinforce":
 				map_changed = _on_war_event(e) or map_changed
 			"scheme_ready", "scheme_revealed", "scheme_failed", "murder", "abduct", "martyr", "sway", "exposed", "blackmail", "blackmail_ask", \
 					"seduce", "seduce_ask", "dumped", "affair_found", "child_ask", "secret_child":
@@ -187,6 +187,9 @@ func handle_events(events: Array) -> void:
 				map_changed = true
 				if e.has("county") and _in_my_realm(world.by_id[e.county].holder):
 					hud.notify("%s的人现在是%s了" % [world.by_id[e.county].name, Cultures.culture_name(world.by_id[e.county].folk)])
+			"realm_law":
+				if hud.me() != null and (hud.player == e.realm or world.allies(hud.player).has(e.realm)):
+					hud.notify(e.text)
 			"culture_news":
 				map.overlay.queue_redraw()
 				if hud.me() != null and hud.me().culture == e.culture:
@@ -271,6 +274,40 @@ func _on_war_event(e: Dictionary) -> bool:
 						"title": "打赢了" if won else ("打输了" if lost else "仗打完了"), "lines": lines})
 			else:
 				hud.notify(text)
+			return true
+		"raid":
+			var place: String = world.by_id[e.loc].name
+			var mine: bool = e.realm == hud.player
+			match e.stage:
+				"start":
+					if mine and e.owner != me:
+						clock.paused = true
+						var can_lead: bool = world.people.has(me) and world.people[me].realm == e.realm
+						hud.notify("%s有 %d 名劫掠者" % [place, int(e.men)] + ("，可在军队里拦截" if can_lead else ""))
+					elif e.owner == me:
+						hud.notify("开始搜掠%s，期间不能移动" % place)
+				"taken":
+					if e.owner == me:
+						clock.paused = true
+						var army := wf.army_of(me)
+						var full := army.has("raid") and int(army.raid.loot) >= wf.raids.capacity(army)
+						hud.notify("在%s取得 %d 份战利品" % [place, int(e.value)] + ("，已满载，请回国" if full else "，可以回国或继续劫掠"))
+					elif mine:
+						hud.notify("%s遭到劫掠，掌控下降，建设放慢" % place)
+				"home":
+					if e.owner == me:
+						hud.notify("带回战利品，获得 %d 金币和 %d 威望" % [int(e.value), int(e.value)])
+				"drop":
+					if e.owner == me:
+						hud.notify("兵力不足，丢下了 %d 份战利品" % int(e.value))
+				"recover":
+					if e.winner == me:
+						hud.notify("拦截成功，夺回 %d 金币" % int(e.value))
+					elif e.owner == me:
+						hud.notify("劫掠队战败，失去 %d 份战利品" % int(e.value))
+				"cancel":
+					if e.owner == me:
+						hud.notify("%s已经无法劫掠，队伍准备回国" % place)
 			return true
 		"battle":
 			var involved: bool = e.winners.has(me) or e.losers.has(me)
@@ -991,6 +1028,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				hud.close_window()
 			else:
 				close_panel()
+		KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11:
+			if k.alt_pressed or k.ctrl_pressed or k.meta_pressed or hud.show_help:
+				return
+			hud.open_section(k.keycode - KEY_F2)
+		KEY_PAGEUP, KEY_PAGEDOWN:
+			if hud.window.is_empty() or hud.show_help or hud._win_pages() < 2:
+				return
+			hud._turn_page(-1 if k.keycode == KEY_PAGEUP else 1)
 		KEY_F1:
 			hud._toggle_help()
 		KEY_HOME:

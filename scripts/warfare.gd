@@ -5,6 +5,7 @@ extends RefCounted
 ## 时间每过一天 daily 一次 (行军、打仗、围城、电脑带兵), 每个月 monthly 一次 (养兵、补兵、战争分数、电脑宣战谈和、史料里的仗)。
 
 var w: World
+var raids: Raids
 var armies := {}          # 编号 -> {id, owner, commander, levy, special, full, loc, path, leg, leg_days, sea, gather, retreat, landed, battle}
 var wars: Array = []      # [{id, cb, attacker, defender, attackers, defenders, target, targets, claimant, label, start, battle, tick, months}]
 var battles := {}         # 编号 -> {id, war, loc, a, b, a_side, day, adv_a, adv_b, start_a, start_b, routed_a, routed_b, lost_a, lost_b}
@@ -21,6 +22,7 @@ var _paths := {}  # 路网随各局的聚落和道路变化，不能跨存档共
 
 func _init(p_world: World) -> void:
 	w = p_world
+	raids = Raids.new(w)
 
 
 # ---- 地图上怎么走 ----
@@ -65,9 +67,10 @@ func _km(a: Dictionary, b: Dictionary) -> float:
 
 
 ## 从 from 出发到每块地最少几天: [天数, 上一步] (算过的存起来, 地图不会变)
-func _dijkstra(from: String) -> Array:
-	if _paths.has(from):
-		return _paths[from]
+func _dijkstra(from: String, land_only := false) -> Array:
+	var key := "land:" + from if land_only else from
+	if _paths.has(key):
+		return _paths[key]
 	var dist := {from: 0.0}
 	var prev := {}
 	var open := [from]
@@ -83,20 +86,22 @@ func _dijkstra(from: String) -> Array:
 			continue
 		done[cur] = true
 		for e in _graph[cur]:
+			if land_only and e[2]:
+				continue
 			var nd: float = dist[cur] + e[1]
 			if not dist.has(e[0]) or nd < dist[e[0]]:
 				dist[e[0]] = nd
 				prev[e[0]] = [cur, e]
 				open.append(e[0])
-	_paths[from] = [dist, prev]
-	return _paths[from]
+	_paths[key] = [dist, prev]
+	return _paths[key]
 
 
 ## 从 from 到 to 的路: [[领地 id, 天数, 坐不坐船], ...] (不含起点); 走不到是空的
-func route(from: String, to: String) -> Array:
+func route(from: String, to: String, land_only := false) -> Array:
 	if from == to:
 		return []
-	var prev: Dictionary = _dijkstra(from)[1]
+	var prev: Dictionary = _dijkstra(from, land_only)[1]
 	if not prev.has(to):
 		return []
 	var path := []
@@ -375,12 +380,14 @@ func upkeep(a: Dictionary) -> float:
 	var k := 1.0 - Councils.ORGANIZE_UPKEEP * w.council.task_skill(w.people.get(a.owner), "organize")
 	var p: Person = w.people.get(a.owner)
 	var fear := p.mod("dread_upkeep") * p.dread if p != null else 0.0
-	return a.levy / 1000.0 * War.UPKEEP_PER_1000 * maxf(0.5, k) * (1.0 - fear)
+	return (0.5 if a.has("raid") else 1.0) * a.levy / 1000.0 * War.UPKEEP_PER_1000 * maxf(0.5, k) * (1.0 - fear)
 
 
 func can_disband(a: Dictionary) -> String:
 	if int(a.battle) != -1:
 		return "正在打仗, 不能解散"
+	if a.has("raid") and (int(a.raid.need) > 0 or int(a.raid.loot) > 0 or not raids.home(w.people[a.owner], w.by_id[a.loc])):
+		return "劫掠队要先回国"
 	if _enemy_army_at(a.owner, a.loc):
 		return "敌人就在这里, 不能解散"
 	return ""
@@ -447,40 +454,65 @@ func set_commander(a: Dictionary, q: Person) -> Dictionary:
 	return {"ok": true, "text": "%s带兵 (军事 %d)" % [q.name, q.skill("martial", w.today)]}
 
 
-## 让军队走到 to (正在打仗、撤退、集合的不行)。坐船要花钱, 上船时付
+## 每个海段在登船时按实际人数收费。航速加成只影响天数。
+func embark_fee(a: Dictionary) -> float:
+	return soldiers(a) / 100.0 * War.SHIP_GOLD
+
+
+## 地图悬停和正式下令共用路线。只读，不改路径，不收船费。
+func march_plan(a: Dictionary, to: String) -> Dictionary:
+	var start: String = a.loc
+	var path := []
+	var leg := 0.0
+	if not a.path.is_empty() and a.leg > a.leg_days / 2.0:
+		path.append(a.path[0])
+		start = a.path[0][0]
+		leg = a.leg
+	var land := 1.0 + army_mod(a, "march")
+	var sea := 1.0 + army_mod(a, "sail") + w.land.total(w.people.get(a.owner), "sail")
+	for e in route(start, to, a.has("raid") and not a.raid.sea):
+		path.append([e[0], e[1] / (sea if e[2] else land), e[2]])
+	if start != to and (path.is_empty() or path.back()[0] != to):
+		return {}
+	var days := 0
+	var ships := 0
+	var paid := 0
+	for i in path.size():
+		var edge: Array = path[i]
+		# 每日只结算一段，抵达当天剩余的时间不会挪到下一段。
+		days += maxi(1, ceili(float(edge[1]) - (leg if i == 0 else 0.0)))
+		if edge[2]:
+			ships += 1
+			if i == 0 and leg > 0.0:
+				paid = 1
+	return {"path": path, "leg": leg, "days": days, "ships": ships, "fare": (ships - paid) * embark_fee(a)}
+
+
 func order_move(a: Dictionary, to: String) -> Dictionary:
 	if int(a.battle) != -1:
 		return {"ok": false, "text": "正在打仗, 走不了"}
 	if int(a.retreat) > 0:
 		return {"ok": false, "text": "正在撤退, 管不住"}
-	var start: String = a.loc
-	var keep: Array = []
-	if not a.path.is_empty() and a.leg > a.leg_days / 2.0:
-		keep = [a.path[0]]  # 走了一半多了, 先走到那一块 (照三代)
-		start = a.path[0][0]
-	if start == to and keep.is_empty():
-		a.path = []
-		a.leg = 0.0
-		return {"ok": true, "text": "停在这里"}
-	var land := 1.0 + army_mod(a, "march")
-	var sea := 1.0 + army_mod(a, "sail") + w.land.total(w.people.get(a.owner), "sail")
-	var path := keep + route(start, to).map(func(x: Array) -> Array: return [x[0], x[1] / (sea if x[2] else land), x[2]])
-	if path.is_empty() or path[path.size() - 1][0] != to:
+	if a.has("raid"):
+		if not w.by_id.has(to):
+			return {"ok": false, "text": "那里还没有聚落"}
+		var why := raids.target_problem(a, w.by_id[to])
+		if why != "":
+			return {"ok": false, "text": why}
+	var plan := march_plan(a, to)
+	if plan.is_empty():
 		return {"ok": false, "text": "走不到那里"}
-	if keep.is_empty():
-		a.leg = 0.0
-	a.path = path
-	a.leg_days = path[0][1]
-	a.sea = path[0][2]
-	var days: float = -a.leg
-	var ships := 0
-	for e in path:
-		days += e[1]
-		if e[2]:
-			ships += 1
-	var text := "去%s, 要 %d 天%s" % [w.by_id[to].name, ceili(days), "" if int(a.gather) <= 0 else " (集合完再走)"]
-	if ships > 0:
-		text += ", 坐 %d 次船 (每次 %d 金币)" % [ships, ceili(soldiers(a) / 100.0 * War.SHIP_GOLD)]
+	if a.has("raid"):
+		raids.set_goal(a, w.by_id[to])
+	a.leg = plan.leg
+	a.path = plan.path
+	if a.path.is_empty():
+		return {"ok": true, "text": "停在这里"}
+	a.leg_days = a.path[0][1]
+	a.sea = a.path[0][2]
+	var text := "去%s，要 %d 天%s" % [w.by_id[to].name, plan.days, "" if int(a.gather) <= 0 else "（集合后出发）"]
+	if plan.ships > 0:
+		text += "，坐 %d 次船，预计另付 %.2f 金币" % [plan.ships, plan.fare]
 	return {"ok": true, "text": text}
 
 
@@ -504,9 +536,14 @@ func daily(day: int, events: Array) -> void:
 	for id in armies.keys():
 		if armies.has(id):
 			_move_day(armies[id], day, events)
+			if armies.has(id) and armies[id].has("raid"):
+				raids.arrive(armies[id], day, events)
 	for id in armies.keys():
 		if armies.has(id) and int(armies[id].battle) == -1 and int(armies[id].retreat) == 0:
 			_check_battle(armies[id], day, events)
+	for a in armies.values():
+		if a.has("raid"):
+			raids.progress(a, day, events)
 	_siege_day(day, events)
 	_ai_armies(day, events)
 
@@ -521,7 +558,7 @@ func _move_day(a: Dictionary, day: int, events: Array) -> void:
 		return
 	if a.leg == 0.0 and a.sea:
 		var p: Person = w.people[a.owner]
-		p.gold -= soldiers(a) / 100.0 * War.SHIP_GOLD
+		p.gold -= embark_fee(a)
 	a.leg += 1.5 if int(a.retreat) > 0 else 1.0
 	if a.leg < a.leg_days:
 		return
@@ -571,6 +608,8 @@ func _check_battle(a: Dictionary, day: int, events: Array) -> void:
 	for b in battles.values():
 		if b.loc == a.loc:
 			var war := war_by_id(int(b.war))
+			if war.is_empty():
+				return  # 拦截战只限当事双方
 			var s := side(war, a.owner)
 			if s != 0:
 				var mine: Array = b.a if s == int(b.a_side) else b.b
@@ -584,6 +623,15 @@ func _check_battle(a: Dictionary, day: int, events: Array) -> void:
 			foe = o
 			break
 	if foe.is_empty():
+		for o in armies.values():
+			if o == a or o.loc != a.loc or int(o.retreat) != 0 or int(o.battle) != -1:
+				continue
+			if raids.enemies(a, o):
+				_begin_battle(-1, a.loc, [a.id], [o.id], 1, day)
+				return
+			if raids.enemies(o, a):
+				_begin_battle(-1, a.loc, [o.id], [a.id], 1, day)
+				return
 		return
 	var war := war_between(a.owner, foe.owner)
 	var s_a := side(war, a.owner)
@@ -597,7 +645,11 @@ func _check_battle(a: Dictionary, day: int, events: Array) -> void:
 			side_a.append(o.id)
 		elif s == -s_a:
 			side_b.append(o.id)
-	var b := {"id": next_id, "war": war.id, "loc": a.loc, "a": side_a, "b": side_b, "a_side": s_a, "day": 0,
+	_begin_battle(int(war.id), a.loc, side_a, side_b, s_a, day)
+
+
+func _begin_battle(war_id: int, loc: String, side_a: Array, side_b: Array, s_a: int, day: int) -> void:
+	var b := {"id": next_id, "war": war_id, "loc": loc, "a": side_a, "b": side_b, "a_side": s_a, "day": 0,
 			"adv_a": 0, "adv_b": 0, "start_a": 0.0, "start_b": 0.0, "routed_a": 0.0, "routed_b": 0.0, "lost_a": 0.0, "lost_b": 0.0}
 	next_id += 1
 	for id in side_a + side_b:
@@ -834,13 +886,21 @@ func _end_battle(b: Dictionary, a_won: bool, day: int, events: Array) -> void:
 			"winners": W.map(func(x: Dictionary) -> String: return x.owner), "losers": L.map(func(x: Dictionary) -> String: return x.owner),
 			"winner_commanders": W.map(func(x: Dictionary) -> String: return x.commander)}
 	for a in L:
+		var land_only: bool = a.has("raid") and not a.raid.sea
+		if a.has("raid"):
+			raids.defeated(a, winner, day, events)
 		if soldiers(a) < 1.0:
 			_destroy(a)
 		else:
-			_retreat(a)
+			_retreat(a, land_only)
+			# 一郡小国的守军可能无处可退，让残兵回家，避免原地立刻再打一仗。
+			if int(b.war) == -1 and a.path.is_empty() and not is_at_war(a.owner):
+				disband(a)
 	for a in W:
 		a.path = []
 		a.leg = 0.0
+		if a.has("raid"):
+			raids.trim_load(a, day, events)
 	events.append(ev)
 	for id in captured:
 		var c: Person = w.people[id]
@@ -856,8 +916,8 @@ func _end_battle(b: Dictionary, a_won: bool, day: int, events: Array) -> void:
 
 
 ## 输了往回撤: 撤到最近的自己人的地 (那里没有敌军), 路上走得快一些、不会再被拦住打
-func _retreat(a: Dictionary) -> void:
-	var dist: Dictionary = _dijkstra(a.loc)[0]
+func _retreat(a: Dictionary, land_only := false) -> void:
+	var dist: Dictionary = _dijkstra(a.loc, land_only)[0]
 	var best := ""
 	var best_d := INF
 	for c in w.counties:
@@ -867,7 +927,7 @@ func _retreat(a: Dictionary) -> void:
 		if d < best_d:
 			best_d = d
 			best = c.id
-	a.path = route(a.loc, best) if best != "" else []
+	a.path = route(a.loc, best, land_only) if best != "" else []
 	a.leg = 0.0
 	if not a.path.is_empty():
 		a.leg_days = a.path[0][1]
@@ -884,7 +944,7 @@ func _siege_day(day: int, events: Array) -> void:
 	for a in armies.values():
 		if int(a.battle) != -1 or int(a.retreat) > 0 or int(a.gather) > 0 or not a.path.is_empty():
 			continue
-		if not hostile(a.owner, controller(w.by_id[a.loc])):
+		if a.has("raid") or not hostile(a.owner, controller(w.by_id[a.loc])):
 			continue
 		if not by_loc.has(a.loc):
 			by_loc[a.loc] = []
@@ -1162,6 +1222,8 @@ func _opt(att: Person, def: Person, cb: String, target: String, targets: Array, 
 		why = "关在大牢里"
 	elif att.gold < 0.0:
 		why = "欠着钱 (金钱是负的), 不能宣战"
+	elif army_of(att.id).has("raid"):
+		why = "先召回并解散劫掠队"
 	elif hostile(att.id, def.id):
 		why = "已经在跟他打了"
 	elif w.intrigue != null and w.intrigue.held_by(att, def):
@@ -1321,6 +1383,8 @@ func end_war(war: Dictionary, result: String, day: int, events: Array, price := 
 		if c.occupier != "" and not hostile(c.occupier, party(c)):
 			c.occupier = ""
 	for b in battles.values():
+		if int(b.war) == -1:
+			continue
 		var A := _side(b.a)
 		var B := _side(b.b)
 		if not A.is_empty() and not B.is_empty() and not hostile(A[0].owner, B[0].owner):
@@ -1512,6 +1576,7 @@ func monthly(day: int, events: Array) -> void:
 	_history_reinforcements(day, events)
 	_ai_declare(day, events)
 	_ai_prisoners(day)
+	raids.monthly(day)
 
 
 ## 内战每月先看: 参加的人还在不在、还是不是他的封臣; 农民军打没了就输了。返回还打不打
@@ -1672,7 +1737,7 @@ func _ai_declare(day: int, events: Array) -> void:
 		if not w.realms.has(rid):
 			continue
 		var k := w.ruler(rid)
-		if k.id == w.player or not k.alive or k.prisoner_of != "" or not k.adult(day) or k.gold < 0.0 or is_at_war(k.id):
+		if k.id == w.player or not k.alive or k.prisoner_of != "" or not k.adult(day) or k.gold < 0.0 or is_at_war(k.id) or army_of(k.id).has("raid"):
 			continue
 		var norse := k.faith() == "norse"
 		var chance := 1.0 / (18.0 if norse else 48.0)
@@ -1766,7 +1831,7 @@ func _ai_armies(day: int, events: Array) -> void:
 					raise(p, day)
 	for id in armies.keys():
 		var a: Dictionary = armies[id]
-		if a.owner != w.player and not is_at_war(a.owner) and can_disband(a) == "":
+		if a.owner != w.player and not a.has("raid") and not is_at_war(a.owner) and raids.threat(a.owner).is_empty() and can_disband(a) == "":
 			disband(a)
 	if day % 3 != 0:
 		return
@@ -1775,6 +1840,13 @@ func _ai_armies(day: int, events: Array) -> void:
 			continue
 		var a: Dictionary = armies[id]
 		if a.owner == w.player or int(a.battle) != -1 or int(a.retreat) > 0 or int(a.gather) > 0:
+			continue
+		if a.has("raid"):
+			continue
+		if not is_at_war(a.owner):
+			var foe := raids.threat(a.owner)
+			if not foe.is_empty() and foe.loc != a.loc and (a.path.is_empty() or a.path[-1][0] != foe.loc):
+				order_move(a, foe.loc)
 			continue
 		_ai_order(a)
 
@@ -1882,13 +1954,20 @@ func on_death(p: Person, heir: Person, day: int, events: Array) -> void:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"armies": armies.values(), "wars": wars, "battles": battles.values(), "sieges": sieges, "truces": truces,
+	return {"armies": armies.values(), "wars": wars, "battles": battles.values(), "sieges": sieges, "truces": truces, "raided": raids.recent,
 			"next_id": next_id, "history_done": history_done, "reinforce_done": reinforce_done}
 
 
 func from_save(d: Dictionary) -> void:
 	armies = {}
+	raids.recent = d.get("raided", {})
+	for loc in raids.recent:
+		for rid in raids.recent[loc]:
+			raids.recent[loc][rid] = int(raids.recent[loc][rid])
 	for a in d.get("armies", []):
+		if a.has("raid"):
+			for key in ["days", "need", "loot"]:
+				a.raid[key] = int(a.raid[key])
 		a.id = int(a.id)
 		a.gather = int(a.gather)
 		a.retreat = int(a.retreat)

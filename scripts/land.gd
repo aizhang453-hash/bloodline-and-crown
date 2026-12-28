@@ -8,9 +8,9 @@ extends RefCounted
 ## out 是现算的结果 (出多少钱、多少兵……), 每月和变了的时候 refresh 重算, 不存档。
 
 const MAX_PLACES := 3
-const MAX_LEVEL := 4                 # 二级都能盖, 三级、四级要当地文化学会发明 (Cultures.max_level)
-const LEVEL_NAMES := ["", "一级", "二级", "三级", "四级"]
-const LEVEL_SIZE := [0, 0, 2, 4, 6]  # 区升到这一级, 聚落要多大 (LEVELS 的第几档)
+const MAX_LEVEL := 5                 # 二级都能盖，三级起要当地文化学会对应发明 (Cultures.max_level)
+const LEVEL_NAMES := ["", "一级", "二级", "三级", "四级", "五级"]
+const LEVEL_SIZE := [0, 0, 2, 4, 6, 7]  # 区升到这一级, 聚落要多大 (LEVELS 的第几档)
 
 # ---- 地形 (照三代: 沃野聚落 +40、繁荣 +20%……) ----
 const TERRAIN := {
@@ -59,10 +59,10 @@ const SACK_CONTROL := 10.0
 const SCAR_YEARS := 10               # 十年里聚落、繁荣长得慢一半
 
 # ---- 价钱和工期 (照三代) ----
-const DISTRICT_COST := [50.0, 100.0, 200.0, 300.0]
-const DISTRICT_DAYS := [180, 240, 365, 540]
-const BUILD_COST := [30.0, 60.0, 120.0, 240.0]
-const BUILD_DAYS := [180, 270, 365, 1095]
+const DISTRICT_COST := [50.0, 100.0, 200.0, 300.0, 450.0]
+const DISTRICT_DAYS := [180, 240, 365, 540, 730]
+const BUILD_COST := [30.0, 60.0, 120.0, 240.0, 360.0]
+const BUILD_DAYS := [180, 270, 365, 1095, 1460]
 const FOUND_COST := 200.0
 const FOUND_DAYS := 1825
 const FUND_OPINION := 10             # 你出钱给封臣的地盖, 他好感 +10 (五年)
@@ -379,6 +379,8 @@ func prosper_gain(c: Dictionary) -> Dictionary:
 	var k: float = terrain(c).prosper
 	if w.today < int(c.scar_until):
 		k *= 0.5
+	if w.today < int(c.get("raid_until", 0)):
+		k *= 0.9
 	if c.occupier != "":
 		k = 0.0
 	if w.people.has(c.lord):
@@ -408,6 +410,10 @@ func size_base(c: Dictionary, i: int) -> Dictionary:
 		parts.append(["靠海", SIZE_COAST])
 	if i == 0 and _capital(c):
 		parts.append(["都城", SIZE_CAPITAL])
+	var gifts := {}
+	w.cultures.give_land(c, gifts)
+	if gifts.get("size", 0.0) != 0.0:
+		parts.append(["本地文化与工艺", gifts.size])
 	var m := place_mods(p)
 	if m.get("size", 0.0) != 0.0:
 		parts.append(["首府、区和楼" if i == 0 else "区和楼", m.size])
@@ -452,7 +458,8 @@ func cost_of(p: Person, c: Dictionary, what: String, id: String, lv: int) -> flo
 
 func days_of(p: Person, c: Dictionary, what: String, lv: int) -> int:
 	var d: int = FOUND_DAYS if what == "found" else (DISTRICT_DAYS[lv - 1] if what == "district" else BUILD_DAYS[lv - 1])
-	return int(d * (1.0 - p.mod("build_fast")) * (1.0 - minf(0.3, 0.01 * _worker(c, "steward", "prosper"))))
+	var delay := 1.5 if w.today < int(c.get("raid_until", 0)) else 1.0
+	return int(d * delay * (1.0 - p.mod("build_fast")) * (1.0 - minf(0.3, 0.01 * _worker(c, "steward", "prosper"))))
 
 
 ## 这个区盖在这里行不行 (空 = 行; 不看钱)
@@ -495,7 +502,7 @@ func options(p: Person, c: Dictionary, i: int) -> Array:
 			var up := int(d.lv) + 1
 			var why := "" if level(place) >= LEVEL_SIZE[up] else "要长到「%s」" % LEVELS[LEVEL_SIZE[up]]
 			if up > top:
-				why = "要%s学会「%s」" % [Cultures.culture_name(c.folk), Cultures.INVENTIONS[Cultures.unlocks(d.id, up)].name]
+				why = "要%s学会「%s」" % [Cultures.culture_name(c.folk), Cultures.INVENTIONS[Cultures.unlocks(d.id, top + 1)].name]
 			out.append(_option(p, c, i, "district", d.id, k, up, why))
 		for b in DISTRICTS[d.id].builds:
 			var lv := int(d.builds.get(b, 0)) + 1
@@ -782,7 +789,7 @@ func _ai(day: int, _events: Array) -> void:
 # ---- 存档 ----
 
 static func save_of(c: Dictionary) -> Dictionary:
-	return {"prosper": c.prosper, "xp": c.prosper_xp, "control": c.control, "places": c.places, "founding": c.founding, "scar": c.scar_until, "trade": c.trade}
+	return {"prosper": c.prosper, "xp": c.prosper_xp, "control": c.control, "places": c.places, "founding": c.founding, "scar": c.scar_until, "raid_until": c.get("raid_until", 0), "trade": c.trade}
 
 
 func load_into(c: Dictionary, d: Dictionary) -> void:
@@ -792,6 +799,7 @@ func load_into(c: Dictionary, d: Dictionary) -> void:
 	c.places = d.places
 	c.founding = d.founding
 	c.scar_until = int(d.scar)
+	c.raid_until = int(d.get("raid_until", 0))
 	if d.has("trade"):
 		c.trade = d.trade
 	for p in c.places:

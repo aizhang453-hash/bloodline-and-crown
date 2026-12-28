@@ -144,9 +144,17 @@ func equal_rite() -> bool:
 	return Rites.rule(own_rite(), "gender") == "equal"
 
 
+## 逝者的服饰和相貌一样，停留在生前。
+func dress_period(day: int) -> int:
+	var when := day if alive else mini(day, death_day)
+	if when >= 1350 * GameDate.YEAR_DAYS:
+		return 2
+	return 1 if when >= 1200 * GameDate.YEAR_DAYS else 0
+
+
 ## 画头像要的东西
 func looks(day: int) -> Dictionary:
-	return {"female": female, "age": age(day), "culture": culture, "rank": rank, "dna": dna,
+	return {"female": female, "age": age(day), "garb": dress_period(day), "culture": culture, "rank": rank, "dna": dna,
 			"beardless": has_trait("beardless_eunuch"), "blind": has_trait("blind")}
 
 

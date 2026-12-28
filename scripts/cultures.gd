@@ -54,9 +54,9 @@ const TRADITIONS := {
 	"strongholds": {"name": "守堡", "icon": "tower", "likes": ["stoic", "bureaucratic", "ceremonious"], "desc": "直辖领地的守军 +20%", "mods": {"garrison": 0.2}},
 }
 
-const ERAS := [["部落时代", 476], ["中世纪早期", 843], ["中世纪盛期", 1050]]
+const ERAS := [["部落时代", 476], ["中世纪早期", 843], ["中世纪盛期", 1050], ["中世纪晚期", 1200]]
 
-## 发明。era 哪个时代; skill 首领靠哪样本事; unlock 哪几种区 (和里面的楼) 多一级: 早期的到三级, 盛期的到四级
+## 发明。era 哪个时代; skill 首领靠哪样本事; unlock 哪几种区 (和里面的楼) 多一级: 早期到三级，盛期到四级，晚期到五级。year 为本作分期开放年份。
 const INVENTIONS := {
 	"earthwork": {"era": 0, "name": "夯土围子", "skill": "stewardship", "desc": "守军 +15", "land": {"garrison": 15}},
 	"muster": {"era": 0, "name": "点兵", "skill": "martial", "desc": "兵 +5", "land": {"levy": 5}},
@@ -64,7 +64,7 @@ const INVENTIONS := {
 	"ledger": {"era": 0, "name": "记账", "skill": "stewardship", "desc": "繁荣涨得快", "land": {"prosper": 0.5}},
 	"planning": {"era": 0, "name": "规划城镇", "skill": "stewardship", "desc": "聚落能大 10", "land": {"size": 10}},
 	"assembly": {"era": 0, "name": "集会", "skill": "diplomacy", "desc": "掌控 +2", "land": {"control": 2}},
-	"longship": {"era": 0, "name": "长船", "skill": "martial", "only": ["north_germanic"], "desc": "坐船快 25%", "mods": {"sail": 0.25}},
+	"longship": {"era": 0, "name": "长船", "skill": "martial", "only": ["north_germanic"], "desc": "坐船快 25%，劫掠队能出海", "mods": {"sail": 0.25}},
 	"mead": {"era": 0, "name": "酿蜜酒", "skill": "stewardship", "desc": "蜂蜜多出 20%", "makes": {"honey": 0.2}},
 	"battlement": {"era": 1, "name": "城垛", "skill": "stewardship", "unlock": ["walls"], "desc": "守军 +25", "land": {"garrison": 25}},
 	"household": {"era": 1, "name": "常备兵", "skill": "martial", "unlock": ["barracks"], "desc": "常备兵多一队, 兵补得快 10%", "mods": {"regs": 1, "refill": 0.1}},
@@ -92,6 +92,22 @@ const INVENTIONS := {
 	"charter": {"era": 2, "name": "城市特许状", "skill": "diplomacy", "unlock": ["housing"], "desc": "聚落能大 40", "land": {"size": 40}},
 	"bailiff": {"era": 2, "name": "管事和账册", "skill": "stewardship", "unlock": ["manor"], "desc": "直辖领地的税 +5%", "mods": {"tax": 0.05}},
 	"compass": {"era": 2, "name": "罗盘", "skill": "learning", "unlock": ["port"], "desc": "坐船快 20%", "mods": {"sail": 0.2}},
+	"crossbow": {"era": 2, "name": "强弩", "skill": "martial", "desc": "可招弩手，克制重步兵和骑兵"},
+	"rolls": {"era": 2, "name": "郡县簿册", "skill": "stewardship", "desc": "掌控 +3", "land": {"control": 3}},
+	"trebuchet": {"era": 2, "name": "配重投石机", "skill": "learning", "desc": "可造配重投石机"},
+	"primogeniture": {"era": 3, "name": "长子继承法", "skill": "diplomacy", "desc": "可通过决议让长支独继，不再分国"},
+	"estates": {"era": 3, "name": "庄园租佃", "skill": "stewardship", "unlock": ["manor", "village"], "desc": "粮食 +25", "land": {"food": 25}},
+	"cranes": {"era": 3, "name": "踏轮起重机", "skill": "stewardship", "unlock": ["housing"], "desc": "建设快 10%，聚落容量 +65", "land": {"size": 65}, "mods": {"build_fast": 0.1}},
+	"officials": {"era": 3, "name": "王室文书署", "skill": "stewardship", "desc": "直辖领地上限 +1", "mods": {"domain": 1}},
+	"schools": {"era": 3, "name": "大学与学堂", "skill": "learning", "unlock": ["church"], "desc": "学识 +1", "mods": {"learning": 1}},
+	"curtain": {"era": 3, "year": 1250, "name": "多重城垣", "skill": "martial", "unlock": ["walls", "border"], "desc": "守军 +60", "land": {"garrison": 60}},
+	"pilots": {"era": 3, "year": 1250, "name": "引航海图", "skill": "learning", "unlock": ["port"], "desc": "航行快 10%", "mods": {"sail": 0.1}},
+	"notes": {"era": 3, "year": 1275, "name": "商人汇票", "skill": "stewardship", "unlock": ["market"], "desc": "繁荣增长 +1", "land": {"prosper": 1.0}},
+	"contracts": {"era": 3, "year": 1300, "name": "军役契约", "skill": "martial", "unlock": ["barracks"], "desc": "常备兵可扩至五倍，多编一队", "mods": {"regs": 1}},
+	"workshops": {"era": 3, "year": 1300, "name": "分工织造", "skill": "stewardship", "unlock": ["craft"], "desc": "布与皮革产出 +20%", "makes": {"cloth": 0.2, "leather": 0.2}},
+	"deep_mines": {"era": 3, "year": 1325, "name": "深井采矿", "skill": "learning", "desc": "铁、铅产出 +25%", "makes": {"iron": 0.25, "lead": 0.25}},
+	"bombards": {"era": 3, "year": 1370, "name": "火炮铸造", "skill": "learning", "desc": "可造攻城炮，专用于围城"},
+	"plate": {"era": 3, "year": 1400, "name": "全身板甲", "skill": "martial", "desc": "常备兵韧性 +10%", "mods": {"reg_tough": 0.1}},
 }
 
 ## 867 年各族的样子 (照三代 867 年, 挑我们有的; 诺斯-盖尔人三代 950 年才有, 史料里 9 世纪就有)。missing 还不会的老本事, known 早期的已经会了, half 学到一半的
@@ -261,9 +277,9 @@ func max_level(c: Dictionary, district: String) -> int:
 	var lv := 2
 	if off or not all.has(c.folk):
 		return lv
-	for i in all[c.folk].known:
-		if INVENTIONS[i].get("unlock", []).has(district):
-			lv += 1
+	# 高阶发明不能代替本地尚未掌握的低阶工艺。
+	while lv < Land.MAX_LEVEL and knows(c.folk, unlocks(district, lv + 1)):
+		lv += 1
 	return lv
 
 
@@ -482,17 +498,23 @@ func _wealth() -> void:
 
 
 ## 能学的: 自己时代 (和以前的), 还不会的
-func learnable(id: String) -> Array:
+func era_count(id: String) -> int:
 	var x: Dictionary = all[id]
-	return INVENTIONS.keys().filter(func(i: String) -> bool: return INVENTIONS[i].era <= int(x.era) and not x.known.has(i) and _allowed(INVENTIONS[i], x.heritage))
+	return x.known.filter(func(i: String) -> bool: return INVENTIONS[i].era == int(x.era)).size()
+
+
+func learnable(id: String) -> Array:
+	var year: int = GameDate.from_day(w.today)[0]
+	var x: Dictionary = all[id]
+	return INVENTIONS.keys().filter(func(i: String) -> bool: return INVENTIONS[i].era <= int(x.era) and year >= int(INVENTIONS[i].get("year", 0)) and not x.known.has(i) and _allowed(INVENTIONS[i], x.heritage))
 
 
 ## 一样发明每月学多少 (%): {total, parts}
-func learn_rate(id: String, inv: String) -> Dictionary:
+func learn_rate(id: String, inv: String, preview_focus := false) -> Dictionary:
 	var x: Dictionary = all[id]
 	var base := 0.0 if land_count(id) == 0 else LEARN_BASE + LEARN_PROSPER * prosperity(id)
 	var parts := []
-	if x.focus == inv:
+	if x.focus == inv or preview_focus:
 		var h := head_of(id)
 		var sk := h.skill(INVENTIONS[inv].skill, w.today) if h != null else 0
 		parts.append(["专心学 (%s%s %d)" % [h.name + "的" if h != null else "", Traits.track_name(INVENTIONS[inv].skill), sk], base * (1.0 + minf(FOCUS_MAX, FOCUS_BASE + 0.01 * sk))])
@@ -508,8 +530,12 @@ func focus_problem(p: Person, id: String, inv: String) -> String:
 		return "你是%s" % culture_name(p.culture)
 	if head_of(id) != p:
 		return "要当文化首领 (%s的地最多的人)" % culture_name(id)
+	if not INVENTIONS.has(inv):
+		return "没有这项发明"
 	if all[id].known.has(inv):
 		return "已经会了"
+	if int(INVENTIONS[inv].get("year", 0)) > GameDate.from_day(w.today)[0]:
+		return "最早 %d 年可研究" % INVENTIONS[inv].year
 	if not learnable(id).has(inv):
 		return "还没到%s" % ERAS[INVENTIONS[inv].era][0]
 	return ""
@@ -568,7 +594,7 @@ func _learn(id: String, day: int, events: Array) -> void:
 		x.progress[i] = float(x.progress.get(i, 0.0)) + v
 		if x.progress[i] >= 100.0:
 			_know(id, i, day, events)
-	if int(x.era) + 1 < ERAS.size() and GameDate.from_day(day)[0] >= ERAS[int(x.era) + 1][1] and x.known.filter(func(i: String) -> bool: return INVENTIONS[i].era == int(x.era)).size() >= ERA_NEED:
+	if int(x.era) + 1 < ERAS.size() and GameDate.from_day(day)[0] >= ERAS[int(x.era) + 1][1] and era_count(id) >= ERA_NEED:
 		x.era = int(x.era) + 1
 		events.append({"type": "culture_news", "culture": id, "text": "%s进了%s" % [x.name, ERAS[x.era][0]], "day": day})
 
@@ -590,7 +616,7 @@ static func effect_text(inv: String) -> String:
 	var d: Dictionary = INVENTIONS[inv]
 	if not d.has("unlock"):
 		return d.desc
-	return "%s; %s能盖到%s级" % [d.desc, "、".join(d.unlock.map(func(x: String) -> String: return Land.DISTRICTS[x].name)), "三" if d.era == 1 else "四"]
+	return "%s，%s可升%s" % [d.desc, "、".join(d.unlock.map(func(x: String) -> String: return Land.DISTRICTS[x].name)), Land.LEVEL_NAMES[int(d.era) + 2]]
 
 
 # ---- 传统 ----

@@ -148,19 +148,55 @@ func test_move_and_ships() -> void:
 	var path := wf.route("aberffraw", "dublin")
 	check(not path.is_empty(), "安格尔西岛到都柏林走得到")
 	check(path.any(func(e: Array) -> bool: return e[2]), "要坐船")
+	var plan := wf.march_plan(a, "dublin")
+	check(a.path.is_empty(), "预览不下令")
 	var r := wf.order_move(a, "dublin")
+	has_text(r.text, "%.2f" % plan.fare)
 	check(r.ok, r.text)
 	has_text(r.text, "坐 ")
 	var gold := k.gold
 	var events := []
 	var day := w.today
-	for i in 40:
+	for i in plan.days:
+		check(a.loc != "dublin", "抵达前一天仍在途中")
 		day += 1
 		wf.daily(day, events)
 	eq(a.loc, "dublin", "到了都柏林")
+	check(is_equal_approx(gold - k.gold, plan.fare), "船费和预览一致")
 	check(k.gold < gold, "坐船花了钱")
 	var land := wf.route("hampshire", "london")
 	check(not land.is_empty() and land.all(func(e: Array) -> bool: return not e[2]), "汉普郡到伦敦走路就行")
+
+
+func test_route_rounds_each_leg_and_keeps_paid_crossing() -> void:
+	var k := king("gwynedd")
+	w.player = k.id
+	wf.raise(k, w.today)
+	var a := wf.army_of(k.id)
+	a.gather = 0
+	a.loc = "aberffraw"
+	a.path = [["dublin", 6.5, true]]
+	a.leg = 4.0
+	a.leg_days = 6.5
+	a.sea = true
+	var remain := wf.march_plan(a, "dublin")
+	eq(remain.days, 3)
+	eq(remain.fare, 0.0, "已经付过船费")
+	var plan := wf.march_plan(a, "dublin")
+	check(wf.order_move(a, "dublin").ok)
+	var balance := k.gold
+	for i in plan.days:
+		wf._move_day(a, w.today + i, [])
+	eq(a.loc, "dublin")
+	eq(k.gold, balance)
+	a.loc = "wiltshire"
+	var overland := wf.march_plan(a, "york")
+	check(overland.path.size() > 1)
+	check(wf.order_move(a, "york").ok)
+	for i in overland.days:
+		check(a.loc != "york")
+		wf._move_day(a, w.today + i, [])
+	eq(a.loc, "york")
 
 
 func test_battle_bigger_wins() -> void:

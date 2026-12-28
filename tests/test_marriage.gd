@@ -484,16 +484,18 @@ func test_marriages_respect_rules_over_time() -> void:
 		day += 30
 		for e in w.advance(30, day):
 			if e.type == "marriage":
-				married.append([e.husband, e.wife, day])
+				married.append(e)
 	check(married.size() > 30, "30 年里结了不少婚 (%d)" % married.size())
 	for x in married:
-		var h: Person = person(x[0])
-		var wf: Person = person(x[1])
+		var h: Person = person(x.husband)
+		var wf: Person = person(x.wife)
 		check(not h.female and wf.female, "一男一女")
-		check(h.age(x[2]) >= 16 and wf.age(x[2]) >= 16, "都满 16 岁")
+		check(h.age(x.day) >= 16 and wf.age(x.day) >= 16, "都满 16 岁")
 		var pair := Marriage.nearest_common(w, h, wf)
-		var strict := "christian" if h.faith() == "christian" or wf.faith() == "christian" else "norse"
-		check(not Marriage.kin_forbidden(strict, pair), "%s 和 %s 不是不能结婚的近亲" % [h.name, wf.name])
+		# 长局里配偶可能改宗，按婚礼当日双方各自的禁婚范围独立检查。
+		eq(x.kin_rules.size(), 2)
+		for rule in x.kin_rules:
+			check(not Rites.kin_forbidden(rule, pair), "%s 和 %s 不是不能结婚的近亲" % [h.name, wf.name])
 	for p in w.living.values():
 		if p.married():
 			var s: Person = p.living_spouse()

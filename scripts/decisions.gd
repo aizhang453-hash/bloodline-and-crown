@@ -12,6 +12,13 @@ static func list_for(w: World, p: Person) -> Array:
 	var day := w.today
 	if p.realm != "" and w.realms.has(p.realm):
 		var rid := p.realm
+		if w.cultures.knows(p.culture, "primogeniture") and Succession.realm_law(w, rid) != "primogeniture":
+			var reason := Succession.law_problem(w, p)
+			rows.append({"id": "primogeniture", "name": "确立长子继承", "icon": "crown",
+					"desc": "花 %d 威望，王位由长支独继，不再分国" % Succession.PRIMOGENITURE_COST,
+					"tip": Succession.DESCS.primogeniture + "\n立法后历代沿用，封臣按各自习惯继承",
+					"ok": reason == "", "why": reason, "harsh": true,
+					"do": func(_ev: Array) -> Dictionary: return Succession.enact(w, p)})
 		for kind in ["empire", "kingdom", "duchy"]:
 			for id in _title_ids(w, kind):
 				var ctl := w.title_control(kind, id, rid)

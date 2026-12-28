@@ -19,7 +19,7 @@ const NAMES := ["coins", "crown", "coronet", "imperial_crown", "cross", "tree", 
 		"throne", "council", "intrigue", "torch", "quill", "chalice", "book", "candle", "banner", "bust",
 		"decree", "house", "mountain", "plus", "rings", "cradle", "rose", "broken_heart", "herbs", "hammer", "wheat", "anvil", "ship", "hut",
 		"g_cattle", "g_fish", "g_salt", "g_honey", "g_wool", "g_cloth", "g_leather", "g_wood", "g_stone", "g_iron", "g_lead",
-		"t_light", "t_bow", "t_spear", "t_heavy", "t_horse", "t_guard", "t_engine"]
+		"t_light", "t_bow", "t_spear", "t_heavy", "t_horse", "t_guard", "t_engine", "t_crossbow", "t_bombard"]
 
 
 static func draw(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color) -> void:
@@ -90,6 +90,20 @@ static func draw(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color)
 			_poly(ci, t, [Vector2(0.02, -0.34), Vector2(0.3, -0.42), Vector2(0.38, -0.16), Vector2(0.26, 0.06), Vector2(-0.04, -0.14)], STEEL)
 			_line(ci, t, Vector2(0.3, -0.42), Vector2(0.38, -0.16), col, 0.05)
 			_line(ci, t, Vector2(0.38, -0.16), Vector2(0.26, 0.06), col, 0.05)
+		"t_crossbow":
+			_line(ci,t,Vector2(0,0.42),Vector2(0,-0.33),WOOD,0.14)
+			for side in [-1,1]:
+				_line(ci,t,Vector2(0,-0.27),Vector2(side*0.42,-0.12),col,0.08)
+				_line(ci,t,Vector2(side*0.42,-0.12),Vector2(0,0.14),STEEL,0.038)
+			_line(ci,t,Vector2(0,0.12),Vector2(0,-0.41),STEEL,0.044)
+		"t_bombard":
+			_line(ci,t,Vector2(-0.45,0.3),Vector2(0.32,0.08),WOOD,0.16)
+			_line(ci,t,Vector2(-0.35,0.1),Vector2(0.4,-0.24),STEEL,0.27)
+			for x in [-0.28,-0.12,0.31]:
+				_line(ci,t,Vector2(x-0.07,-x*0.45-0.19),Vector2(x+0.07,-x*0.45+0.08),col,0.06)
+			_circle(ci,t,Vector2(-0.08,0.24),0.2,WOOD)
+			_circle(ci,t,Vector2(-0.08,0.24),0.11,OUTLINE)
+			_circle(ci,t,Vector2(-0.08,0.24),0.05,col)
 		"t_engine":  # 投石机: 木架子和甩石头的长臂
 			_line(ci, t, Vector2(-0.4, 0.4), Vector2(0.4, 0.4), WOOD, 0.1)
 			_line(ci, t, Vector2(-0.26, 0.4), Vector2(0.02, -0.08), WOOD, 0.08)

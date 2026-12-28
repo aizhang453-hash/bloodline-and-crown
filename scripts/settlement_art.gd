@@ -17,6 +17,7 @@ static func style(c: Dictionary, day: int, culture: Cultures) -> String:
 	var pagan := Rites.faith_of(c.rite) == "norse"
 	var folk: String = c.folk
 	var fields := false
+	var quay := false
 	var housing := false
 	var ports := false
 	var fort := int(c.get("fort_bonus", 0)) > 0
@@ -25,6 +26,11 @@ static func style(c: Dictionary, day: int, culture: Cultures) -> String:
 	for place in c.places:
 		housing = housing or Land.has_district(place, "housing")
 		for district in place.districts:
+			if int(district.get("lv", 0)) >= 5:
+				if district.id == "walls" and culture.knows(folk, "curtain"):
+					return "citadel"
+				if district.id == "port" and culture.knows(folk, "pilots"):
+					quay = true
 			if district.id == "village" and int(district.lv) >= 2:
 				fields = true
 		ports = ports or Land.has_district(place, "port")
@@ -32,7 +38,7 @@ static func style(c: Dictionary, day: int, culture: Cultures) -> String:
 		church = church or place.kind == "abbey" or Land.has_district(place, "church")
 		town = town or place.kind == "town" or Land.has_district(place, "market") or Land.has_district(place, "craft")
 	if ports:
-		return "port"
+		return "quay" if quay else "port"
 	if fort and day >= 1066 * 365 and culture.knows(folk, "castle"):
 		return "keep"
 	if church and not pagan:
@@ -222,8 +228,22 @@ static func paint(key: String) -> Image:
 				_block(img, x + 1, y, 1, 5, "m" if stone else "b")
 				_block(img, x, y + 4, 2, 1, "k")
 			_stamp(img, 21, 19, ["..kkkkkk", ".kaaaaaak", "kbboooobbk", "kokkkkkkok", "kokkkkkkok", "kokkkkkkok", "kokkkkkkok", "kokkkkkkok", "kkkaaaakkk"])
-		"port":
+		"citadel":
+			_house(img, 17, 19, 12, 6, true)
+			for x in [11, 30]:
+				_tower(img, x, 7, true)
+			_flag(img, 15, 0)
+			for x in range(7, 44, 3):
+				_stamp(img, x, 16, ["knk", "unk", "num", "uuu", "umm", "unu", "nuk", "uum", "mmm", "kkk"])
+			for x in [4, 37]:
+				_tower(img, x, 13, true)
+			_stamp(img, 18, 13, ["kkk..kkk..kkk", "knnkknnnkknnk", "knnnnnnnnuuuk", "kmmmmmmmmmmmk", "knknnunnknuuk", "knknnunnknuuk", "knunnnnnunuuk", "knnnkbbkunnuk", "knnkbaabkmnuk", "knkbaaaabkmuk", "kukbwbwwbkmuk", "kukbwbwwbkmuk", "kmkbwbwwbkmmk", "kkkbwbwwbkkkk", "..kssssssk", ".kssaaasssk"])
+		"port", "quay":
 			_house(img, 4, 20, 10, 5)
+			if key == "quay":
+				_tower(img, 5, 7, true)
+				_roof(img, 4, 6, 5, 4, true)
+				_stamp(img, 17, 4, ["kkkkkkkkkkkk", "naaaabaaaak", ".b.bwb...b", ".b..ab...b", ".b...b...b", "bbb..b...b", "bab..b...b", ".b...b..bbb", ".....b..aaa", ".....b..aaa", ".....b..bbb"])
 			_house(img, 15, 22, 7, 4, true)
 			for i in 7:
 				_block(img, 4 + i, 22 + i, 45 - 2 * i, 1, "y" if i < 5 else "z")
