@@ -5,10 +5,10 @@ extends RefCounted
 
 # ---- 宣战理由 (三代叫 casus belli) ----
 const CB_NAMES := {"claim": "宣称", "de_jure": "法理", "conquest": "征服", "holy": "圣战", "independence": "独立", "punitive": "讨伐", "vassalize": "称臣", "rescue": "营救",
-	"f_liberty": "造反", "f_independence": "造反", "f_claimant": "造反", "peasants": "农民起义"}
+	"f_liberty": "造反", "f_independence": "造反", "f_claimant": "造反", "peasants": "农民起义", "landing": "海外争位"}
 const REVOLTS := ["f_liberty", "f_independence", "f_claimant"]   # 派系的内战 (第 11 块, 见 Factions)
 const CB_ICONS := {"claim": "decree", "de_jure": "coronet", "conquest": "swords", "holy": "cross", "independence": "banner", "punitive": "torch", "vassalize": "coronet", "rescue": "helmet",
-	"f_liberty": "torch", "f_independence": "torch", "f_claimant": "torch", "peasants": "torch"}
+	"f_liberty": "torch", "f_independence": "torch", "f_claimant": "torch", "peasants": "torch", "landing": "swords"}
 const CB_DESCS := {
 	"claim": "对这块地 (或者这个王位) 有继承权的人去要回来。赢了归他; 输了宣称就没了",
 	"de_jure": "这块地本来属于你手里的公国, 去要回来。赢了归你; 输了赔钱",

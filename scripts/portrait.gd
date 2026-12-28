@@ -16,10 +16,10 @@ const HAIRS := {
 	"red": "a8512a", "blond": "c9a35e", "flaxen": "dcc98f", "fair_grey": "c8c0a8",
 }
 const EYES := {"blue": "4f7fb0", "grey": "7d8a92", "green": "5b8a5a", "hazel": "8a6a3a", "brown": "5a3a24"}
-const CLOTH := ["7a2a24", "2f4f7a", "3d6a3a", "6a4a2a", "5a3a6a", "8a6a2a", "2e5e5a", "6e6e66"]
+const CLOTH := ["683e38", "415268", "4e5c44", "5f4d39", "554454", "786343", "395452", "686762"]
 const LINEN := "e8e0cc"
-const GOLD := "d9b44a"
-const GEMS := ["b03030", "3050b0", "30a060"]
+const GOLD := "b29a66"
+const GEMS := ["86463e", "445e7a", "526f58"]
 const OUTLINE := Color(0.07, 0.055, 0.045)
 
 # 各文化发色的大概比例 (只是让人群看起来像那个地方, 每个人还是随机)

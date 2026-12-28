@@ -47,6 +47,8 @@ var troops: Troops                 # 常备兵、骑士、雇佣兵 (第 17 块)
 var activities: Activities         # 宴会、打猎、朝圣、出门 (第 18 块)
 var factions: Factions             # 派系、最后通牒、民心、农民起义 (第 11 块)
 var history_schemes: Array = []    # 史料里的阴谋 [{year, month, schemer, target, kind, note}] (872 年阿特加尔被杀)
+const Chronicle := preload("res://scripts/chronicle.gd")
+var chronicle := Chronicle.new()
 var rules := Rules.defaults()  # 开局设置 (照三代的游戏规则; 开局前选好)
 var generated_by := {}         # 开局生成的家人: 一家之主的 id -> [妻子、孩子的 id] (「只给电脑」时玩家选的人要拿掉)
 var player := ""         # 玩家这个人的 id (电脑不替玩家家里的人说亲, 不收回玩家的地); main 每一帧同步
@@ -92,10 +94,14 @@ static func load_867(name_seed: int = 867, p_rules: Dictionary = {}, restoring :
 	var w := World.new()
 	w.name_seed = name_seed
 	w.rules.merge(p_rules, true)
+	if w.rules.timeline == "free":
+		w.rules.wars = "off"
+		w.rules.history = "off"
 	Person.child_health = Rules.CHILD_HEALTH.get(w.rules.child_death, Rules.CHILD_HEALTH.normal)
 	w._load(_read_json(WORLD_FILE), _read_json(MAP_FILE), _read_json(NAMES_FILE), name_seed)
 	if not restoring:
 		w._settle_islands(w.start_day, [])
+		w.chronicle.on_day(w,w.start_day,[])
 	return w
 
 
@@ -301,13 +307,18 @@ func _add_island_land() -> Dictionary:
 	return entry
 
 
-func _settle_islands(day: int, events: Array) -> void:
-	while not islands.is_empty() and day >= islands[0].since:
+func _settle_islands(day: int, events: Array, expedition := false) -> void:
+	while not islands.is_empty():
+		if rules.timeline == "free" and islands[0].id != "faroe":
+			if not expedition:
+				break
+		elif day < islands[0].since:
+			break
 		var entry := _add_island_land()
 		var c: Dictionary = entry.county
 		var rid: String = c.id
-		var p := make_noble("norse", false, entry.get("age", 30), day)
-		if entry.has("ruler"):
+		var p := make_noble("norse", false, 30 if expedition else entry.get("age", 30), day)
+		if entry.has("ruler") and not expedition:
 			p.name = entry.ruler
 			houses[p.house].name = p.name + "家族"
 		p.rank = "king"
@@ -322,7 +333,7 @@ func _settle_islands(day: int, events: Array) -> void:
 		houses[p.house].design = _next_index
 		houses[p.house].head = p.id
 		realms[rid] = {"id": rid, "title": entry.title, "culture": p.culture, "house": p.house,
-				"ruler_id": p.id, "ruler": p.name, "color": color, "random": not entry.has("ruler"),
+				"ruler_id": p.id, "ruler": p.name, "color": color, "random": expedition or not entry.has("ruler"),
 				"index": _next_index, "titles": [rid], "viceroys": {}, "capital": rid, "special": 0,
 				"government": Feudal.initial_government(p.culture)}
 		_next_index += 1
@@ -347,6 +358,29 @@ func _settle_islands(day: int, events: Array) -> void:
 		troops.setup(rid)
 		c.garrison = warfare.max_garrison(c)
 		events.append({"type": "settlement", "county": rid, "port": entry.port, "day": day})
+		if expedition:
+			break
+
+
+## 自由模式没有定年移民。独立的沿海领主可以资助下一处聚落，先到冰岛再往西。
+func sea_decision(p: Person) -> Array:
+	if rules.timeline != "free" or islands.is_empty() or p.realm == "" or not counties_of(p.realm).any(func(c: Dictionary) -> bool: return c.coastal):
+		return []
+	var island: String = islands[0].id
+	var why := "需要 50 金币" if p.gold < 50 else ("被关押" if p.prisoner_of != "" else "")
+	return [{"id":"voyage_" + island, "name":"资助前往" + islands[0].name + "的船队", "icon":"banner",
+			"desc":"花 50 金币开辟独立的诺斯聚落，获得 60 威望", "tip":"新聚落能通航和贸易", "harsh":true,
+			"ok":why == "", "why":why, "do":_fund_settlement.bind(p, island)}]
+
+
+func _fund_settlement(events: Array, p: Person, id: String) -> Dictionary:
+	var rows := sea_decision(p)
+	if rows.is_empty() or not rows[0].ok or islands[0].id != id:
+		return {"ok":false,"text":"这支船队暂时不能出发"}
+	p.gold -= 50
+	p.prestige += 60
+	_settle_islands(today, events, true)
+	return {"ok":true,"text":"船队抵达了新港口"}
 
 
 # ---- 存档 (照三代: 随时能存、能读, 每年自动存一次) ----
@@ -371,7 +405,7 @@ func to_save() -> Dictionary:
 	var cs := []
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
-	return {"name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
+	return {"chronicle": chronicle.entries, "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
 			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
@@ -379,7 +413,11 @@ func to_save() -> Dictionary:
 
 ## 读档: 先照开局的种子读出地图、名字表、史料这些不变的东西, 再换成存档里的人、国家、家族、领地
 static func from_save(s: Dictionary) -> World:
-	var w := World.load_867(int(s.name_seed), s.get("rules", {}), true)
+	var saved_rules: Dictionary = s.get("rules", {}).duplicate()
+	if not saved_rules.has("timeline") and (int(s.today) > Chronicle.END or (saved_rules.get("wars") == "off" and saved_rules.get("history") == "off")):
+		saved_rules.timeline = "free"
+	var w := World.load_867(int(s.name_seed), saved_rules, true)
+	w.chronicle.restore(s.get("chronicle", []), int(s.today))
 	while w.counties.size() < s.counties.size() and not w.islands.is_empty():
 		w._add_island_land()
 	w.warfare.rebuild_graph()
@@ -804,7 +842,18 @@ func heir(realm_id: String, day: int) -> Person:
 # ---- 时间往前走 ----
 
 ## 过了几天 (today 是走完以后的那天)。返回这段时间出的事: [{type: "death" / "succession" / "extinct", ...}]
+func finished() -> bool:
+	return rules.timeline == "historical" and today >= Chronicle.END
+
+
 func advance(days: int, now: int) -> Array:
+	if finished() or days <= 0:
+		return []
+	if rules.timeline == "historical" and now > Chronicle.END:
+		days -= now - Chronicle.END
+		now = Chronicle.END
+		if days <= 0:
+			return []
 	var events := []
 	Cultures.now = cultures
 	Dynasties.now = dynasties
@@ -817,11 +866,14 @@ func advance(days: int, now: int) -> Array:
 			month = m
 			_monthly(m, events)
 		today = d
+		chronicle.on_day(self, d, events)
 		warfare.daily(d, events)  # 打仗每天走 (行军、打仗、围城)
 		intrigue.daily(d, events)  # 阴谋每天攒机会
 		activities.daily(d, events)  # 出门的人走路, 活动里的事 (第 18 块)
 	today = now
 	story.watch(events)
+	if finished():
+		events.append({"type":"end_of_era", "day":today})
 	return events
 
 

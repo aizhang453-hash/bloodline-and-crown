@@ -74,6 +74,8 @@ func _life_event(me: Person, day: int) -> Array:
 
 
 func _ready(def: Dictionary, day: int) -> bool:
+	if w.rules.timeline == "free" and (def.has("window") or def.id == "cuthbert"):
+		return false
 	if def.has("window") and (day < int(def.window[0]) or day > int(def.window[1])):
 		return false
 	if not fired.has(def.id):

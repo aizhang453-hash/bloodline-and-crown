@@ -1273,6 +1273,7 @@ func call_ally(war: Dictionary, me: Person, q: Person) -> Dictionary:
 func end_war(war: Dictionary, result: String, day: int, events: Array, price := 0) -> void:
 	if not wars.has(war):
 		return
+	w.chronicle.conclude(int(war.id), result)
 	wars.erase(war)
 	_rebuild_rebels()
 	var att: Person = w.people.get(war.attacker)
@@ -1335,6 +1336,10 @@ func _end_revolt(war: Dictionary, att: Person, def: Person, result: String, day:
 		att.prestige += War.WIN_PRESTIGE
 	elif result == "defender":
 		def.prestige += War.DEFEND_PRESTIGE
+	if war.cb == "landing":
+		if result == "attacker" and att != null and att.alive and att.realm == "" and def.realm == war.f.realm and w.realms.has(def.realm) and w.ruler(def.realm) == def:
+			w.crown_claimant(def.realm, att, att, day, events)
+		return
 	if war.cb == "peasants":
 		if att != null:
 			w.factions.uprising_over(war.f, def, att, result, day, events)
@@ -1366,8 +1371,9 @@ func start_revolt(f: Dictionary, k: Person, day: int, events: Array) -> void:
 
 ## 农民起义: 带头的人没有领地, 带着一支不花钱的农民军
 func start_uprising(f: Dictionary, k: Person, head: Person, men: int, day: int, events: Array) -> void:
-	var war := {"id": next_id, "cb": "peasants", "attacker": head.id, "defender": k.id, "attackers": [head.id], "defenders": [k.id],
-			"target": "", "targets": f.counties.duplicate(), "claimant": "", "label": w.factions.label(f),
+	var incoming: bool = f.kind == "landing"
+	var war := {"id": next_id, "cb": ("landing" if incoming else "peasants"), "attacker": head.id, "defender": k.id, "attackers": [head.id], "defenders": [k.id],
+			"target": "", "targets": f.counties.duplicate(), "claimant": "", "label": (f.label if incoming else w.factions.label(f)),
 			"start": day, "battle": 0.0, "tick": 0.0, "months": 0, "f": f}
 	next_id += 1
 	wars.append(war)
@@ -1514,7 +1520,7 @@ func _revolt_month(war: Dictionary, day: int, events: Array) -> bool:
 	if def == null or not def.alive or def.realm != war.f.realm:
 		end_war(war, "invalid", day, events)
 		return false
-	if war.cb == "peasants":
+	if war.cb in ["peasants", "landing"]:
 		if army_of(war.attacker).is_empty():
 			end_war(war, "defender", day, events)
 			return false
@@ -1555,7 +1561,7 @@ func _war_month(war: Dictionary, day: int, events: Array) -> void:
 		return
 	var att: Person = w.people.get(war.attacker)
 	var def: Person = w.people.get(war.defender)
-	if att == null or def == null or not att.alive or not def.alive or att == def or (war.cb != "peasants" and not w.is_landed(att)) or not w.is_landed(def):
+	if att == null or def == null or not att.alive or not def.alive or att == def or (war.cb not in ["peasants", "landing"] and not w.is_landed(att)) or not w.is_landed(def):
 		end_war(war, "invalid", day, events)
 		return
 	if war.cb == "independence" and w.liege_of(att) == null and att.realm != "":

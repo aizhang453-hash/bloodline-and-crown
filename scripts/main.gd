@@ -54,7 +54,14 @@ func _build(w: World, c: Clock) -> void:
 
 
 func _process(delta: float) -> void:
+	if world.finished():
+		clock.paused = true
+		return
+	var before := clock.day
 	var days := clock.advance(delta)
+	if world.rules.timeline == "historical" and clock.day > World.Chronicle.END:
+		clock.day = World.Chronicle.END
+		days = clock.day - before
 	if days > 0:
 		world.player = hud.player_id
 		handle_events(world.advance(days, clock.day))
@@ -79,6 +86,16 @@ func handle_events(events: Array) -> void:
 	var map_changed := false
 	for e in events:
 		match e.type:
+			"end_of_era":
+				clock.paused = true
+				hud.show_ending()
+			"chronicle":
+				var entry: Dictionary = World.Chronicle.by_id[e.entry.id]
+				if e.local != "" and entry.kind not in World.Chronicle.QUIET and world.me() != null and world.me().alive:
+					clock.paused = true
+					hud.show_popup({"kind":"story", "story":World.Chronicle.story(world, e)})
+				elif entry.kind != "settlement":
+					hud.notify("%s  %s" % [World.Chronicle.date_text(entry), entry.title])
 			"settlement":
 				hud.notify("诺斯人在%s建立了聚落，港口是%s" % [world.by_id[e.county].name, e.port])
 				map_changed = true
@@ -171,6 +188,7 @@ func handle_events(events: Array) -> void:
 				if e.has("county") and _in_my_realm(world.by_id[e.county].holder):
 					hud.notify("%s的人现在是%s了" % [world.by_id[e.county].name, Cultures.culture_name(world.by_id[e.county].folk)])
 			"culture_news":
+				map.overlay.queue_redraw()
 				if hud.me() != null and hud.me().culture == e.culture:
 					hud.notify(e.text)
 			"house_news":
@@ -189,6 +207,7 @@ func handle_events(events: Array) -> void:
 			"link_lost":
 				hud.notify("%s和%s的市场连不上了" % [world.duchies[e.a].name, world.duchies[e.b].name])
 			"built", "founded":
+				map.overlay.queue_redraw()
 				var c: Dictionary = world.by_id[e.county]
 				if e.payer == hud.player_id or c.lord == hud.player_id:
 					hud.notify(e.text)
@@ -216,6 +235,9 @@ func _on_war_event(e: Dictionary) -> bool:
 			var text := "%s向%s宣战 (%s: %s)" % [hud._side_name(att.id), hud._side_name(def.id), War.cb_name(e.cb), e.label]
 			if e.defender == me:
 				clock.paused = true
+				if e.cb == "landing":
+					# 登陆当日的编年史已经会给玩家防守选项。
+					return true
 				if e.cb in War.REVOLTS or e.cb == "peasants":
 					hud.show_popup({"kind": "info", "icon": "torch", "bad": true, "title": "农民起义了" if e.cb == "peasants" else "打内战了",
 							"lines": ["带头的是%s (%s)。" % [att.name, e.label], "造反的人不再给你交钱交兵。" if e.cb != "peasants" else "他们聚起了一支农民军。",
@@ -870,6 +892,8 @@ func load_game(path: String) -> void:
 		if d.world.counties.size() < w.by_id.faroe.index:
 			pos += w.mainland_offset
 		map.focus(pos, float(ex.get("zoom", 0.5)))
+	if w.finished():
+		hud.show_ending()
 	hud.toast("读了存档: %s (%s)" % [d.get("label", ""), GameDate.text(c.day)])
 
 

@@ -6,7 +6,7 @@ shader_type canvas_item;
 
 uniform sampler2D provinces : filter_nearest;
 uniform sampler2D lookup : filter_nearest;
-uniform vec4 sea_color : source_color = vec4(0.13, 0.22, 0.30, 1.0);
+uniform vec4 sea_color : source_color = vec4(0.115, 0.205, 0.245, 1.0);
 uniform int hovered = 0;
 uniform int selected = 0;
 uniform float time_s = 0.0;
@@ -28,7 +28,9 @@ int lord_of(int id) {
 }
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 float paper(vec2 p) {
@@ -50,8 +52,14 @@ void fragment() {
 		// 蓝色通道标记格陵兰冰盖。它没有领地编号，也不参与选取。
 		float ice = texture(provinces, clamp(UV, vec2(0.0), vec2(1.0))).b;
 		bool inside = all(greaterThanEqual(UV, vec2(0.0))) && all(lessThan(UV, vec2(1.0)));
-		vec3 base = (ice > 0.5 && inside) ? vec3(0.73, 0.81, 0.82) : sea_color.rgb;
-		COLOR = vec4(base * (0.94 + 0.1 * grain), 1.0);
+		// 水纹随地图走, 镜头拉远时淡出细笔触。冰盖不画波浪。
+		float depth = paper(tp / 164.0);
+		vec3 water = sea_color.rgb + vec3(0.045, 0.092, 0.095) * (depth - 0.38);
+		vec2 pixel = floor(tp);
+		float wave = paper(pixel * vec2(0.13, 0.46));
+		water += vec3(0.041, 0.05, 0.044) * smoothstep(0.78, 0.92, wave) * (1.0 - smoothstep(0.75, 1.8, s));
+		vec3 base = (ice > 0.5 && inside) ? vec3(0.73, 0.81, 0.82) : water;
+		COLOR = vec4(base * (0.925 + 0.15 * grain), 1.0);
 	} else {
 		vec3 col = texelFetch(lookup, ivec2(id, 0), 0).rgb;
 		vec4 occ = texelFetch(lookup, ivec2(id, 3), 0);
@@ -59,13 +67,17 @@ void fragment() {
 			float stripe = step(0.5, fract((tp.x + tp.y) / (s * 16.0)));
 			col = mix(col, occ.rgb, stripe * 0.85);
 		}
-		col *= 0.9 + 0.14 * grain;
+		float fiber = hash(floor(tp)) - 0.5;
+		float tone = dot(col, vec3(0.3, 0.58, 0.12));
+		col = mix(col, vec3(1.055, 1.025, 0.94) * tone, 0.58);
+		col = col * (0.815 + 0.17 * grain + 0.035 * fiber) + vec3(0.038, 0.032, 0.025);
 		int g = group_of(id);
 		int lord = lord_of(id);
 		bool county_edge = false;
 		bool lord_edge = false;
 		bool group_edge = false;
 		bool coast = false;
+		bool ink = false;
 		for (int k = 0; k < 8; k++) {
 			float a = float(k) * 0.785398;
 			vec2 o = vec2(cos(a), sin(a));
@@ -74,19 +86,19 @@ void fragment() {
 			if (n1 == 0 || n2 == 0) { coast = true; }
 			if (n1 != id && n1 != 0) {
 				county_edge = true;
-				if (group_of(n1) != g) { group_edge = true; } else if (lord_of(n1) != lord) { lord_edge = true; }
+				if (group_of(n1) != g) { group_edge = true; ink = true; } else if (lord_of(n1) != lord) { lord_edge = true; }
 			}
 			if (n2 != id && n2 != 0 && group_of(n2) != g) { group_edge = true; }
 		}
 		if (group_edge) {
-			col *= 0.32;
+			col = ink ? vec3(0.145, 0.108, 0.09) : mix(col, vec3(0.76, 0.69, 0.54), 0.38);
 		} else if (lord_edge) {
 			col *= 0.5;
 		} else if (county_edge) {
 			col = mix(col, col * 0.55, 0.6);
 		}
 		if (coast) {
-			col *= 0.85;
+			col = mix(col, vec3(0.79, 0.74, 0.60), 0.32);
 		}
 		if (id == hovered) {
 			col = mix(col, vec3(1.0, 0.97, 0.85), 0.18);

@@ -54,6 +54,7 @@ const POPUP_BUTTON := Rect2(780, 630, 360, 54)
 const NOTES := Rect2(1420, 58, 450, 34)               # 右边的消息, 一条一条往下排
 const CHAR_ALLIES := Rect2(276, 278, 260, 30)         # 国王的同盟 (人物窗口名字下面)
 # 说亲、教育的窗口 (第 4 块, 开在人物窗口右边)
+const PLAN := Rect2(1102, 110, 748, 796)
 const WINDOW := Rect2(580, 60, 820, 960)              # 右边到 1400 为止, 不挡右上角的消息
 const WIN_ROW_Y := 244.0
 const WIN_ROW_H := 78.0
@@ -166,6 +167,7 @@ func _init(p_world: World, p_clock: Clock, p_map: MapView) -> void:
 
 
 func _ready() -> void:
+	_root.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_root.hud = self
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1232,6 +1234,14 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 			window.rows = _acts_rows(p)
 		"act_plan":
 			window.rows = _act_plan_rows(p)
+			var dest := _act_at()
+			if world.by_id.has(dest):
+				map.plan_county = dest
+				if act_draft.get("focused", "") != dest:
+					var z := maxf(map.zoom(), 1.55)
+					map.focus(world.by_id[dest].seat + Vector2(200.0 / z, 0), z)
+					act_draft.focused = dest
+				map.overlay.queue_redraw()
 		"act_place":
 			window.rows = _act_place_rows(p)
 		"act_guests":
@@ -1301,6 +1311,9 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 
 
 func close_window() -> void:
+	if map != null and map.plan_county != "":
+		map.plan_county = ""
+		map.overlay.queue_redraw()
 	window = {}
 	_clear_window_spots()
 	_root.queue_redraw()
@@ -1387,7 +1400,37 @@ func _teacher_rows(child: Person) -> Array:
 	return rows
 
 
+## 出门和在家共用安排窗口。没有路程或不用请客时收起相应的整段。
+func _plan_rect() -> Rect2:
+	var r := PLAN
+	r.size.y -= 0 if window.travel else 252
+	r.size.y -= 0 if window.invites else 94
+	return r
+
+
+func _plan_row(i: int) -> Rect2:
+	var r := _plan_rect()
+	var x := r.position.x + 32
+	var y := r.position.y
+	var w := r.size.x - 64
+	var row: Dictionary = window.rows[i]
+	if row.harsh:
+		return Rect2(r.end.x - 312, r.end.y - 94, 280, 64)
+	if row.has("kit"):
+		var start := y + (452 if window.invites else 358)
+		if row.kit == "haste":
+			return Rect2(x, start + 120, w, 66)
+		var j := Activities.KIT.keys().find(row.kit)
+		var width := (w - 24) / 3
+		return Rect2(x + j * (width + 12), start, width, 108)
+	if i == 0:
+		return Rect2(x, y + 86, w, 106)
+	return Rect2(x, y + 206 + 94 * (i - 1), w, 84)
+
+
 func _win_row_rect(i: int) -> Rect2:
+	if window.get("kind", "") == "act_plan":
+		return _plan_row(i)
 	return Rect2(WINDOW.position.x + 20, _row_top() + i * WIN_ROW_H, WINDOW.size.x - 40, WIN_ROW_H - 6)
 
 
@@ -1431,8 +1474,9 @@ func _win_pages() -> int:
 func _make_window_spots() -> void:
 	_clear_window_spots()
 	var p: Person = world.people[window.person]
-	_spot(WINDOW, "", Callable(), _window_spots)
-	_spot(Rect2(WINDOW.end.x - 52, WINDOW.position.y + 14, 38, 38), "关上", close_window, _window_spots)
+	var frame := _plan_rect() if window.kind == "act_plan" else WINDOW
+	_spot(frame, "", Callable(), _window_spots)
+	_spot(Rect2(frame.end.x - 52, frame.position.y + 14, 38, 38), "关上", close_window, _window_spots)
 	if window.kind == "match":
 		for i in MATCH_TABS.size():
 			_spot(_win_tab_rect(i, MATCH_TABS.size()), "", _set_window_tab.bind(i), _window_spots)
@@ -2855,6 +2899,8 @@ func _open_war(id: int) -> void:
 
 ## 一场仗的名字: 「威塞克斯 对 维京大军」(进攻方在前)
 func _war_title(war: Dictionary) -> String:
+	if war.cb == "landing":
+		return war.label
 	if war.has("f"):
 		return "%s 对 %s" % ["农民起义" if war.cb == "peasants" else "造反的封臣", _side_name(war.defender)]
 	return "%s 对 %s" % [_side_name(war.attacker), _side_name(war.defender)]
@@ -3085,6 +3131,8 @@ func _band_rows(m: Person) -> Array:
 ## 赢了 / 输了会怎样 (s: 1 进攻方赢, -1 防守方赢)
 func _outcome(war: Dictionary, s: int) -> String:
 	var att: Person = world.people[war.attacker]
+	if war.cb == "landing":
+		return "%s取得王位" % att.name if s == 1 else "海外军队撤退"
 	if war.has("f"):
 		if s == 1:
 			if war.cb == "peasants":
@@ -3152,7 +3200,7 @@ func _war_rows(m: Person, war_id: int) -> Array:
 					return {"ok": true, "text": ""}})
 	var white_ok := wf.takes_white(war, -s)
 	rows.append({"name": "求和 (平局)", "icon": "decree",
-			"desc": "造反的人都算有罪" if war.has("f") and war.cb != "peasants" else "两边都不拿东西, 停战 5 年%s" % ((", 你丢 %d 威望" % int(War.WHITE_CONQUEST)) if war.cb == "conquest" and s == 1 else ""),
+			"desc": "造反的人都算有罪" if war.has("f") and war.cb not in ["peasants", "landing"] else "两边都不拿东西, 停战 5 年%s" % ((", 你丢 %d 威望" % int(War.WHITE_CONQUEST)) if war.cb == "conquest" and s == 1 else ""),
 			"ok": white_ok, "why": ("打了不到三个月, %s不肯" % other.name) if int(war.months) < 3 else "%s占着上风, 不肯平局" % other.name, "harsh": true,
 			"do": func(ev: Array) -> Dictionary:
 				wf.end_war(war, "white", day, ev)
@@ -3552,6 +3600,8 @@ func _act_plan_rows(m: Person) -> Array:
 	var st: Array = Activities.STYLES[d.kind][d.style]
 	var at := _act_at()
 	var far := ceili(ac.trip_days(m, at, d.kit))
+	window.travel = far > 0
+	window.invites = ac.has_guests(m, d.kind)
 	var travel := "在你家里, 不用走路" if far <= 0 else "路上约 %d 天%s" % [far, ", 可能死在路上" if d.place == "rome" else ""]
 	var sights := ac.roam.describe(m, at) if far > 0 else ""
 	if sights != "":
@@ -3589,7 +3639,7 @@ func _act_plan_rows(m: Person) -> Array:
 			var kit: Dictionary = Activities.KIT[k]
 			var on: bool = d.kit.has(k)
 			var gold := ac.kit_price(m, k)
-			rows.append({"name": "%s%s" % [kit.name, ": 带上了" if on else ""], "icon": {"guards": "helmet", "guide": "mountain", "captain": "ship", "haste": "banner"}[k],
+			rows.append({"kit": k, "active": on, "price": gold, "name": "%s%s" % [kit.name, ": 带上了" if on else ""], "icon": {"guards": "helmet", "guide": "mountain", "captain": "ship", "haste": "banner"}[k],
 					"desc": kit.desc + (", %d 金币" % gold if gold > 0 else ""), "ok": on or d.kit.size() < Activities.KIT_MAX, "why": "最多带两样", "harsh": false, "do": func(_ev: Array) -> Dictionary:
 						if on:
 							d.kit.erase(k)
@@ -3603,7 +3653,7 @@ func _act_plan_rows(m: Person) -> Array:
 	if why == "" and d.guests.is_empty() and d.kind in ["feast", "blot", "fair", "peers"]:
 		why = "没有客人"
 	var st2 := World.strain_of(m, "party") if d.kind in ["feast", "blot", "fair"] else 0.0
-	rows.append({"name": ("发请帖" if Activities.social(d.kind) else "上路") + (", 花 %d 金币" % total if total else ""), "icon": Activities.KINDS[d.kind].icon, "desc": "你有 %d 金币%s" % [int(m.gold), ", 你压力 +%d" % int(m.stress_gain(st2)) if st2 > 0.0 else ""],
+	rows.append({"total": total, "name": ("发请帖" if Activities.social(d.kind) else "上路") + (", 花 %d 金币" % total if total else ""), "icon": Activities.KINDS[d.kind].icon, "desc": "你有 %d 金币%s" % [int(m.gold), ", 你压力 +%d" % int(m.stress_gain(st2)) if st2 > 0.0 else ""],
 			"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return ac.host(m, d.kind, d.place, d.style, d.kit, d.guests, clock.day, ev)})
 	return rows
 
@@ -4183,6 +4233,52 @@ func _menu() -> void:
 
 
 ## 菜单里换一页 (main 主菜单 / save 存档 / load 读档)
+const BOOK_SIZE := 7
+
+
+func _book_page(page: int) -> void:
+	popup.page = page
+	_menu_view("book")
+
+
+func _book_rect(i: int) -> Rect2:
+	return Rect2(MENU_BOX.position + Vector2(28, 94 + 90 * i), Vector2(644, 84))
+
+
+func _book_button(i: int) -> Rect2:
+	return Rect2(MENU_BOX.position.x + 370 + i * 150, MENU_BOX.end.y - 76, 130, 52)
+
+
+func _book_person(id: String) -> void:
+	close_popup()
+	clock.paused = true
+	if world.people.has(id):
+		show_person(id)
+
+
+func _return_from_menu() -> void:
+	close_popup()
+	if world.finished():
+		show_ending()
+
+
+func show_ending() -> void:
+	clock.paused = true
+	var m := me()
+	var lines := ["1453 年 12 月 31 日", "本局编年史收录了 %d 件大事与地方见闻。" % world.chronicle.entries.size()]
+	if m != null:
+		lines.append("%s  %s" % [world.house_name(m.house), m.name])
+		lines.append("直辖 %d 块地，威望 %d，虔诚 %d" % [world.lands_of(m).size(), int(m.prestige), int(m.piety)])
+		lines.append("家族在世成员 %d 人" % world.house_members(m.house).filter(func(p: Person) -> bool: return p.alive).size())
+	show_popup({"kind":"ask", "title":"中世纪的落幕", "icon":"book", "lines":lines,
+			"yes":"回看编年史", "no":"另开新局", "on_yes":_ending_book, "on_no":func() -> void: new_game_requested.emit()})
+
+
+func _ending_book() -> void:
+	_menu()
+	_book_page(0)
+
+
 func _menu_view(view: String) -> void:
 	var keep := popup.duplicate()
 	keep.view = view
@@ -4216,15 +4312,32 @@ func _make_menu(data: Dictionary) -> void:
 	match data.view:
 		"main":
 			var iron: bool = world.rules.ironman == "on"
-			var items := [["继续游戏", close_popup],
+			var items := [["继续游戏", _return_from_menu],
 					["存档", (func() -> void: toast("铁人模式不能自己存档 (每半年和退出时自动存)")) if iron else _menu_view.bind("save")],
 					["读档", (func() -> void: toast("铁人模式不能读档")) if iron else _menu_view.bind("load")],
 					["退出游戏", _menu_quit],
 					["开局设置", func() -> void:
 						close_popup()
 						open_rules()]]
+			if world.rules.timeline == "historical":
+				items.append(["编年史", _book_page.bind(0)])
 			for i in items.size():
 				_spot(_menu_button(i), "", items[i][1], _popup_spots)
+		"book":
+			var entries := world.chronicle.entries
+			for i in BOOK_SIZE:
+				var at: int = entries.size() - 1 - data.page * BOOK_SIZE - i
+				if at < 0:
+					break
+				var entry: Dictionary = entries[at]
+				var row: Dictionary = World.Chronicle.by_id[entry.id]
+				var view: Callable = _book_person.bind(entry.who) if world.people.has(entry.who) else Callable()
+				_spot(_book_rect(i), row.fact + "\n" + entry.result + ("\n" + entry.choice if entry.choice != "" else ""), view, _popup_spots)
+			_spot(_menu_back(), "", _menu_view.bind("main"), _popup_spots)
+			if data.page > 0:
+				_spot(_book_button(0), "", _book_page.bind(data.page - 1), _popup_spots)
+			if (data.page + 1) * BOOK_SIZE < entries.size():
+				_spot(_book_button(1), "", _book_page.bind(data.page + 1), _popup_spots)
 		"save":
 			popup.saves = SaveGame.list().filter(func(x: Dictionary) -> bool: return not x.auto).slice(0, MENU_ROWS)
 			var me := me()
@@ -4302,17 +4415,23 @@ func _reset_rules() -> void:
 
 
 func _rule_option(i: int, j: int) -> Rect2:
-	return Rect2(MENU_BOX.position.x + 30 + j * 215, MENU_BOX.position.y + 168 + i * 125, 205, 44)
+	return Rect2(MENU_BOX.position.x + 30 + j * 215, MENU_BOX.position.y + 130 + i * 101, 205, 44)
 
 
 func _pick_rule(id: String, value: String) -> void:
 	if player_id != "":
 		toast("游戏开始以后不能改开局设置")
 		return
+	if world.rules.timeline == "free" and id in ["history","wars"]:
+		toast("自由模式下不安排历史进程")
+		return
 	if world.rules[id] == value:
 		return
 	var r: Dictionary = world.rules.duplicate()
 	r[id] = value
+	if id == "timeline":
+		r.history = "on" if value == "historical" else "off"
+		r.wars = r.history
 	close_popup()
 	rules_changed.emit(r)
 
@@ -4351,6 +4470,9 @@ func _toggle_pause() -> void:
 		return
 	if player_id == "":
 		toast("先在地图上点一块领地, 选一个国王或者封臣来玩")
+		return
+	if world.finished():
+		show_ending()
 		return
 	clock.toggle_pause()
 	_root.queue_redraw()
@@ -4452,8 +4574,9 @@ class Root:
 			var x: float = TOP_SLOTS[i]
 			if i > 0:
 				draw_line(Vector2(x - 6, 8), Vector2(x - 6, 38), Color(Look.GOLD_DIM, 0.5), 1.0)
-			draw_circle(Vector2(x + 18, 22), 15, Color(0.12, 0.12, 0.13))
-			Icons.draw(self, Rites.icon(hud.me().own_rite()) if i == 2 and hud.me() != null else res[0], Vector2(x + 18, 22), 24, Color(res[1]))
+			draw_circle(Vector2(x + 18, 22), 16, Color("0d0f11"))
+			draw_arc(Vector2(x + 18, 22), 16, 0, TAU, 32, Color(Look.GOLD_DIM, 0.73), 1.5, true)
+			Icons.draw(self, Rites.icon(hud.me().own_rite()) if i == 2 and hud.me() != null else res[0], Vector2(x + 18, 22), 24, Color(res[1]).lerp(Look.TEXT_DIM, 0.34))
 			if hud.player_id == "" or not hud.world.people.has(hud.player_id) or (i == 3 and hud.me().house == ""):
 				Look.text(self, Vector2(x + 40, 28), "—", 20, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			else:
@@ -4479,8 +4602,8 @@ class Root:
 						value = str(int(inc.levy))
 					5:
 						value = "%d/%d" % [inc.domain, inc.limit]
-				Look.text(self, Vector2(x + 40, 24), value, 20, Look.RED if i == 5 and inc.domain > inc.limit else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-				Look.text(self, Vector2(x + 40, 40), gain, 13, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x + 40, 29 if i >= 4 else 23), value, 19, Look.RED if i == 5 and inc.domain > inc.limit else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+				Look.text(self, Vector2(x + 40, 40), gain, 14, Look.RED if gain.begins_with("-") else Look.GREEN, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 
 	# ---- 屏幕上方正中: 提醒 ----
 	func _alert_row() -> void:
@@ -4522,7 +4645,11 @@ class Root:
 			var box := Rect2(1878, RIGHT_MENU_Y[i] - 20, 42, 40)
 			if hot(box):
 				draw_rect(box.grow(-2), Color(1, 1, 1, 0.08))
-			Icons.draw(self, m[0], box.get_center(), 30, Color(m[1]))
+			var current := String(hud.window.get("kind", ""))
+			if current == ["realm", "army", "court", "council", "schemes", "factions", "life", "faith", "culture", "dynasty"][i]:
+				draw_rect(box.grow(-1), Color("353126"))
+				draw_rect(Rect2(box.position, Vector2(3, box.size.y)), Look.GOLD)
+			Icons.draw(self, m[0], box.get_center(), 30, Color(m[1]).lerp(Look.TEXT_DIM, 0.32))
 
 	## 头像框的形状: 上面是圆拱的窗户
 	func arch() -> PackedVector2Array:
@@ -4544,7 +4671,9 @@ class Root:
 		var arch := arch()
 		var outline := arch.duplicate()
 		outline.append(arch[0])
+		draw_polyline(outline, Color("171514"), 7.0, true)
 		draw_polyline(outline, Look.GOLD_DIM, 2.0, true)
+		draw_arc(Vector2(r.get_center().x, r.position.y + r.size.x / 2), r.size.x / 2 - 5, PI, TAU, 48, Color(Look.GOLD, 0.37), 1.0, true)
 		if hud.player_id != "":
 			var me := hud.me()
 			Look.panel(self, NAME_PLATE, Look.PANEL)
@@ -4593,13 +4722,13 @@ class Root:
 	# ---- 右下角: 地图模式 ----
 	func _map_modes() -> void:
 		var r := MAP_MODES
-		draw_rect(r, Color(0.06, 0.065, 0.075, 0.8))
+		Look.panel(self, r, Color("151719eb"))
 		draw_line(r.position, Vector2(r.end.x, r.position.y), Look.GOLD_DIM, 1.5)
 		draw_line(r.position, Vector2(r.position.x, r.end.y), Look.GOLD_DIM, 1.5)
-		Look.text(self, Vector2(r.position.x + 14, r.position.y + 26), "地图模式", 18, Look.GREEN)
+		Look.text(self, Vector2(r.position.x + 14, r.position.y + 26), "地图模式", 18, Look.GOLD)
 		Look.text(self, Vector2(r.position.x + 14, r.position.y + 50), "现在: " + MapView.MODE_NAMES[hud.map.mode], 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		var mode := hud.map.mode
-		Look.round_button(self, MODE_BIG, 22, "banner", Color("c84a3a"), mode == MapView.Mode.REALM, hot(Rect2(MODE_BIG - Vector2(22, 22), Vector2(44, 44))))
+		Look.round_button(self, MODE_BIG, 22, "banner", Color("8d5047"), mode == MapView.Mode.REALM, hot(Rect2(MODE_BIG - Vector2(22, 22), Vector2(44, 44))))
 		var labels := ["coronet", "crown", "imperial_crown", "mountain", "book", "cross", "house"]
 		var modes := [MapView.Mode.DUCHY, MapView.Mode.KINGDOM, MapView.Mode.EMPIRE, MapView.Mode.TERRAIN, MapView.Mode.CULTURE, MapView.Mode.FAITH, MapView.Mode.HOUSE]
 		for i in labels.size():
@@ -4625,8 +4754,9 @@ class Root:
 			var on: bool = i < hud.clock.speed
 			var fill := Color(0.12, 0.13, 0.14)
 			if on:
-				fill = Color(0.55, 0.3, 0.25) if paused else Color(0.35, 0.6, 0.3)
+				fill = Color("79483e") if paused else Color("52664a")
 			draw_rect(box, fill)
+			draw_rect(Rect2(box.position + Vector2(4, 4), Vector2(23, 2)), Color(Look.TEXT, 0.13 if on else 0.035))
 			draw_rect(box, Look.GOLD if hot(Rect2(SPEED_BOXES_X + i * 33, 1044, 31, 32)) else Color(0, 0, 0, 0.6), false, 1.5)
 		if paused and hud.player_id != "":
 			var tag := Rect2(1600, 1006, 180, 32)
@@ -4650,10 +4780,11 @@ class Root:
 		var realm: Dictionary = w.realms.get(p.realm, {})
 		var liege_realm: Dictionary = w.realms.get(p.liege_realm, {})
 		var band: Color = realm.color if not realm.is_empty() else (Color(liege_realm.color, 0.6) if not liege_realm.is_empty() and w.is_landed(p) else Look.GOLD_DIM)
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 312)), Color(band, 0.28))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 312)), Color(band.lerp(Look.TEXT_DIM, 0.32), 0.2))
 		draw_line(Vector2(0, 312), Vector2(r.size.x, 312), Look.GOLD_DIM, 2.0)
 		draw_rect(CHAR_FACE, Color(0.1, 0.1, 0.11))
 		draw_rect(CHAR_FACE.grow(2), Look.GOLD_DIM, false, 2.0)
+		Look.corners(self, CHAR_FACE.grow(9))
 		Look.text_center(self, Rect2(r.end.x - 52, 14, 38, 38), "✕", 24, Look.TEXT if hot(Rect2(r.end.x - 52, 14, 38, 38)) else Look.TEXT_DIM, "sans")
 		# 名字、头衔、岁数、文化
 		var name_size := 34 if p.name.length() <= 6 else 26
@@ -4794,8 +4925,7 @@ class Root:
 
 	func _icon_button(r: Rect2, label: String, icon: String, main: bool) -> void:
 		var lit := hot(r)
-		draw_rect(r, Color(0.2, 0.17, 0.11) if main else Color(0.11, 0.115, 0.13))
-		draw_rect(r, Look.GOLD if lit or main else Look.GOLD_DIM, false, 2.0)
+		Look.plate(self, r, lit, main)
 		var f := Look.font()
 		var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var x0 := r.get_center().x - (tw + 34) / 2.0
@@ -4803,9 +4933,79 @@ class Root:
 		Look.text(self, Vector2(x0 + 34, r.get_center().y + 8), label, 20, Look.TEXT)
 
 	# ---- 右边的窗口: 说亲、教育、互动、你的国家、封地 ----
+	func _travel_plan(win: Dictionary) -> void:
+		var r := hud._plan_rect()
+		var d := hud.act_draft
+		var x := r.position.x + 32
+		var y := r.position.y
+		var kind: Dictionary = Activities.KINDS[d.kind]
+		Look.panel(self, r, Color("141518"))
+		Icons.draw(self, kind.icon, Vector2(x + 18, y + 42), 32, Look.GOLD)
+		Look.text(self, Vector2(x + 52, y + 52), kind.name, 31, Look.TEXT)
+		var close := Rect2(r.end.x - 52, y + 14, 38, 38)
+		Look.text_center(self, close, "✕", 24, Look.TEXT if hot(close) else Look.TEXT_DIM, "sans")
+		draw_line(Vector2(x, y + 73), Vector2(r.end.x - 32, y + 73), Look.GOLD_DIM)
+		if win.travel:
+			var line := y + (426 if win.invites else 332)
+			Look.text(self, Vector2(x, line), "路上安排", 22, Look.GOLD)
+			Look.text(self, Vector2(x + 360, line), "已选 %d / %d" % [d.kit.size(), Activities.KIT_MAX], 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 424, "sans")
+		for i in win.rows.size():
+			var row: Dictionary = win.rows[i]
+			var box := hud._plan_row(i)
+			var a := box.position
+			if row.harsh:
+				draw_line(Vector2(x, a.y - 28), Vector2(r.end.x - 32, a.y - 28), Color(Look.GOLD_DIM, 0.65))
+				var armed: bool = win.armed == i
+				var verb := "发请帖" if Activities.social(d.kind) else "上路"
+				Look.text(self, Vector2(x, a.y + 29), row.desc, 19, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 375, "sans")
+				if not row.ok:
+					Look.text(self, Vector2(x, a.y + 56), row.why, 17, Look.RED, HORIZONTAL_ALIGNMENT_LEFT, 375, "sans")
+				else:
+					Look.text(self, Vector2(x, a.y + 56), "付完还剩 %d 金币" % (int(hud.me().gold) - int(row.total)), 16, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 375, "sans")
+				Look.plate(self, box, hot(box), row.ok)
+				Look.text_center(self, box, ("确认" if armed else "") + "%s    %d 金币" % [verb, row.total], 23, Look.TEXT if row.ok else Look.TEXT_DIM, "sans")
+			elif row.has("kit"):
+				_travel_kit(box, row)
+			elif i == 0:
+				Look.plate(self, box, hot(box))
+				var dest := hud._act_at()
+				if hud.world.by_id.has(dest):
+					var c: Dictionary = hud.world.by_id[dest]
+					draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, hud.clock.day, hud.world.cultures)), Rect2(a + Vector2(8, 21), Vector2(104, 64)), false)
+				else:
+					Icons.draw(self, "cross", a + Vector2(56, 52), 42, Look.GOLD)
+				Look.text(self, a + Vector2(126, 40), hud._act_place_label(d.kind, d.place), 28, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 406)
+				Look.text(self, a + Vector2(532, 39), "换个地方", 17, Look.GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 126, "sans")
+				Look.text(self, a + Vector2(126, 78), row.desc, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 141, "sans")
+			else:
+				Look.plate(self, box, hot(box))
+				Icons.draw(self, row.icon, a + Vector2(34, 42), 29, Look.GOLD)
+				Look.text(self, a + Vector2(68, 33), row.name.get_slice(": ", 1) if i == 1 else row.name, 22, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 414, "sans")
+				Look.text(self, a + Vector2(492, 33), "换个安排" if i == 1 else "挑选", 16, Look.GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 166, "sans")
+				Look.text(self, a + Vector2(68, 63), row.desc, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 83, "sans")
+
+	func _travel_kit(box: Rect2, row: Dictionary) -> void:
+		var a := box.position
+		var info: Dictionary = Activities.KIT[row.kit]
+		Look.plate(self, box, hot(box), row.active)
+		var ink := Look.TEXT if row.ok else Look.TEXT_DIM
+		draw_rect(Rect2(a + Vector2(15, 25), Vector2(14, 14)), Look.GOLD_DIM, false, 1.5)
+		if row.active:
+			draw_rect(Rect2(a + Vector2(18, 28), Vector2(8, 8)), Look.GOLD)
+		Icons.draw(self, row.icon, a + Vector2(54, 32), 27, Look.GOLD if row.ok else Look.TEXT_DIM)
+		Look.text(self, a + Vector2(76, 39), info.name, 20, ink, HORIZONTAL_ALIGNMENT_LEFT, 98, "sans")
+		if row.kit == "haste":
+			Look.text(self, a + Vector2(184, 39), info.desc, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 211, "sans")
+		else:
+			Look.text(self, a + Vector2(15, 68), info.desc, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 26, "sans")
+			Look.text(self, a + Vector2(15, 93), "%d 金币" % row.price, 16, Look.GOLD if row.ok else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 100, "sans")
+
 	func _window() -> void:
 		var w := hud.world
 		var win := hud.window
+		if win.kind == "act_plan":
+			_travel_plan(win)
+			return
 		var p: Person = w.people[win.person]
 		var day := hud.clock.day
 		var r := WINDOW
@@ -4843,9 +5043,6 @@ class Root:
 			"acts":
 				title = "活动"
 				icon = "chalice"
-			"act_plan":
-				title = Activities.KINDS[hud.act_draft.kind].name
-				icon = Activities.KINDS[hud.act_draft.kind].icon
 			"act_place":
 				title = "去哪里" if hud.act_draft.kind in ["sights", "pilgrim"] else "在哪里"
 				icon = "tower"
@@ -5552,7 +5749,7 @@ class Root:
 		var r := SIDE_PANEL
 		Look.panel(self, r, Color(0.07, 0.075, 0.09, 1.0))
 		# 顶上: 名字和爵位链
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 150)), Color(realm.color, 0.35))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 150)), Color(realm.color.lerp(Look.TEXT_DIM, 0.34), 0.23))
 		draw_line(Vector2(0, 150), Vector2(r.size.x, 150), Look.GOLD_DIM, 2.0)
 		_shield(Rect2(28, 26, 80, 96), c.holder)
 		Look.text(self, Vector2(130, 68), c.name, 44, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 370)
@@ -5564,11 +5761,12 @@ class Root:
 		var lord: Person = w.people[c.lord]
 		draw_rect(PANEL_FACE, Color(0.12, 0.12, 0.13))
 		draw_rect(PANEL_FACE.grow(1), Look.GOLD_DIM, false, 1.5)
+		draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, hud.clock.day, hud.world.cultures)), Rect2(378, 166, 156, 96), false)
 		Look.text(self, Vector2(176, y), "主人", 20, Look.GOLD)
-		Look.text(self, Vector2(176, y + 36), w.title_of(lord), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-		Look.text(self, Vector2(176, y + 72), lord.name, 30, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 206)
+		Look.text(self, Vector2(176, y + 36), w.title_of(lord), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
+		Look.text(self, Vector2(176, y + 92), lord.name, 27, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 206)
 		var born_text := "%d 岁 (%d 年生)" % [lord.age(hud.clock.day), GameDate.from_day(lord.birth_day)[0]]
-		Look.text(self, Vector2(176, y + 104), born_text, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+		Look.text(self, Vector2(176, y + 118), born_text, 17, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 		y = 240.0
 		var mine := w.counties_of(c.holder)
 		var area := 0
@@ -5612,7 +5810,7 @@ class Root:
 			if ly > 870:
 				Look.text(self, Vector2(40, ly), "……", 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 				break
-			draw_rect(Rect2(40, ly - 15, 14, 14), w.realm_of(d).color)
+			draw_rect(Rect2(40, ly - 15, 14, 14), w.realm_of(d).color.lerp(Look.TEXT_DIM, 0.35))
 			Look.text(self, Vector2(64, ly), d.name, 18, Look.TEXT if d.index != c.index else Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			Look.text(self, Vector2(220, ly), w.realm_name(d.holder), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
 			row += 1
@@ -5712,7 +5910,8 @@ class Root:
 		for n in hud._notes:
 			var a := clampf(float(n[1]), 0.0, 1.0)
 			var lines := 1 if f.get_string_size(n[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x < NOTES.size.x - 24 else 2
-			var r := Rect2(NOTES.position.x, y, NOTES.size.x, NOTES.size.y + (lines - 1) * 20)
+			var x := PLAN.position.x - NOTES.size.x - 16 if hud.window.get("kind", "") == "act_plan" else NOTES.position.x
+			var r := Rect2(x, y, NOTES.size.x, NOTES.size.y + (lines - 1) * 20)
 			draw_rect(r, Color(0.06, 0.065, 0.075, 0.9 * a))
 			draw_rect(r, Color(Look.GOLD_DIM, a), false, 1.5)
 			draw_multiline_string(f, r.position + Vector2(12, 23), n[0], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 24, 15, 2, Color(Look.TEXT, a))
@@ -5869,14 +6068,15 @@ class Root:
 		Look.text_center(self, Rect2(r.position.x, r.position.y + 20, r.size.x, 56), "开局设置", 34, Look.GOLD)
 		for i in Rules.LIST.size():
 			var rule: Array = Rules.LIST[i]
-			var y: float = r.position.y + 120 + i * 125
+			var y: float = r.position.y + 92 + i * 101
 			Look.text(self, Vector2(r.position.x + 30, y + 22), rule[1], 22, Look.GOLD)
 			for j in rule[3].size():
 				var br := hud._rule_option(i, j)
 				var on: bool = w.rules[rule[0]] == rule[3][j][0]
+				var locked: bool = w.rules.timeline == "free" and rule[0] in ["history", "wars"]
 				draw_rect(br, Color(0.3, 0.24, 0.12) if on else Color(0.11, 0.115, 0.13))
-				draw_rect(br, Look.GOLD if on or (hot(br) and editable) else Color(Look.GOLD_DIM, 0.6), false, 3.0 if on else 1.5)
-				Look.text_center(self, br, ("✓ " if on else "") + rule[3][j][1] + (" (默认)" if j == 0 else ""), 17, Look.TEXT if on else Look.TEXT_DIM, "sans")
+				draw_rect(br, Look.GOLD if (on or (hot(br) and editable)) and not locked else Color(Look.GOLD_DIM, 0.6), false, 3.0 if on else 1.5)
+				Look.text_center(self, br, ("✓ " if on else "") + rule[3][j][1] + (" (默认)" if j == 0 else ""), 17, Look.TEXT if on and not locked else Look.TEXT_DIM, "sans")
 		_wide_button(hud._menu_back(), "开始选人" if editable else "返回", true)
 		if editable:
 			_wide_button(hud._rules_reset(), "恢复默认", false)
@@ -5886,16 +6086,45 @@ class Root:
 		var r := MENU_BOX
 		var pop := hud.popup
 		Look.panel(self, r, Color(0.07, 0.075, 0.09, 1.0))
-		var title: String = {"main": "菜单", "save": "存档", "load": "读档"}[pop.view]
+		var title: String = {"main": "菜单", "save": "存档", "load": "读档", "book": "编年史"}[pop.view]
 		Look.text_center(self, Rect2(r.position.x, r.position.y + 20, r.size.x, 56), title, 34, Look.GOLD)
 		match pop.view:
 			"main":
 				var names := ["继续游戏", "存档", "读档", "再点一次就退出" if pop.armed == 99 else "退出游戏", "开局设置"]
+				if hud.world.finished():
+					names[0] = "回看结局"
+				if hud.world.rules.timeline == "historical":
+					names.append("编年史")
 				for i in names.size():
 					_wide_button(hud._menu_button(i), names[i], i == 0)
 				var iron: bool = hud.world.rules.ironman == "on"
-				Look.text_center(self, Rect2(r.position.x, hud._menu_button(5).position.y + 10, r.size.x, 30),
+				Look.text_center(self, Rect2(r.position.x, hud._menu_button(names.size()).position.y + 10, r.size.x, 30),
 						"铁人模式, 自动存档" if iron else "每年自动存一次档", 16, Look.TEXT_DIM, "sans")
+			"book":
+				var entries := hud.world.chronicle.entries
+				if entries.is_empty():
+					Look.text_center(self, hud._book_rect(0), "尚无新的记载", 20, Look.TEXT_DIM)
+				for i in BOOK_SIZE:
+					var at: int = entries.size() - 1 - pop.page * BOOK_SIZE - i
+					if at < 0:
+						break
+					var entry: Dictionary = entries[at]
+					var item: Dictionary = World.Chronicle.by_id[entry.id]
+					var rr := hud._book_rect(i)
+					var who: Person = hud.world.people.get(entry.who)
+					draw_rect(rr, Color("292524") if hot(rr) and who != null else Color("19191d"))
+					draw_rect(Rect2(rr.position, Vector2(3,rr.size.y)), Look.GOLD_DIM)
+					Look.text(self, rr.position + Vector2(14,25), World.Chronicle.date_text(item) + "  " + item.title, 19, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 425, "sans")
+					if who != null:
+						Look.text(self, rr.position + Vector2(445,25), who.name, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 184, "sans")
+					Look.text(self, rr.position + Vector2(14,49), entry.realm + "  " + entry.result + "  " + entry.peace, 16, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 612, "sans")
+					Look.text(self, rr.position + Vector2(14,72), entry.choice if entry.choice != "" else item.fact, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 612, "sans")
+				_wide_button(hud._menu_back(), "返回", true)
+				Look.text_center(self, Rect2(r.position.x + 239, r.end.y - 76, 120, 52), "%d / %d" % [pop.page + 1, maxi(1, ceili(entries.size()/float(BOOK_SIZE)))], 18, Look.GOLD)
+				if pop.page > 0:
+					_wide_button(hud._book_button(0), "较新", false)
+				if (pop.page + 1) * BOOK_SIZE < entries.size():
+					_wide_button(hud._book_button(1), "较早", false)
 			"save", "load":
 				if pop.view == "save":
 					_wide_button(Rect2(r.position + Vector2(495, 110), Vector2(175, 52)), "存新的档", true)

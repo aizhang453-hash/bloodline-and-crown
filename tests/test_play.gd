@@ -2565,3 +2565,114 @@ func test_north_atlantic_map() -> void:
 	click_map(map.map_to_screen(seat))
 	eq(hud.county, world.by_id.iceland.index)
 	eq(map.selected, hud.county)
+
+
+func test_timeline_switch() -> void:
+	hud.open_rules()
+	check(click_hud(hud._rule_option(5, 1).get_center()))
+	hud = main.hud
+	eq(main.world.rules.timeline, "free")
+	check(click_hud(hud._rule_option(4, 0).get_center()))
+	eq(main.world.rules.wars, "off")
+	check(click_hud(hud._rule_option(5, 0).get_center()))
+	eq(main.world.rules.timeline, "historical")
+	eq(main.world.rules.history, "on")
+	eq(main.world.rules.wars, "on")
+
+
+func test_timeline_ending() -> void:
+	main.play_as("wessex")
+	world.today = World.Chronicle.END - 1
+	main.clock.day = world.today
+	main.clock.set_speed(5)
+	main.clock.paused = false
+	main._process(1.0)
+	eq(main.clock.day, World.Chronicle.END)
+	eq(hud.popup.get("title",""), "中世纪的落幕")
+	check(main.clock.paused)
+	hud._answer(true)
+	eq(hud.popup.get("view", ""), "book")
+	hud.close_popup()
+	hud._toggle_pause()
+	check(main.clock.paused)
+	eq(hud.popup.get("title",""), "中世纪的落幕")
+
+
+func test_timeline_landing() -> void:
+	main.play_as(world.by_id.lewes.holder)
+	world.player = hud.player_id
+	var when := GameDate.to_day(1066, 9, 28)
+	world.today = when
+	main.clock.day = when
+	var events := []
+	world.chronicle.on_day(world, when, events)
+	main.handle_events(events)
+	eq(hud.popup.get("kind",""), "story")
+	check(hud._popup_queue.is_empty())
+	check(click_hud(hud.story_option_rect(1,2).get_center()))
+	has_text(world.chronicle.entries[-1].choice, "疏散")
+	hud._menu()
+	hud._book_page(0)
+	check(click_hud(hud._book_rect(0).get_center()))
+	eq(hud.person_id, "hc_william")
+
+
+func test_plan_buttons_and_map() -> void:
+	main.play_as("wessex")
+	hud.me().gold = 100.0
+	hud._plan_act("inspect")
+	eq(hud.window.kind, "act_plan")
+	check(hud.window.travel)
+	check(hud._plan_rect().position.x > 960)
+	eq(map.plan_county, hud._act_at())
+	check(map.zoom() > MapView.DETAIL_ZOOM)
+	var seen := []
+	var guard := -1
+	for i in hud.window.rows.size():
+		var box := hud._win_row_rect(i)
+		check(hud._plan_rect().encloses(box))
+		for other in seen:
+			check(not box.intersects(other))
+		seen.append(box)
+		if hud.window.rows[i].get("kit","") == "guards":
+			guard = i
+	check(guard >= 0)
+	var cost: int = hud.window.rows[-1].total
+	check(click_hud(hud._win_row_rect(guard).get_center()))
+	eq(hud.act_draft.kit, ["guards"])
+	check(hud.window.rows[-1].total > cost)
+	var start := hud._win_row_rect(hud.window.rows.size() - 1).get_center()
+	check(click_hud(start))
+	eq(hud.me().gold, 100.0)
+	check(click_hud(start))
+	check(hud.me().gold < 100.0)
+	eq(map.plan_county, "")
+
+
+func test_settlement_art() -> void:
+	for key in ["stead", "hall", "port", "abbey", "burh", "keep", "town", "borough", "mill", "minster", "wood", "marsh", "farm", "croft"]:
+		var img := MapView.Art.paint(key)
+		eq(img.get_size(), MapView.Art.SIZE)
+		check(img.get_used_rect().size.x >= 40)
+		for x in img.get_width():
+			for y in img.get_height():
+				var c := img.get_pixel(x,y)
+				if c.a > 0.0 and c.s > 0.51:
+					check(false, key + " 配色过艳")
+					return
+	var v := {"rite":"roman", "folk":"anglo_saxon", "terrain":"plains", "places":[{"kind":"seat", "districts":[]}]}
+	eq(MapView.Art.style(v, world.today, world.cultures), "stead")
+	v.places[0].districts.append({"id":"walls"})
+	eq(MapView.Art.style(v, world.today, world.cultures), "burh")
+	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "burh", "不会建石堡时仍是木寨")
+	world.cultures.all.anglo_saxon.known.append("castle")
+	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "keep")
+	v.places[0].districts.append({"id":"port"})
+	eq(MapView.Art.style(v, world.today, world.cultures), "port")
+	v.places[0].districts = [{"id":"village", "lv":2}]
+	world.cultures.all.anglo_saxon.known.append_array(["windmill", "charter", "cathedral"])
+	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "mill")
+	v.places[0].districts.append_array([{"id":"housing"}, {"id":"market"}])
+	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "borough")
+	v.places[0].districts = [{"id":"church"}]
+	eq(MapView.Art.style(v, 1200 * 365, world.cultures), "minster")

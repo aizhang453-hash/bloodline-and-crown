@@ -4,15 +4,15 @@ extends RefCounted
 ## draw(画在哪, 图标名, 中心, 大小, 颜色): 大小是图标所在方块的边长。
 
 const OUTLINE := Color(0.05, 0.04, 0.03, 0.85)
-const STEEL := Color("d8dde2")
-const GOLD := Color("d9b44a")
-const SILVER := Color("ece6d6")
+const STEEL := Color("b7bab9")
+const GOLD := Color("bca16a")
+const SILVER := Color("d6d2c7")
 const SABLE := Color("2b2622")
 const WOOD := Color("7a5332")
 const PARCHMENT := Color("e6d6ae")
-const WAX := Color("b23a2e")
-const FLAME := Color("f0a030")
-const FLAME_CORE := Color("fff0a0")
+const WAX := Color("874738")
+const FLAME := Color("b4804e")
+const FLAME_CORE := Color("e1c995")
 
 ## 所有图标的名字 (测试用)
 const NAMES := ["coins", "crown", "coronet", "imperial_crown", "cross", "tree", "helmet", "tower", "swords",
@@ -817,7 +817,7 @@ static func shield_points(r: Rect2) -> PackedVector2Array:
 ## 画一面纹章盾: design 是第几种图案 (十字、斜十字、人字纹、横带、竖带、斜带、四分、半分、镶边)
 static func arms(ci: CanvasItem, r: Rect2, design: int, field: Color, metal: Color) -> void:
 	var shape := shield_points(r)
-	ci.draw_colored_polygon(shape, field)
+	ci.draw_colored_polygon(shape, Color.from_hsv(field.h, field.s * 0.55, field.v * 0.9))
 	var x0 := r.position.x
 	var y0 := r.position.y
 	var w := r.size.x
@@ -855,7 +855,7 @@ static func arms(ci: CanvasItem, r: Rect2, design: int, field: Color, metal: Col
 			ci.draw_colored_polygon(clipped, metal)
 	var outline := shape.duplicate()
 	outline.append(shape[0])
-	ci.draw_polyline(outline, Color("d9c08a"), maxf(1.5, w * 0.035), true)
+	ci.draw_polyline(outline, Color("b3a07b"), maxf(1.5, w * 0.035), true)
 
 
 ## 这个国家用哪种图案、什么金属色 (按国家的编号固定下来)

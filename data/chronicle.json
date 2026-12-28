@@ -1,0 +1,2052 @@
+{
+  "sources": {
+    "E": "https://avalon.law.yale.edu/medieval/ang09.asp",
+    "LAND": "https://www.landneminn.is/en/information-sites/history-geography-the-way-of-living",
+    "S": "https://app-hes-pubs-prod-neu-01.azurewebsites.net/api/file/48124661-f9d2-4792-9f83-afc7011e7c35#page=66",
+    "ID": "https://www.archaeology.ie/app/uploads/2025/05/Dublin_City_Urban_Archaeology_Survey_1986_Preliminary_Report-1.pdf#page=12",
+    "T": "https://avalon.law.yale.edu/medieval/ang10.asp",
+    "IN": "https://www.dublincity.ie/sites/default/files/media/file-uploads/2018-10/City_Hall_ENG.pdf#page=2",
+    "W": "https://cadw.gov.wales/sites/default/files/2019-04/InterpplanlordsSouthernMarch_EN_CY.pdf#page=10",
+    "IS": "https://www.thingvellir.is/en/education/history/",
+    "WL": "https://www.library.wales/fileadmin/docs_gwefan/new_structure/discover/education/education_services/learning_resources/manuscripts/llawysgrifau_saesneg.pdf#page=16",
+    "IL": "https://www.althingi.is/pdf/enska.pdf#page=8",
+    "IT": "https://celt.ucc.ie/published/T100001A/text550.html",
+    "GL": "https://natmus.dk/organisation/forskning-og-kulturarv/nyere-tid-og-verdens-kulturer/etnografisk-samling/arktisk-forskning/prehistory-of-greenland/norse/",
+    "FA": "https://www.faroeislands.fo/the-big-picture/history-of-the-faroe-islands/historical-timeline",
+    "IW": "https://academic.oup.com/oxford-dictionary-of-national-biography/reference/63486/reference-article-abstract/580660465",
+    "J": "https://avalon.law.yale.edu/medieval/ang11.asp",
+    "IC": "https://www.tcd.ie/library/exhibitions/boru/alliances.php",
+    "SA": "https://www.nts.org.uk/schools/adult-learning/the-history-of-scotland",
+    "N": "https://www.english-heritage.org.uk/visit/places/1066-battle-of-hastings-abbey-and-battlefield/history-and-stories/king-harold/",
+    "WC": "https://cadw.gov.wales/visit/places-to-visit/chepstow-castle?lang=en",
+    "C": "https://www.cornwallheritagetrust.org/timeline/medieval-cornwall/",
+    "IM": "https://manxnationalheritage.im/wp-content/uploads/2020/01/Vikings-in-Mann-Teachers-Guide.pdf#page=28",
+    "D": "https://cdn.nationalarchives.gov.uk/documents/education/domesday.pdf#page=3",
+    "WM": "https://calonafan.org/en/our-projects/princes-of-afan/chapter-8-time-line-of-events-relating-to-the-princes-of-afan/",
+    "IA": "https://celt.ucc.ie/published/T100001A/text672.html",
+    "CA": "https://heritageireland.ie/visit/places-to-visit/the-rock-of-cashel/",
+    "IRU": "https://manxnationalheritage.im/wp-content/uploads/2016/11/Rushen-Abbey-Teachers-Guide.pdf#page=4",
+    "OR": "https://orkneymuseums.co.uk/our-museums/st-magnus-cathedral/",
+    "EN": "https://www.english-heritage.org.uk/learn/story-of-england/medieval/introduction/",
+    "NO": "https://www.cambridge.org/core/books/abs/britain-and-ireland-9001300/coming-in-from-the-margins-the-descendants-of-somerled-and-cultural-accommodation-in-the-hebrides-11641317/D346A8FBF4A93B3F1AF8823F6E5436DF",
+    "I": "https://cain.ulster.ac.uk/othelem/docs/ch1169-1799.htm",
+    "IR": "https://historyireland.com/the-curse-of-st-laurence-otoole/",
+    "IO": "https://www.downcathedral.org/history/",
+    "IK": "https://heritageireland.ie/visit/places-to-visit/kilkenny-castle/",
+    "MC": "https://www.nationalarchives.gov.uk/explore-the-collection/explore-by-time-period/medieval/magna-carta/",
+    "DB": "https://www.english-heritage.org.uk/sieges-of-dover",
+    "SG": "https://en.wikipedia.org/wiki/Galloway_revolt_of_1234%E2%80%931235",
+    "M": "https://www.parliament.uk/about/living-heritage/evolutionofparliament/originsofparliament/birthofparliament/keydates/1215to1399/",
+    "OK": "https://www.historicenvironment.scot/visit/all/bishops-and-earls-palaces-kirkwall/history-and-stories/",
+    "MAN": "https://tynwald.org.im/index.php/history",
+    "WS": "https://www.royal.uk/henry-i?page=1",
+    "WX": "https://hwb.gov.wales/api/storage/08fdd21b-1774-4ab0-8be1-06010fa54e5e/ConquestofWalesPDF.pdf#page=3",
+    "WT": "https://www.castlewales.com/dates.html",
+    "WR": "https://cadw.gov.wales/more-about-castell-rhuddlan",
+    "SW": "https://www.scottisharchivesforschools.org/WarsOfIndependence/Timeline.asp",
+    "SBG": "https://portal.historicenvironment.scot/apex/f%3Fp%3D1505%3A300%3A%3A%3A%3A%3AVIEWTYPE%2CVIEWREF%3Adesignation%2CBTL28",
+    "FS": "https://www.faroeislands.fo/nature-environment/the-sheep-islands",
+    "F": "https://www.nationalarchives.gov.uk/currency-converter/living-in-the-14th-century/",
+    "SB": "https://www.nrscotland.gov.uk/learning-and-events/the-declaration-of-arbroath/",
+    "H": "https://www.musee-armee.fr/ExpoChevaliersBombardes/temps-des-reformes.html",
+    "DC": "https://duchyofcornwall.org/assets/media/uploads/content/report/duchyofcornwallar2024-195076.pdf#page=5",
+    "BIG": "https://historyireland.com/on-this-day-82/",
+    "PS": "https://info.scot/library/history/events/black-death",
+    "IK2": "https://historyireland.com/afterlives-of-the-brehon-laws/",
+    "BR": "https://www.royal.uk/robert-ii-r1371-1390",
+    "WG": "https://cadw.gov.wales/sites/default/files/2019-04/InterpplanOwainGlyndwr_EN.pdf#page=16",
+    "IP": "https://ritid.hi.is/index.php/ritid/article/download/160/148#page=1",
+    "WL2": "https://cadw.gov.wales/sites/default/files/2019-04/InterpplanOwainGlyndwr_EN.pdf#page=59",
+    "GH": "https://whc.unesco.org/document/159735#page=3",
+    "SH": "https://portal.historicenvironment.scot/apex/f?p=1505%3A300%3A%3A%3A%3A%3AVIEWTYPE%2CVIEWREF%3Adesignation%2CBTL11",
+    "A": "https://www.parliament.uk/about/living-heritage/evolutionofparliament/2015-parliament-in-the-making/get-involved1/2015-parliament-in-the-making-events/magna-carta-in-art1/",
+    "JS": "https://www.royal.uk/james-i-r-1406-1437",
+    "STMG": "https://www.historicenvironment.scot/visit/all/dunfermline-abbey-and-palace/history-and-stories/",
+    "DUR": "https://www.durhamcathedral.co.uk/explore/the-cathedral-building-and-grounds/the-shrine-of-st-cuthbert/boundary-line",
+    "OX": "https://www.oxfordcastleandprison.co.uk/wp-content/uploads/2019-Press-Pack.pdf#page=7",
+    "EL": "https://www.english-heritage.org.uk/learn/histories/women-in-history/eleanor-aquitaine/",
+    "BKW": "https://www.library.wales/discover-learn/digital-exhibitions/manuscripts/the-middle-ages/the-black-book-of-carmarthen/",
+    "STA": "https://www.st-andrews.ac.uk/about/facts/",
+    "EXE": "https://www.exeter.ox.ac.uk/about/history/",
+    "YH": "https://merchantshallyork.org/the-hall/history-of-the-hall/",
+    "WIN": "https://www.winchestercollege.org/welcome/history/",
+    "BOD": "https://www.nationaltrust.org.uk/visit/sussex/bodiam-castle/history-of-bodiam-castle",
+    "LON": "https://www.guildhall.cityoflondon.gov.uk/visual-guides/the-many-lives-of-guildhall",
+    "MU": "https://heritageireland.ie/unguided-sites/muckross-franciscan-friary/",
+    "GU": "https://www.gla.ac.uk/explore/575/papalbull/",
+    "BSE": "https://www.english-heritage.org.uk/visit/places/bury-st-edmunds-abbey/",
+    "CNUT": "https://www.royal.uk/canute-great-r-1016-1035",
+    "MCR": "https://www.royal.uk/macbeth-r-1040-1057",
+    "RATH": "https://celt.ucc.ie/published/T100004/text066.html",
+    "BART": "https://historicengland.org.uk/education/schools-resources/educational-images/the-gatehouse-st-bartholomews-hospital-city-of-london-greater-london-ioe01-02838-14",
+    "DAV": "https://www.royal.uk/david-i-r-1124-1153",
+    "HR": "https://portal.historicenvironment.scot/apex/f?p=1505%3A300%3A%3A%3A%3A%3AVIEWTYPE%2CVIEWREF%3Adesignation%2CSM13031"
+  },
+  "people": {
+    "edward_elder": {
+      "name": "长者爱德华",
+      "born": 874,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["diligent", "ambitious", "brave"]
+    },
+    "aethelflaed": {
+      "name": "埃塞尔弗莱德",
+      "born": 870,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["brave", "diligent", "just"],
+      "female": true
+    },
+    "aethelstan": {
+      "name": "埃塞尔斯坦",
+      "born": 894,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["ambitious", "brave", "zealous"]
+    },
+    "hywel_dda": {
+      "name": "海威尔·达",
+      "born": 880,
+      "culture": "welsh",
+      "skill": "stewardship",
+      "traits": ["just", "patient", "diligent"]
+    },
+    "hc_eric": {
+      "name": "血斧埃里克",
+      "born": 885,
+      "culture": "norse",
+      "skill": "martial",
+      "traits": ["brave", "wrathful", "ambitious"]
+    },
+    "hc_edgar": {
+      "name": "埃德加",
+      "born": 943,
+      "culture": "anglo_saxon",
+      "skill": "diplomacy",
+      "traits": ["calm", "just", "zealous"]
+    },
+    "hc_mael": {
+      "name": "梅尔·塞赫奈尔",
+      "born": 948,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["ambitious", "stubborn", "brave"]
+    },
+    "hc_brian": {
+      "name": "布赖恩·博鲁",
+      "born": 941,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "diligent"]
+    },
+    "hc_sweyn": {
+      "name": "八字胡斯韦恩",
+      "born": 960,
+      "culture": "norse",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "impatient"]
+    },
+    "hc_cnut": {
+      "name": "克努特",
+      "born": 995,
+      "culture": "norse",
+      "skill": "martial",
+      "traits": ["ambitious", "patient", "zealous"]
+    },
+    "hc_edward": {
+      "name": "忏悔者爱德华",
+      "born": 1003,
+      "culture": "anglo_saxon",
+      "skill": "learning",
+      "traits": ["zealous", "forgiving", "calm"]
+    },
+    "hc_macbeth": {
+      "name": "麦克白",
+      "born": 1005,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "zealous"]
+    },
+    "hc_harold": {
+      "name": "哈罗德·戈德温森",
+      "born": 1022,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["brave", "diligent", "ambitious"]
+    },
+    "hc_harald": {
+      "name": "哈拉尔·哈德拉达",
+      "born": 1015,
+      "culture": "norse",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "stubborn"]
+    },
+    "hc_william": {
+      "name": "诺曼底的威廉",
+      "born": 1028,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["ambitious", "diligent", "stubborn"]
+    },
+    "hc_margaret": {
+      "name": "玛格丽特",
+      "born": 1045,
+      "culture": "anglo_saxon",
+      "skill": "learning",
+      "traits": ["compassionate", "zealous", "generous"],
+      "female": true
+    },
+    "hc_crovan": {
+      "name": "戈德雷德·克罗万",
+      "born": 1040,
+      "culture": "norse_gael",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "patient"]
+    },
+    "hc_rhys": {
+      "name": "里斯·阿普·特乌德尔",
+      "born": 1040,
+      "culture": "welsh",
+      "skill": "martial",
+      "traits": ["brave", "stubborn", "diligent"]
+    },
+    "hc_olaf": {
+      "name": "马恩岛的奥拉夫",
+      "born": 1085,
+      "culture": "norse_gael",
+      "skill": "diplomacy",
+      "traits": ["patient", "zealous", "calm"]
+    },
+    "hc_rognvald": {
+      "name": "勒格瓦尔德",
+      "born": 1100,
+      "culture": "norse",
+      "skill": "diplomacy",
+      "traits": ["brave", "gregarious", "zealous"]
+    },
+    "hc_matilda": {
+      "name": "玛蒂尔达",
+      "born": 1102,
+      "culture": "anglo_saxon",
+      "skill": "stewardship",
+      "traits": ["ambitious", "stubborn", "diligent"],
+      "female": true
+    },
+    "hc_henry": {
+      "name": "亨利二世",
+      "born": 1133,
+      "culture": "anglo_saxon",
+      "skill": "stewardship",
+      "traits": ["diligent", "wrathful", "ambitious"]
+    },
+    "hc_somerled": {
+      "name": "萨默莱德",
+      "born": 1110,
+      "culture": "norse_gael",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "patient"]
+    },
+    "hc_diarm": {
+      "name": "迪尔穆德",
+      "born": 1110,
+      "culture": "gaelic",
+      "skill": "diplomacy",
+      "traits": ["ambitious", "vengeful", "stubborn"]
+    },
+    "hc_richard": {
+      "name": "强弓理查",
+      "born": 1130,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "gregarious"]
+    },
+    "hc_becket": {
+      "name": "托马斯·贝克特",
+      "born": 1120,
+      "culture": "anglo_saxon",
+      "skill": "learning",
+      "traits": ["zealous", "stubborn", "diligent"]
+    },
+    "hc_rory": {
+      "name": "鲁阿德里",
+      "born": 1116,
+      "culture": "gaelic",
+      "skill": "diplomacy",
+      "traits": ["ambitious", "patient", "just"]
+    },
+    "hc_lord_rhys": {
+      "name": "里斯勋爵",
+      "born": 1132,
+      "culture": "welsh",
+      "skill": "diplomacy",
+      "traits": ["generous", "gregarious", "ambitious"]
+    },
+    "hc_courcy": {
+      "name": "约翰·德库尔西",
+      "born": 1150,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "impatient"]
+    },
+    "hc_eleanor": {
+      "name": "阿基坦的埃莉诺",
+      "born": 1122,
+      "culture": "anglo_saxon",
+      "skill": "diplomacy",
+      "traits": ["ambitious", "gregarious", "diligent"],
+      "female": true
+    },
+    "hc_marshal": {
+      "name": "威廉·马歇尔",
+      "born": 1147,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["brave", "honest", "patient"]
+    },
+    "hc_john": {
+      "name": "约翰",
+      "born": 1166,
+      "culture": "anglo_saxon",
+      "skill": "stewardship",
+      "traits": ["paranoid", "arbitrary", "ambitious"]
+    },
+    "hc_alexander": {
+      "name": "亚历山大二世",
+      "born": 1198,
+      "culture": "gaelic",
+      "skill": "stewardship",
+      "traits": ["ambitious", "diligent", "patient"]
+    },
+    "hc_richard_c": {
+      "name": "康沃尔的理查",
+      "born": 1209,
+      "culture": "anglo_saxon",
+      "skill": "stewardship",
+      "traits": ["ambitious", "diligent", "gregarious"]
+    },
+    "hc_haakon": {
+      "name": "哈康四世",
+      "born": 1204,
+      "culture": "norse",
+      "skill": "diplomacy",
+      "traits": ["ambitious", "diligent", "brave"]
+    },
+    "hc_montfort": {
+      "name": "西蒙·德·孟福尔",
+      "born": 1208,
+      "culture": "anglo_saxon",
+      "skill": "diplomacy",
+      "traits": ["zealous", "ambitious", "stubborn"]
+    },
+    "hc_llywelyn": {
+      "name": "卢埃林·阿普·格鲁菲兹",
+      "born": 1223,
+      "culture": "welsh",
+      "skill": "martial",
+      "traits": ["ambitious", "brave", "stubborn"]
+    },
+    "hc_edward1": {
+      "name": "爱德华一世",
+      "born": 1239,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["ambitious", "wrathful", "diligent"]
+    },
+    "hc_madog": {
+      "name": "马多格",
+      "born": 1250,
+      "culture": "welsh",
+      "skill": "martial",
+      "traits": ["brave", "ambitious", "stubborn"]
+    },
+    "hc_wallace": {
+      "name": "威廉·华莱士",
+      "born": 1270,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["brave", "stubborn", "ambitious"]
+    },
+    "hc_robert": {
+      "name": "罗伯特·布鲁斯",
+      "born": 1274,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["brave", "patient", "ambitious"]
+    },
+    "hc_ebruce": {
+      "name": "爱德华·布鲁斯",
+      "born": 1275,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["ambitious", "brave", "impatient"]
+    },
+    "hc_oneill": {
+      "name": "多纳尔·奥尼尔",
+      "born": 1260,
+      "culture": "gaelic",
+      "skill": "diplomacy",
+      "traits": ["ambitious", "stubborn", "diligent"]
+    },
+    "hc_edward3": {
+      "name": "爱德华三世",
+      "born": 1312,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["ambitious", "brave", "gregarious"]
+    },
+    "hc_robert2": {
+      "name": "罗伯特二世",
+      "born": 1316,
+      "culture": "gaelic",
+      "skill": "diplomacy",
+      "traits": ["patient", "ambitious", "calm"]
+    },
+    "hc_henry4": {
+      "name": "亨利四世",
+      "born": 1367,
+      "culture": "anglo_saxon",
+      "skill": "diplomacy",
+      "traits": ["ambitious", "brave", "zealous"]
+    },
+    "hc_owain": {
+      "name": "欧文·格林杜尔",
+      "born": 1359,
+      "culture": "welsh",
+      "skill": "martial",
+      "traits": ["ambitious", "brave", "diligent"]
+    },
+    "hc_donald": {
+      "name": "群岛领主唐纳德",
+      "born": 1360,
+      "culture": "gaelic",
+      "skill": "martial",
+      "traits": ["ambitious", "brave", "stubborn"]
+    },
+    "hc_henry5": {
+      "name": "亨利五世",
+      "born": 1386,
+      "culture": "anglo_saxon",
+      "skill": "martial",
+      "traits": ["brave", "diligent", "zealous"]
+    },
+    "hc_james": {
+      "name": "詹姆斯一世",
+      "born": 1394,
+      "culture": "gaelic",
+      "skill": "stewardship",
+      "traits": ["ambitious", "diligent", "stubborn"]
+    },
+    "hc_henry1": {
+      "name": "亨利一世",
+      "born": 1068,
+      "culture": "anglo_saxon",
+      "skill": "stewardship",
+      "traits": ["diligent", "ambitious", "patient"]
+    },
+    "hc_david1": {
+      "name": "大卫一世",
+      "born": 1080,
+      "culture": "gaelic",
+      "skill": "diplomacy",
+      "traits": ["zealous", "diligent", "gregarious"]
+    }
+  },
+  "events": [
+    {
+      "id": "york",
+      "date": [867],
+      "kind": "opening",
+      "places": ["york", "bamburgh"],
+      "title": "约克城下",
+      "fact": "866 年末维京大军占领约克。次年，诺森布里亚的两位对手合兵夺城。",
+      "scene": "城墙上的守卫看见两面本该彼此敌对的旗帜。",
+      "ref": "E",
+      "person": "ruler_great_army"
+    },
+    {
+      "id": "nottingham",
+      "date": [867, 10],
+      "kind": "siege",
+      "places": ["nottingham", "tamworth"],
+      "title": "诺丁汉越冬",
+      "fact": "大军进驻诺丁汉，麦西亚向南方求援。",
+      "scene": "粮车被拦在城门外，村民正往堡里赶羊。",
+      "ref": "E",
+      "person": "ruler_mercia"
+    },
+    {
+      "id": "mercia_aid",
+      "date": [868],
+      "kind": "pact",
+      "places": ["tamworth", "hampshire"],
+      "title": "麦西亚的援兵",
+      "fact": "威塞克斯军北上支援麦西亚，双方最终议和。",
+      "scene": "使者在营地间往返，要先为谁担保通行？",
+      "ref": "E",
+      "person": "ruler_wessex"
+    },
+    {
+      "id": "edmund",
+      "date": [869],
+      "kind": "siege",
+      "places": ["thetford", "ipswich"],
+      "title": "东盎格利亚的冬营",
+      "fact": "维京大军侵入东盎格利亚，国王埃德蒙在抵抗中丧生。",
+      "scene": "修院的钟声穿过沼泽，庄头们请求保护粮仓。",
+      "ref": "E",
+      "person": "ruler_east_anglia"
+    },
+    {
+      "id": "landnam",
+      "date": [870],
+      "kind": "settlement",
+      "places": ["iceland", "faroe"],
+      "title": "冰岛的第一批农庄",
+      "fact": "约从 870 年起，来自北大西洋各地的移民陆续在冰岛定居。",
+      "scene": "沿岸升起了炊烟，先到的人正在河口划分牧场。",
+      "ref": "LAND",
+      "person": "@iceland"
+    },
+    {
+      "id": "alt_clut",
+      "date": [870],
+      "kind": "siege",
+      "places": ["dumbarton", "dublin"],
+      "title": "克莱德岩堡之围",
+      "fact": "来自都柏林的奥拉夫和伊瓦尔围攻敦巴顿岩堡。",
+      "scene": "蓄水池快见底了，河口仍被长船封住。",
+      "ref": "S",
+      "person": "ruler_dublin"
+    },
+    {
+      "id": "summer_host",
+      "date": [871],
+      "kind": "levy",
+      "places": ["berkshire", "hampshire"],
+      "title": "雷丁的夏季大军",
+      "fact": "威塞克斯与大军连番交战，新的北欧援军抵达雷丁。",
+      "scene": "渡口的人说河上又多了一批长船。",
+      "ref": "E",
+      "person": "ruler_wessex"
+    },
+    {
+      "id": "repton",
+      "date": [874],
+      "kind": "succession",
+      "places": ["derby", "tamworth"],
+      "title": "雷普顿的王位之争",
+      "fact": "麦西亚国王伯格雷德出走，凯奥尔伍尔夫取得王位。",
+      "scene": "旧王的印玺已经失踪，两批人却都带着征粮令。",
+      "ref": "E",
+      "person": "ruler_mercia"
+    },
+    {
+      "id": "halfdan",
+      "date": [876],
+      "kind": "charter",
+      "places": ["york", "elmet"],
+      "title": "约克的土地分配",
+      "fact": "哈夫丹把诺森布里亚的部分土地分给追随者耕种。",
+      "scene": "战士带来了犁，原先的佃户也拿出了旧界石。",
+      "ref": "E",
+      "person": "halfdan"
+    },
+    {
+      "id": "edington",
+      "date": [878, 5],
+      "kind": "march",
+      "places": ["wiltshire", "somerset"],
+      "title": "埃丁顿的反击",
+      "fact": "阿尔弗雷德从萨默塞特一带集结军队，在埃丁顿击败古思伦。",
+      "scene": "沼泽边燃起集合的火堆。传令兵要各村守住大道。",
+      "ref": "E",
+      "person": "alfred"
+    },
+    {
+      "id": "wedmore",
+      "date": [878, 6],
+      "kind": "abbey",
+      "places": ["somerset", "thetford"],
+      "title": "阿勒的洗礼",
+      "fact": "埃丁顿战后，古思伦在阿勒受洗，阿尔弗雷德为他担任教父。",
+      "scene": "两方使者准备交换人质，修士请求见证誓言。",
+      "ref": "E",
+      "person": "alfred"
+    },
+    {
+      "id": "london",
+      "date": [886],
+      "kind": "charter",
+      "places": ["london", "tamworth"],
+      "title": "伦敦的城墙",
+      "fact": "阿尔弗雷德接管伦敦，交由麦西亚的埃塞尔雷德掌管。",
+      "scene": "旧城墙旁又有商铺开门，桥头税归谁征收？",
+      "ref": "E",
+      "person": "alfred"
+    },
+    {
+      "id": "appledore",
+      "date": [892],
+      "kind": "siege",
+      "places": ["canterbury", "rochester"],
+      "title": "肯特河口的船队",
+      "fact": "来自大陆的维京船队在肯特开辟新营地。",
+      "scene": "守望者看见船只驶入河口，商人连夜搬运货物。",
+      "ref": "E"
+    },
+    {
+      "id": "edward",
+      "date": [899],
+      "kind": "succession",
+      "places": ["hampshire", "dorset"],
+      "title": "威塞克斯的继承危机",
+      "fact": "阿尔弗雷德去世，长者爱德华与堂亲埃塞尔沃尔德争夺继承权。",
+      "scene": "两个家系的使者都在寻找愿意宣誓的人。",
+      "ref": "E",
+      "person": "edward_elder"
+    },
+    {
+      "id": "dub_exile",
+      "date": [902],
+      "kind": "revolt",
+      "places": ["dublin", "brega"],
+      "title": "利菲河口的驱逐",
+      "fact": "爱尔兰联军把维京统治集团逐出都柏林。",
+      "scene": "码头上的仓主争相收回铺面，旧商队要求出海。",
+      "ref": "ID"
+    },
+    {
+      "id": "tettenhall",
+      "date": [910],
+      "kind": "march",
+      "places": ["stafford", "york"],
+      "title": "特滕霍尔的归路",
+      "fact": "麦西亚和威塞克斯合兵，在特滕霍尔拦截北方来军。",
+      "scene": "一路北撤的车队挤在浅滩上，对岸传来号声。",
+      "ref": "T"
+    },
+    {
+      "id": "dub_return",
+      "date": [917],
+      "kind": "siege",
+      "places": ["dublin", "ferns"],
+      "title": "长船重返都柏林",
+      "fact": "西特里克的军队重建了都柏林的北欧政权。",
+      "scene": "旧码头又见龙首，沿岸家族争着索取停泊费。",
+      "ref": "IN"
+    },
+    {
+      "id": "aethelflaed",
+      "date": [918],
+      "kind": "succession",
+      "places": ["tamworth", "chester"],
+      "title": "麦西亚女领主的身后事",
+      "fact": "埃塞尔弗莱德去世后，她的女儿短暂掌权，麦西亚随即并入爱德华的统治。",
+      "scene": "各城长老带着钥匙来到大厅，要求确认旧有权利。",
+      "ref": "T",
+      "person": "aethelflaed"
+    },
+    {
+      "id": "athelstan",
+      "date": [927],
+      "kind": "crown",
+      "places": ["york", "hampshire"],
+      "title": "英格兰一顶王冠",
+      "fact": "埃塞尔斯坦取得约克，统治范围扩展到英格兰南北。",
+      "scene": "一顶王冠能换来几份誓约？北方使团已到门外。",
+      "ref": "T",
+      "person": "aethelstan"
+    },
+    {
+      "id": "deheubarth",
+      "date": [930],
+      "kind": "crown",
+      "places": ["dyfed", "ceredigion", "ystrad_tywi"],
+      "title": "南威尔士的联合",
+      "fact": "约在这一时期，海威尔把戴维德和塞西尔格的领地联结成德赫巴思。",
+      "scene": "两地的长老各带来一本旧账，想知道今后听谁裁断。",
+      "ref": "W",
+      "person": "hywel_dda"
+    },
+    {
+      "id": "althing",
+      "date": [930],
+      "kind": "council",
+      "places": ["iceland"],
+      "title": "辛格维利尔的露天议会",
+      "fact": "冰岛约在 930 年设立全岛议会，首领们在议会平原集会。",
+      "scene": "岩壁前已经搭好帐篷，说法人要向众人背诵律条。",
+      "ref": "IS"
+    },
+    {
+      "id": "brunanburh",
+      "date": [937],
+      "kind": "march",
+      "places": ["york", "scone", "dumbarton", "dublin"],
+      "title": "布鲁南堡会战",
+      "fact": "埃塞尔斯坦迎战都柏林、阿尔巴和斯特拉斯克莱德的联军。确切战场位置仍有争议。",
+      "scene": "爱尔兰海对岸的盟军已经启程，北部诸侯要选边了。",
+      "ref": "T",
+      "person": "aethelstan"
+    },
+    {
+      "id": "hywel",
+      "date": [945],
+      "kind": "charter",
+      "places": ["dyfed", "ystrad_tywi", "gwent"],
+      "title": "白屋的法典",
+      "fact": "威尔士传统把海威尔召集法学家整理法律的会议放在约 945 年。",
+      "scene": "法学家为一头耕牛的赔款争论到深夜，各地的算法都不同。",
+      "ref": "WL",
+      "person": "hywel_dda"
+    },
+    {
+      "id": "hywel_heirs",
+      "date": [950],
+      "kind": "succession",
+      "places": ["dyfed", "ceredigion", "aberffraw"],
+      "title": "海威尔的诸子",
+      "fact": "海威尔去世后，威尔士诸王重新争夺各地的统治权。",
+      "scene": "分地的木签摆上了桌，北方的亲族却拒绝到席。",
+      "ref": "W",
+      "person": "hywel_dda"
+    },
+    {
+      "id": "eric",
+      "date": [954],
+      "kind": "crown",
+      "places": ["york", "bamburgh"],
+      "title": "约克王权的归属",
+      "fact": "埃里克被逐，约克的独立北欧王权走向终结。",
+      "scene": "北方贵族带来一把城门钥匙，要换取保留旧法的承诺。",
+      "ref": "T",
+      "person": "hc_eric"
+    },
+    {
+      "id": "quarters",
+      "date": [965],
+      "kind": "charter",
+      "places": ["iceland"],
+      "title": "冰岛四区法庭",
+      "fact": "约在 965 年，冰岛分区设庭，以便处理跨区纠纷。",
+      "scene": "两名当事人住在不同海湾，谁来主持这场审判？",
+      "ref": "IL"
+    },
+    {
+      "id": "bath",
+      "date": [973],
+      "kind": "crown",
+      "places": ["somerset", "chester"],
+      "title": "巴斯的加冕礼",
+      "fact": "埃德加在巴斯举行隆重的加冕仪式。",
+      "scene": "教士捧出冠冕，各地使节正为入场的次序争执。",
+      "ref": "T",
+      "person": "hc_edgar"
+    },
+    {
+      "id": "tara",
+      "date": [980],
+      "kind": "march",
+      "places": ["brega", "dublin"],
+      "title": "塔拉山下",
+      "fact": "米德的梅尔·塞赫奈尔在塔拉击败都柏林及岛屿来军。",
+      "scene": "山下的小径布满辎重，山顶的守军等待号令。",
+      "ref": "IT",
+      "person": "hc_mael"
+    },
+    {
+      "id": "erik",
+      "date": [985],
+      "kind": "settlement",
+      "places": ["greenland", "iceland"],
+      "title": "峡湾里的新农庄",
+      "fact": "约 985 年，红发埃里克带领的移民在格陵兰西南岸建立诺斯聚落。",
+      "scene": "第一批牛羊已经下船。入冬前还得搭起几座草皮屋。",
+      "ref": "GL",
+      "person": "@greenland"
+    },
+    {
+      "id": "maldon",
+      "date": [991],
+      "kind": "tribute",
+      "places": ["colchester", "london"],
+      "title": "马尔登的赎金",
+      "fact": "马尔登战败后，英格兰开始向来袭的北欧军队支付大笔贡金。",
+      "scene": "信使捧着称银的天平，问各地能交出多少银子。",
+      "ref": "T"
+    },
+    {
+      "id": "lawrock",
+      "date": [1000],
+      "kind": "abbey",
+      "places": ["iceland"],
+      "title": "法律岩上的信仰裁断",
+      "fact": "约在千年之交，冰岛议会接受基督教，力图维持统一的法律。",
+      "scene": "两派人分坐会场两端，说法人要求先保证和平。",
+      "ref": "IS"
+    },
+    {
+      "id": "sigmundur",
+      "date": [1000],
+      "kind": "abbey",
+      "places": ["faroe"],
+      "title": "海岛上的传教令",
+      "fact": "约在 1000 年，挪威王权推动基督教传入法罗群岛。",
+      "scene": "船长带来一名传教士，岸上的首领要求公开辩论。",
+      "ref": "FA"
+    },
+    {
+      "id": "boru",
+      "date": [1002],
+      "kind": "crown",
+      "places": ["thomond", "brega"],
+      "title": "至高王的席位",
+      "fact": "布赖恩·博鲁取代米德的梅尔·塞赫奈尔，取得爱尔兰至高王的地位。",
+      "scene": "谁能让南北诸王同席？厅中最上首的位置仍空着。",
+      "ref": "IW",
+      "person": "hc_brian"
+    },
+    {
+      "id": "sweyn",
+      "date": [1013],
+      "kind": "tribute",
+      "places": ["lincoln", "oxford", "london"],
+      "title": "八字胡斯韦恩的船队",
+      "fact": "丹麦王斯韦恩远征英格兰，多地相继归顺。",
+      "scene": "北海舰队索要马匹和向导，城镇派人商量条件。",
+      "ref": "J",
+      "person": "hc_sweyn"
+    },
+    {
+      "id": "clontarf",
+      "date": [1014, 4, 23],
+      "kind": "march",
+      "places": ["dublin", "thomond", "naas", "man"],
+      "title": "克朗塔夫的潮水",
+      "fact": "布赖恩的联军在都柏林附近与伦斯特、都柏林及海外援军交战，布赖恩本人遇害。",
+      "scene": "海滩上的船只渐被潮水隔开，军旗在浅水边聚集。",
+      "ref": "IC",
+      "person": "hc_brian"
+    },
+    {
+      "id": "cnut",
+      "date": [1016, 10, 18],
+      "kind": "landing",
+      "places": ["colchester", "london", "hampshire"],
+      "title": "阿兴顿的王位之战",
+      "fact": "克努特在阿兴顿击败铁胁埃德蒙，随后两人议分英格兰。",
+      "scene": "丹麦军队索取王位，东岸各堡纷纷告急。",
+      "ref": "J",
+      "person": "hc_cnut"
+    },
+    {
+      "id": "bury",
+      "date": [1020],
+      "kind": "abbey",
+      "places": ["thetford"],
+      "title": "圣埃德蒙的圣堂",
+      "fact": "伯里圣埃德蒙兹修道院在这一年建立，渐渐成为重要的朝圣地。",
+      "scene": "从集镇前来的石匠问过界址，附近的农户愿意为来客预备干草。",
+      "ref": "BSE"
+    },
+    {
+      "id": "cnut_rome",
+      "date": [1027],
+      "kind": "abbey",
+      "places": ["london", "canterbury"],
+      "title": "克努特的朝圣路",
+      "fact": "克努特于 1027 至 1028 年间赴罗马朝圣。",
+      "scene": "船主向教堂借了几名通译，一行人的箱笼堆在码头边。",
+      "ref": "CNUT",
+      "person": "hc_cnut"
+    },
+    {
+      "id": "faroe_crown",
+      "date": [1035],
+      "kind": "pact",
+      "places": ["faroe"],
+      "title": "法罗与挪威王冠",
+      "fact": "法罗传统上以 1035 年为纳入挪威王权的节点，实际控制是渐进的。",
+      "scene": "挪威船主带来盖印的文书，岛民坚持按旧例集会。",
+      "ref": "FA"
+    },
+    {
+      "id": "confessor",
+      "date": [1042],
+      "kind": "succession",
+      "places": ["london", "hampshire"],
+      "title": "海峡归来的王子",
+      "fact": "哈德克努特去世后，曾流亡诺曼底的忏悔者爱德华登上英格兰王位。",
+      "scene": "海峡两岸的亲族同时赶到，宫门外挤满了请封者。",
+      "ref": "J",
+      "person": "hc_edward"
+    },
+    {
+      "id": "macbeth_rome",
+      "date": [1050],
+      "kind": "abbey",
+      "places": ["scone", "mar"],
+      "title": "从阿尔巴到罗马",
+      "fact": "麦克白前往罗马朝圣，沿途慷慨施舍。",
+      "scene": "随从送回了一封家信，沿路几所客舍正在接待北方来的朝圣者。",
+      "ref": "MCR",
+      "person": "hc_macbeth"
+    },
+    {
+      "id": "macbeth",
+      "date": [1057],
+      "kind": "succession",
+      "places": ["mar", "scone"],
+      "title": "伦法南的王位更替",
+      "fact": "麦克白在伦法南战死，阿尔巴王位再起争端。",
+      "scene": "山地来的骑手把断剑放在桌上，诸侯要求重新宣誓。",
+      "ref": "SA",
+      "person": "hc_macbeth"
+    },
+    {
+      "id": "vacancy",
+      "date": [1066, 1, 5],
+      "kind": "succession",
+      "places": ["london", "hampshire"],
+      "title": "无嗣的王座",
+      "fact": "忏悔者爱德华去世，哈罗德获拥立，海峡与北海对岸另有索位者。",
+      "scene": "旧誓言和新推举互相冲突，各地领主正等着答复。",
+      "ref": "N",
+      "person": "hc_harold"
+    },
+    {
+      "id": "hardrada",
+      "date": [1066, 9, 25],
+      "kind": "landing",
+      "places": ["york", "beverley", "orkney"],
+      "title": "斯坦福桥的北军",
+      "fact": "挪威王哈拉尔与托斯蒂格入侵北英格兰，在斯坦福桥迎战哈罗德。",
+      "scene": "北海来军沿河进抵约克附近，守桥的人请求急援。",
+      "ref": "N",
+      "person": "hc_harald"
+    },
+    {
+      "id": "norman",
+      "date": [1066, 9, 28],
+      "kind": "landing",
+      "places": ["lewes", "chichester", "london"],
+      "title": "诺曼底船队登陆",
+      "fact": "诺曼底公爵威廉横渡海峡，在佩文西登陆。",
+      "scene": "南岸出现大批运马船。海边的木堡一夜之间有了雏形。",
+      "ref": "N",
+      "person": "hc_william"
+    },
+    {
+      "id": "hastings",
+      "date": [1066, 10, 14],
+      "kind": "levy",
+      "places": ["lewes", "hampshire", "london"],
+      "title": "黑斯廷斯的盾墙",
+      "fact": "哈罗德与威廉的军队在黑斯廷斯附近交战，英格兰王权由此改易。",
+      "scene": "通往南岸的道路上挤满了传令兵，连驮马也被征走。",
+      "ref": "N",
+      "person": "hc_harold"
+    },
+    {
+      "id": "chepstow",
+      "date": [1067],
+      "kind": "fort",
+      "places": ["gwent", "hereford"],
+      "title": "怀河上的石堡",
+      "fact": "威廉·菲茨奥斯本在切普斯托动工筑堡，控制怀河渡口。",
+      "scene": "运石船停在悬崖下，新堡将俯瞰整条河道。",
+      "ref": "WC"
+    },
+    {
+      "id": "exeter",
+      "date": [1068],
+      "kind": "siege",
+      "places": ["bodmin", "penwith", "devon"],
+      "title": "康沃尔的西行军",
+      "fact": "埃克塞特反抗后，威廉继续向康沃尔进军，大量领地被重新分配。",
+      "scene": "西行军队沿途征用谷物，锡商担心商路就此中断。",
+      "ref": "C",
+      "person": "hc_william"
+    },
+    {
+      "id": "margaret",
+      "date": [1070],
+      "kind": "abbey",
+      "places": ["fife", "canterbury"],
+      "title": "邓弗姆林的修院",
+      "fact": "玛格丽特王后在邓弗姆林创立修院，从坎特伯雷引入一批修士。",
+      "scene": "新来的修士需要一处住所以及一间能抄书的暖屋。",
+      "ref": "STMG",
+      "person": "hc_margaret"
+    },
+    {
+      "id": "crovan",
+      "date": [1079],
+      "kind": "crown",
+      "places": ["man", "lewis"],
+      "title": "戈德雷德争夺马恩岛",
+      "fact": "戈德雷德·克罗万在马恩岛确立统治，海岛王权重新集中。",
+      "scene": "船长们在议会山旁列队，每个人都想先听到分船的办法。",
+      "ref": "IM",
+      "person": "hc_crovan"
+    },
+    {
+      "id": "domesday",
+      "date": [1086],
+      "kind": "charter",
+      "places": ["london", "hampshire", "norwich", "tamworth"],
+      "title": "末日审判书",
+      "fact": "威廉下令的大规模土地调查形成了《末日审判书》。",
+      "scene": "书记官要逐村清点犁队、磨坊和牧场。庄主递来的数目却对不上。",
+      "ref": "D",
+      "person": "hc_william"
+    },
+    {
+      "id": "brecon",
+      "date": [1093],
+      "kind": "siege",
+      "places": ["brecon", "ystrad_tywi"],
+      "title": "布雷肯山口",
+      "fact": "德赫巴思的里斯在布雷肯附近战死，南威尔士的防线随之动摇。",
+      "scene": "通往山口的路上满是逃难的人。守军请求更多箭矢。",
+      "ref": "WM",
+      "person": "hc_rhys"
+    },
+    {
+      "id": "durham",
+      "date": [1093],
+      "kind": "abbey",
+      "places": ["jarrow", "bamburgh"],
+      "title": "达勒姆的第一批石料",
+      "fact": "新达勒姆大教堂于 1093 年开始兴建，用来安放圣卡斯伯特的遗骸。",
+      "scene": "工匠在河湾选好了石场，运石的车夫想要稳定的报酬。",
+      "ref": "DUR"
+    },
+    {
+      "id": "revolt1094",
+      "date": [1094],
+      "kind": "revolt",
+      "places": ["dyfed", "ceredigion", "arfon"],
+      "title": "威尔士诸地反攻",
+      "fact": "威尔士多地掀起反抗诺曼势力的战事。",
+      "scene": "沿途的烽火一座接一座亮起，散居山间的武装正在会合。",
+      "ref": "W"
+    },
+    {
+      "id": "ailech",
+      "date": [1101],
+      "kind": "siege",
+      "places": ["ailech", "tir_eogain", "thomond"],
+      "title": "被拆毁的艾莱赫石堡",
+      "fact": "《阿尔斯特年鉴》记载，芒斯特的穆尔赫塔赫北征，拆毁艾莱赫。",
+      "scene": "北方营垒的石块被成车运走，守将要求重筑围墙。",
+      "ref": "IA"
+    },
+    {
+      "id": "cashel",
+      "date": [1101],
+      "kind": "abbey",
+      "places": ["cashel"],
+      "title": "卡舍尔岩上的赠地",
+      "fact": "芒斯特国王把卡舍尔岩交给教会，昔日的王权中心逐渐变成教会重地。",
+      "scene": "老王厅空了出来。教士们想把它改成接待朝圣者的地方。",
+      "ref": "CA"
+    },
+    {
+      "id": "tinchebray",
+      "date": [1106],
+      "kind": "levy",
+      "places": ["hampshire", "lewes", "london"],
+      "title": "坦什布赖的战报",
+      "fact": "亨利一世在坦什布赖战胜兄长罗贝尔，夺得诺曼底的控制权。",
+      "scene": "海峡彼岸来信，驻军还缺一批马匹和口粮。各港争论要分担多少。",
+      "ref": "WS",
+      "person": "hc_henry1"
+    },
+    {
+      "id": "rath",
+      "date": [1111],
+      "kind": "council",
+      "places": ["cashel", "thomond", "airgialla"],
+      "title": "拉斯布雷萨尔会议",
+      "fact": "《伊尼斯法伦年鉴》记有爱尔兰教俗领袖在拉斯布雷萨尔集会，共定规章。",
+      "scene": "主教们摊开旧契书，地方首领也带来了自己的见证人。",
+      "ref": "RATH"
+    },
+    {
+      "id": "white_ship",
+      "date": [1120],
+      "kind": "succession",
+      "places": ["hampshire", "london", "oxford"],
+      "title": "白船沉没",
+      "fact": "亨利一世的儿子威廉在白船海难中遇难，英格兰的王位继承陷入危机。",
+      "scene": "港口送来遇难者的名单。封臣想知道，先前向继承人立下的誓言还算不算数。",
+      "ref": "WS",
+      "person": "hc_henry1"
+    },
+    {
+      "id": "bart",
+      "date": [1123],
+      "kind": "abbey",
+      "places": ["london"],
+      "title": "史密斯菲尔德的救济院",
+      "fact": "伦敦圣巴多罗买医院于 1123 年成立，早期收容贫苦病人。",
+      "scene": "布商送了几捆粗麻，修士们正把它们裁成病床用的褥单。",
+      "ref": "BART"
+    },
+    {
+      "id": "david",
+      "date": [1124],
+      "kind": "crown",
+      "places": ["scone", "stirling", "edinburgh"],
+      "title": "大卫一世登位",
+      "fact": "亚历山大一世去世后，其弟大卫一世继承苏格兰王位。",
+      "scene": "来参加典礼的领主请书记官把旧日的土地承诺一并写下。",
+      "ref": "DAV",
+      "person": "hc_david1"
+    },
+    {
+      "id": "holyrood",
+      "date": [1128],
+      "kind": "abbey",
+      "places": ["edinburgh"],
+      "title": "爱丁堡城下的新修院",
+      "fact": "苏格兰国王大卫一世建立圣十字修道院。最初的教堂规模不大。",
+      "scene": "城堡东面的山脚下，修士和木匠正在用绳子丈量地基。",
+      "ref": "HR",
+      "person": "hc_david1"
+    },
+    {
+      "id": "rushen",
+      "date": [1134],
+      "kind": "abbey",
+      "places": ["man"],
+      "title": "拉申修院的田地",
+      "fact": "马恩岛的奥拉夫为建立拉申修院提供土地。",
+      "scene": "修士看中了河边的耕地，附近农户要求留下放牧通道。",
+      "ref": "IRU",
+      "person": "hc_olaf"
+    },
+    {
+      "id": "stephen",
+      "date": [1135],
+      "kind": "succession",
+      "places": ["london", "oxford", "hampshire"],
+      "title": "王冠的两位继承人",
+      "fact": "亨利一世去世，外甥斯蒂芬登基。亨利的女儿玛蒂尔达也主张自己的继承权。",
+      "scene": "两封盖着不同印章的信送上长桌，信里都要求宣誓效忠。",
+      "ref": "WS",
+      "person": "hc_matilda"
+    },
+    {
+      "id": "gower",
+      "date": [1136],
+      "kind": "revolt",
+      "places": ["gower", "morgannwg"],
+      "title": "高尔半岛的反击",
+      "fact": "威尔士军队在高尔的卢霍尔附近击败诺曼军。",
+      "scene": "沿海村庄纷纷封路，前往格拉摩根的信使折了回来。",
+      "ref": "WM"
+    },
+    {
+      "id": "magnus",
+      "date": [1137],
+      "kind": "abbey",
+      "places": ["orkney"],
+      "title": "瑟索海峡以北的红砂岩",
+      "fact": "奥克尼伯爵勒格瓦尔德在柯克沃尔兴建圣马格努斯大教堂。",
+      "scene": "采石场运来第一批红砂岩，工匠要求过冬的粮食。",
+      "ref": "OR",
+      "person": "hc_rognvald"
+    },
+    {
+      "id": "matilda",
+      "date": [1142, 12],
+      "kind": "siege",
+      "places": ["oxford", "berkshire"],
+      "title": "牛津雪夜",
+      "fact": "玛蒂尔达皇后在围困中逃离牛津城堡，继续争取英格兰王位。",
+      "scene": "城墙下发现了几行脚印，雪已经快把它们盖住了。",
+      "ref": "OX",
+      "person": "hc_matilda"
+    },
+    {
+      "id": "plantagenet",
+      "date": [1154],
+      "kind": "crown",
+      "places": ["hampshire", "london"],
+      "title": "金雀花王朝的开端",
+      "fact": "亨利二世登基，结束了英格兰持续多年的王位内战。",
+      "scene": "各地私筑的城堡仍有驻军，王廷派人索取钥匙。",
+      "ref": "EN",
+      "person": "hc_henry"
+    },
+    {
+      "id": "somerled",
+      "date": [1164],
+      "kind": "march",
+      "places": ["clydesdale", "islay", "kintyre"],
+      "title": "克莱德河上的群岛舰队",
+      "fact": "萨默莱德进攻伦弗鲁一带，在战事中身亡。",
+      "scene": "群岛的船只逆流而上，河岸各堡开始封锁渡口。",
+      "ref": "NO",
+      "person": "hc_somerled"
+    },
+    {
+      "id": "bannow",
+      "date": [1169],
+      "kind": "siege",
+      "places": ["ferns", "dyfed", "naas"],
+      "title": "班诺湾的援军",
+      "fact": "应失势的伦斯特国王迪尔穆德邀请，来自威尔士的军队在班诺湾登陆。",
+      "scene": "雇来的弓手已经抵岸，他们要求兑现许诺的土地。",
+      "ref": "I",
+      "person": "hc_diarm"
+    },
+    {
+      "id": "strongbow",
+      "date": [1170],
+      "kind": "march",
+      "places": ["dublin", "ferns", "naas"],
+      "title": "都柏林城门",
+      "fact": "强弓理查和迪尔穆德的军队夺取都柏林。",
+      "scene": "城外谈判还在继续，另一批士兵已经摸到了城墙下。",
+      "ref": "I",
+      "person": "hc_richard"
+    },
+    {
+      "id": "becket",
+      "date": [1170, 12, 29],
+      "kind": "abbey",
+      "places": ["canterbury", "london"],
+      "title": "坎特伯雷的钟声",
+      "fact": "大主教托马斯·贝克特在坎特伯雷大教堂遇害。",
+      "scene": "教堂的钟声传出城墙，主教要求查明骑士们听命于谁。",
+      "ref": "EN",
+      "person": "hc_becket"
+    },
+    {
+      "id": "henry_ireland",
+      "date": [1171, 10],
+      "kind": "tribute",
+      "places": ["deise", "dublin", "ferns"],
+      "title": "亨利二世抵达爱尔兰",
+      "fact": "亨利二世率军抵达沃特福德，要求在爱尔兰的诸领主承认其权威。",
+      "scene": "来自海峡对岸的使者把效忠书铺在桌上。",
+      "ref": "I",
+      "person": "hc_henry"
+    },
+    {
+      "id": "windsor",
+      "date": [1175],
+      "kind": "pact",
+      "places": ["cruachan", "dublin"],
+      "title": "温莎的两份盟誓",
+      "fact": "康诺特的鲁阿德里与亨利二世订立温莎条约，划分权力与贡赋。",
+      "scene": "使团带来两份文书，对边境村庄究竟向谁纳贡各执一词。",
+      "ref": "IR",
+      "person": "hc_rory"
+    },
+    {
+      "id": "eisteddfod",
+      "date": [1176],
+      "kind": "council",
+      "places": ["ceredigion", "ystrad_tywi"],
+      "title": "卡迪根的诗人大会",
+      "fact": "里斯勋爵在卡迪根举行诗歌和音乐竞赛，胜者获赐座椅。",
+      "scene": "吟游诗人与竖琴手齐聚厅前，两把雕花椅仍然空着。",
+      "ref": "WL",
+      "person": "hc_lord_rhys"
+    },
+    {
+      "id": "de_courcy",
+      "date": [1177],
+      "kind": "siege",
+      "places": ["downpatrick", "dal_araidi", "dublin"],
+      "title": "德库尔西突袭乌莱德",
+      "fact": "约翰·德库尔西北上进攻唐帕特里克，在乌莱德建立据点。",
+      "scene": "一支轻装队伍绕过哨卡，已经出现在修院外。",
+      "ref": "IO",
+      "person": "hc_courcy"
+    },
+    {
+      "id": "eleanor",
+      "date": [1189],
+      "kind": "succession",
+      "places": ["wiltshire", "hampshire"],
+      "title": "重获自由的王后",
+      "fact": "亨利二世去世后，阿基坦的埃莉诺恢复自由，协助理查一世掌权。",
+      "scene": "王后的信使带来加盖新印的命令，希望沿路的关卡放行。",
+      "ref": "EL",
+      "person": "hc_eleanor"
+    },
+    {
+      "id": "kilkenny",
+      "date": [1195],
+      "kind": "fort",
+      "places": ["osraige", "ferns"],
+      "title": "诺尔河边的城堡",
+      "fact": "约在十二世纪末，威廉·马歇尔在基尔肯尼兴建石堡。",
+      "scene": "诺尔河岸的木栅要换成石墙，石匠想把桥头也围进去。",
+      "ref": "IK",
+      "person": "hc_marshal"
+    },
+    {
+      "id": "john",
+      "date": [1210],
+      "kind": "fort",
+      "places": ["dublin", "downpatrick"],
+      "title": "约翰王的爱尔兰远征",
+      "fact": "约翰王率军赴爱尔兰，向不服管束的领主施压。",
+      "scene": "巡行的官员在港口清点军需，要求各堡交出人质。",
+      "ref": "I",
+      "person": "hc_john"
+    },
+    {
+      "id": "magna_carta",
+      "date": [1215, 6, 15],
+      "kind": "charter",
+      "places": ["surrey", "london"],
+      "title": "兰尼米德的羊皮卷",
+      "fact": "反抗约翰王的贵族促成《大宪章》，试图限制王权。",
+      "scene": "河畔草地上摆好了印泥。众人争执谁有权征收额外军费。",
+      "ref": "MC",
+      "person": "hc_john"
+    },
+    {
+      "id": "dover",
+      "date": [1216],
+      "kind": "siege",
+      "places": ["canterbury", "rochester"],
+      "title": "多佛的地道",
+      "fact": "法国王子路易入侵英格兰，围攻多佛城堡。",
+      "scene": "守军听见城墙下传来镐声，正等着石匠和援兵。",
+      "ref": "DB"
+    },
+    {
+      "id": "burgh",
+      "date": [1222],
+      "kind": "trade",
+      "places": ["dumbarton", "clydesdale"],
+      "title": "岩堡下的新市镇",
+      "fact": "亚历山大二世在敦巴顿新堡旁设立王家市镇。",
+      "scene": "河港的木桩已经打好，商户希望取得固定集市日。",
+      "ref": "S",
+      "person": "hc_alexander"
+    },
+    {
+      "id": "tin",
+      "date": [1225],
+      "kind": "trade",
+      "places": ["bodmin", "penwith"],
+      "title": "康沃尔的锡权",
+      "fact": "亨利三世的弟弟理查获得康沃尔及当地锡业收益。",
+      "scene": "矿工把锡锭铺在桌上，要求给每一块铸上可信的印记。",
+      "ref": "C",
+      "person": "hc_richard_c"
+    },
+    {
+      "id": "alan",
+      "date": [1234],
+      "kind": "succession",
+      "places": ["wigtown", "kirkcudbright"],
+      "title": "加洛韦的遗产",
+      "fact": "加洛韦领主艾伦去世，领地在女继承人之间分割，引发地方反对。",
+      "scene": "长老不肯拆分祖传的牧道，三家管事却已带着地契上门。",
+      "ref": "SG"
+    },
+    {
+      "id": "galloway",
+      "date": [1235],
+      "kind": "revolt",
+      "places": ["kirkcudbright", "wigtown"],
+      "title": "加洛韦的反抗",
+      "fact": "当地人起兵反对分割领地，苏格兰王军介入。",
+      "scene": "山路被木障截断，反抗者要求保留统一的领地。",
+      "ref": "SG"
+    },
+    {
+      "id": "westward",
+      "date": [1250],
+      "kind": "fort",
+      "places": ["ui_maine", "iar_connacht", "cruachan"],
+      "title": "西岸的新堡垒",
+      "fact": "到十三世纪中叶，盎格鲁诺曼领主已在康诺特部分地区建立据点。",
+      "scene": "新堡占住河边的通道，放牧人担心从今要付两遍路费。",
+      "ref": "I"
+    },
+    {
+      "id": "black_book",
+      "date": [1250],
+      "kind": "school",
+      "places": ["ystrad_tywi"],
+      "title": "黑封皮的诗集",
+      "fact": "约在 1250 年，一位抄写者陆续写成今天所称的《卡马森黑书》。",
+      "scene": "抄写员只剩下最后几张羊皮纸，门外还有一位背得出古诗的老人。",
+      "ref": "BKW"
+    },
+    {
+      "id": "margaret_shrine",
+      "date": [1250],
+      "kind": "abbey",
+      "places": ["fife"],
+      "title": "圣玛格丽特的新圣龛",
+      "fact": "圣玛格丽特的遗骸迁往邓弗姆林修院教堂东端的新圣龛。",
+      "scene": "远道而来的朝圣者搭起帐篷，商贩请求在院墙外设摊。",
+      "ref": "STMG"
+    },
+    {
+      "id": "provisions",
+      "date": [1258],
+      "kind": "council",
+      "places": ["oxford", "london"],
+      "title": "牛津条例",
+      "fact": "贵族要求以议事机构监督国王，推动《牛津条例》。",
+      "scene": "男爵们推举代表，要在任命大臣之前先过问人选。",
+      "ref": "M"
+    },
+    {
+      "id": "covenant",
+      "date": [1262],
+      "kind": "pact",
+      "places": ["iceland"],
+      "title": "冰岛的旧约",
+      "fact": "自 1262 年起，冰岛各地陆续承认挪威王权，自治邦时代走向结束。",
+      "scene": "远航船商要求保障航次，首领们则要保留旧法庭。",
+      "ref": "IS"
+    },
+    {
+      "id": "largs",
+      "date": [1263, 10],
+      "kind": "siege",
+      "places": ["kyle", "kintyre", "islay"],
+      "title": "拉格斯岸边的风暴",
+      "fact": "挪威王哈康四世的舰队遭遇风暴，双方在拉格斯附近交锋。",
+      "scene": "断桅冲上了岸，搁浅的船只正等着潮水上涨。",
+      "ref": "S",
+      "person": "hc_haakon"
+    },
+    {
+      "id": "haakon",
+      "date": [1263, 12],
+      "kind": "succession",
+      "places": ["orkney", "shetland"],
+      "title": "柯克沃尔的噩耗",
+      "fact": "哈康四世在奥克尼越冬期间去世。",
+      "scene": "远征军的船长聚在主教宫外，询问谁有权发出返航令。",
+      "ref": "OK",
+      "person": "hc_haakon"
+    },
+    {
+      "id": "montfort",
+      "date": [1265, 1],
+      "kind": "council",
+      "places": ["london", "leicester"],
+      "title": "郡骑士与市民入席",
+      "fact": "西蒙·德·孟福尔召集议会，郡和城镇均有代表出席。",
+      "scene": "市民代表拿着一叠请愿书，却发现座席只给贵族留了位置。",
+      "ref": "M",
+      "person": "hc_montfort"
+    },
+    {
+      "id": "perth",
+      "date": [1266],
+      "kind": "pact",
+      "places": ["man", "islay", "lewis", "skye"],
+      "title": "珀斯条约",
+      "fact": "挪威与苏格兰达成协议，马恩岛和赫布里底群岛的主权转移，奥克尼和设得兰另计。",
+      "scene": "使节把海岛逐一念出，船长们要求澄清今后向谁交租。",
+      "ref": "MAN"
+    },
+    {
+      "id": "montgomery",
+      "date": [1267],
+      "kind": "crown",
+      "places": ["arfon", "aberffraw", "mathrafal"],
+      "title": "蒙哥马利条约",
+      "fact": "亨利三世承认卢埃林为威尔士亲王。",
+      "scene": "使者为亲王的称号争到天黑，山谷里的领主仍在等候盟书。",
+      "ref": "WS",
+      "person": "hc_llywelyn"
+    },
+    {
+      "id": "aberconwy",
+      "date": [1277],
+      "kind": "siege",
+      "places": ["tegeingl", "arfon", "chester"],
+      "title": "阿伯康威的条件",
+      "fact": "爱德华一世进军后，卢埃林在阿伯康威接受大幅削减权力的条款。",
+      "scene": "沿海粮道被截，谈判者要用一批要塞换取喘息之机。",
+      "ref": "WS",
+      "person": "hc_llywelyn"
+    },
+    {
+      "id": "cilmeri",
+      "date": [1282, 12],
+      "kind": "march",
+      "places": ["brecon", "hereford", "arfon"],
+      "title": "最后的亲王之战",
+      "fact": "卢埃林在比尔斯附近的基尔梅里身亡，威尔士的独立抵抗遭到重创。",
+      "scene": "桥头没有等到约定的援军，山间各部开始各自立旗。",
+      "ref": "WX",
+      "person": "hc_llywelyn"
+    },
+    {
+      "id": "castles",
+      "date": [1283],
+      "kind": "fort",
+      "places": ["arfon", "meirionnydd", "rhos"],
+      "title": "北威尔士城堡群",
+      "fact": "英格兰王权在卡那封、康威和哈勒赫等地展开大规模筑堡。",
+      "scene": "海船载来石料和工匠，沿岸居民却要为工地腾出土地。",
+      "ref": "WT",
+      "person": "hc_edward1"
+    },
+    {
+      "id": "rhuddlan",
+      "date": [1284],
+      "kind": "charter",
+      "places": ["tegeingl", "arfon", "dyfed"],
+      "title": "里兹兰法令",
+      "fact": "英格兰王权重组战后威尔士的行政与司法制度。",
+      "scene": "法官带来了新的郡界图，老人们仍按旧法陈述案情。",
+      "ref": "WR",
+      "person": "hc_edward1"
+    },
+    {
+      "id": "great_cause",
+      "date": [1291],
+      "kind": "council",
+      "places": ["dumbarton", "scone", "stirling"],
+      "title": "王位仲裁",
+      "fact": "苏格兰王位出现多名竞争者，英格兰国王介入裁决，并要求接管王家城堡。",
+      "scene": "大厅里铺满了家谱，保管城钥的人却不愿交出钥匙。",
+      "ref": "S",
+      "person": "hc_edward1"
+    },
+    {
+      "id": "madog",
+      "date": [1294],
+      "kind": "revolt",
+      "places": ["arfon", "aberffraw", "brecon"],
+      "title": "马多格举兵",
+      "fact": "马多格领导威尔士多地起事，反抗英格兰的统治和征发。",
+      "scene": "征兵册在集市上被撕碎，驻军紧闭城门。",
+      "ref": "WX",
+      "person": "hc_madog"
+    },
+    {
+      "id": "model",
+      "date": [1295],
+      "kind": "council",
+      "places": ["london", "york", "norwich"],
+      "title": "各郡的代表",
+      "fact": "爱德华一世召集后来被称为模范议会的会议，贵族、教士和城镇代表与会。",
+      "scene": "新税要由谁同意？郡里的骑士和港口商人都要求发言。",
+      "ref": "M",
+      "person": "hc_edward1"
+    },
+    {
+      "id": "dunbar",
+      "date": [1296],
+      "kind": "march",
+      "places": ["dunbar", "bamburgh", "edinburgh"],
+      "title": "邓巴的败局",
+      "fact": "英格兰军北侵，苏格兰军在邓巴失利，约翰·巴利奥尔随后退位。",
+      "scene": "城堡前的平原尘土飞扬，塞满伤兵的车队正在西行。",
+      "ref": "SW",
+      "person": "hc_edward1"
+    },
+    {
+      "id": "parliament_ie",
+      "date": [1297],
+      "kind": "council",
+      "places": ["dublin", "naas", "osraige"],
+      "title": "都柏林的议席",
+      "fact": "爱尔兰早期的一届议会在都柏林召开。",
+      "scene": "城镇代表希望把商税和边境守军的供养放在一起议定。",
+      "ref": "I"
+    },
+    {
+      "id": "stirling",
+      "date": [1297, 9, 11],
+      "kind": "march",
+      "places": ["stirling", "edinburgh", "fife"],
+      "title": "斯特灵桥",
+      "fact": "华莱士与莫里在斯特灵桥击败渡河的英军。",
+      "scene": "桥面窄得只能并行几骑，守军请求立刻封住桥头。",
+      "ref": "SBG",
+      "person": "hc_wallace"
+    },
+    {
+      "id": "sheep",
+      "date": [1298],
+      "kind": "charter",
+      "places": ["faroe"],
+      "title": "法罗的羊书",
+      "fact": "挪威的哈康公爵颁下《羊书》，为放牧和土地使用立规。",
+      "scene": "两家羊群在雾中走散，牧人各执一半耳记来讨公道。",
+      "ref": "FS"
+    },
+    {
+      "id": "falkirk",
+      "date": [1298, 7],
+      "kind": "levy",
+      "places": ["stirling", "dunbar"],
+      "title": "福尔柯克的矛阵",
+      "fact": "爱德华一世在福尔柯克击败华莱士率领的军队。",
+      "scene": "长矛手围成紧密的圆阵，弓手却迟迟没有赶到。",
+      "ref": "SW",
+      "person": "hc_edward1"
+    },
+    {
+      "id": "caernarfon",
+      "date": [1301],
+      "kind": "crown",
+      "places": ["arfon", "london"],
+      "title": "威尔士亲王的封号",
+      "fact": "爱德华一世授予其子威尔士亲王的称号。",
+      "scene": "新封号写上了羊皮卷，当地领主要求重新确认领地边界。",
+      "ref": "WR"
+    },
+    {
+      "id": "bruce",
+      "date": [1306, 3],
+      "kind": "crown",
+      "places": ["scone", "dumfries"],
+      "title": "斯昆的加冕",
+      "fact": "罗伯特·布鲁斯在斯昆加冕为苏格兰国王。",
+      "scene": "仪式所需的旧物散失各处，支持者仍要尽快举行加冕礼。",
+      "ref": "SW",
+      "person": "hc_robert"
+    },
+    {
+      "id": "stapeldon",
+      "date": [1314, 4, 4],
+      "kind": "school",
+      "places": ["oxford"],
+      "title": "牛津新设的学舍",
+      "fact": "埃克塞特主教沃尔特·德·斯塔普尔登在牛津创立了一所学院，后来称为埃克塞特学院。",
+      "scene": "学者带着抄本投宿，城里的书商向教士打听新学舍的位置。",
+      "ref": "EXE"
+    },
+    {
+      "id": "bannockburn",
+      "date": [1314, 6, 24],
+      "kind": "march",
+      "places": ["stirling", "dunbar", "scone"],
+      "title": "班诺克本",
+      "fact": "布鲁斯在斯特灵附近击败前来解围的英格兰大军。",
+      "scene": "城堡约定的解围期限将至，通往北方的道路已被阻断。",
+      "ref": "SA",
+      "person": "hc_robert"
+    },
+    {
+      "id": "hunger",
+      "date": [1315],
+      "kind": "famine",
+      "places": ["york", "norwich", "lincoln", "london", "dyfed", "lewis"],
+      "title": "连雨与饥荒",
+      "fact": "从 1315 年开始的连年歉收使北欧许多地区陷入严重饥荒。",
+      "scene": "谷粒在仓里发了芽。再不调粮，来年的种子也要下锅了。",
+      "ref": "F"
+    },
+    {
+      "id": "bruce_ie",
+      "date": [1315, 5],
+      "kind": "march",
+      "places": ["dal_araidi", "kyle", "downpatrick", "tir_eogain"],
+      "title": "布鲁斯远征爱尔兰",
+      "fact": "爱德华·布鲁斯渡海来到爱尔兰，争取当地盟友支持其王位要求。",
+      "scene": "海滩上立起了新的王旗，北方家族被邀前去立誓。",
+      "ref": "I",
+      "person": "hc_ebruce"
+    },
+    {
+      "id": "remonstrance",
+      "date": [1317],
+      "kind": "council",
+      "places": ["tir_eogain", "ailech", "airgialla"],
+      "title": "送往教廷的陈情书",
+      "fact": "多纳尔·奥尼尔致书教宗，陈述爱尔兰领主的不满并支持布鲁斯。",
+      "scene": "信差要在出海前收齐印玺，尚有几家不肯署名。",
+      "ref": "I",
+      "person": "hc_oneill"
+    },
+    {
+      "id": "faughart",
+      "date": [1318, 10],
+      "kind": "siege",
+      "places": ["airgialla", "downpatrick", "dublin"],
+      "title": "福哈特的最后远征",
+      "fact": "爱德华·布鲁斯在福哈特战死，远征结束。",
+      "scene": "边境的残兵向村庄索取口粮，渡口挤满了家眷。",
+      "ref": "I",
+      "person": "hc_ebruce"
+    },
+    {
+      "id": "arbroath",
+      "date": [1320, 4, 6],
+      "kind": "charter",
+      "places": ["angus", "scone", "stirling"],
+      "title": "阿布罗斯宣言",
+      "fact": "苏格兰贵族致书教宗，为王国的独立申辩。",
+      "scene": "修院里挂满准备封缄的蜡印，书记官请你核准最后一行。",
+      "ref": "SB",
+      "person": "hc_robert"
+    },
+    {
+      "id": "northampton",
+      "date": [1328],
+      "kind": "pact",
+      "places": ["edinburgh", "northampton"],
+      "title": "爱丁堡与北安普敦的和约",
+      "fact": "英格兰承认苏格兰的独立与布鲁斯的王位。",
+      "scene": "两地的信使在边界会合，等着交换盖印的和约。",
+      "ref": "SW",
+      "person": "hc_robert"
+    },
+    {
+      "id": "hundred_years",
+      "date": [1337],
+      "kind": "levy",
+      "places": ["london", "hampshire", "canterbury"],
+      "title": "海峡两岸的王权之争",
+      "fact": "英法王权的冲突升级，后世称之为百年战争。",
+      "scene": "海峡码头传来征船令，商船和驮马都被列入清单。",
+      "ref": "H",
+      "person": "hc_edward3"
+    },
+    {
+      "id": "cornwall",
+      "date": [1337],
+      "kind": "charter",
+      "places": ["bodmin", "penwith"],
+      "title": "康沃尔公国",
+      "fact": "爱德华三世设立康沃尔公国，为王位继承人提供收入。",
+      "scene": "锡矿、港口和庄园的账簿被一起送到厅中。",
+      "ref": "DC",
+      "person": "hc_edward3"
+    },
+    {
+      "id": "commons",
+      "date": [1341],
+      "kind": "council",
+      "places": ["london", "oxford"],
+      "title": "上下两院分席",
+      "fact": "英格兰平民代表与贵族、教士分开议事的惯例逐渐确立。",
+      "scene": "提出拨款前，郡骑士要求先与市民代表单独商议。",
+      "ref": "M"
+    },
+    {
+      "id": "black_death",
+      "date": [1348],
+      "kind": "plague",
+      "places": ["dorset", "hampshire", "london", "canterbury", "norwich", "penwith"],
+      "title": "南岸的黑死病",
+      "fact": "1348 年黑死病传到英格兰，随后向内陆扩散。",
+      "scene": "港口停着无人卸货的船，城里的工坊接连闭门。",
+      "ref": "F"
+    },
+    {
+      "id": "black_death_ie",
+      "date": [1348],
+      "kind": "plague",
+      "places": ["dublin", "deise", "osraige", "ferns", "downpatrick"],
+      "title": "爱尔兰海的疫船",
+      "fact": "1348 年瘟疫抵达爱尔兰，港口与市镇受到严重打击。",
+      "scene": "码头上堆着无人领取的货物，修院请求调拨粮食。",
+      "ref": "BIG"
+    },
+    {
+      "id": "black_death_north",
+      "date": [1349],
+      "kind": "plague",
+      "places": ["york", "chester", "bamburgh", "derby", "arfon", "gwent", "morgannwg"],
+      "title": "空下来的庄园",
+      "fact": "疫病向英格兰北部和威尔士扩散，许多领地陷入劳力短缺。",
+      "scene": "租册上一个接一个名字被划掉，熟透的麦子无人收割。",
+      "ref": "F"
+    },
+    {
+      "id": "black_death_scots",
+      "date": [1350],
+      "kind": "plague",
+      "places": ["edinburgh", "scone", "fife", "dumbarton", "wigtown"],
+      "title": "疫病越过北境",
+      "fact": "约在 1349 至 1350 年间，黑死病传入苏格兰。",
+      "scene": "北方教区送来长长的名单。村社要人帮忙照看留下的孩子。",
+      "ref": "PS"
+    },
+    {
+      "id": "trinity_hall",
+      "date": [1357],
+      "kind": "trade",
+      "places": ["york"],
+      "title": "约克商人的会堂",
+      "fact": "约克商人建立的宗教兄弟会开始兴建圣三一会堂。",
+      "scene": "木匠把梁柱运过福斯河，商人们凑钱添置长桌。",
+      "ref": "YH"
+    },
+    {
+      "id": "speech",
+      "date": [1362],
+      "kind": "council",
+      "places": ["london", "hertford"],
+      "title": "议会中的英语",
+      "fact": "1362 年，英格兰议会首次以英语作开幕致辞。",
+      "scene": "乡间来的代表听懂了开场白，书记官还在犹豫用哪种文字记下辩论。",
+      "ref": "M"
+    },
+    {
+      "id": "statutes",
+      "date": [1366],
+      "kind": "charter",
+      "places": ["osraige", "dublin", "naas"],
+      "title": "基尔肯尼法令",
+      "fact": "议会试图限制英裔定居者采用爱尔兰的语言、法律和风俗。",
+      "scene": "市集里的两套契约沿用了几十年，官员却只肯承认其中一套。",
+      "ref": "IK2"
+    },
+    {
+      "id": "stewart",
+      "date": [1371],
+      "kind": "crown",
+      "places": ["scone", "stirling", "edinburgh"],
+      "title": "斯图亚特家族登位",
+      "fact": "罗伯特二世继位，开创斯图亚特王朝。",
+      "scene": "老王没有留下直系继承人，管家家系拿出了继承凭据。",
+      "ref": "BR",
+      "person": "hc_robert2"
+    },
+    {
+      "id": "good_parliament",
+      "date": [1376],
+      "kind": "council",
+      "places": ["london", "warwick"],
+      "title": "善良议会的控诉",
+      "fact": "议会追究王室大臣的失职，弹劾成为新的政治手段。",
+      "scene": "账房里少了几册账簿。郡代表要在公开会议上质询司库。",
+      "ref": "M"
+    },
+    {
+      "id": "twin_crown",
+      "date": [1380],
+      "kind": "pact",
+      "places": ["faroe", "iceland", "greenland"],
+      "title": "北方两顶王冠",
+      "fact": "挪威和丹麦进入共主时期，挪威属下的北大西洋诸岛随之卷入。",
+      "scene": "旧印与新印同时出现在同一份航行许可上。",
+      "ref": "FA"
+    },
+    {
+      "id": "peasants",
+      "date": [1381, 6],
+      "kind": "revolt",
+      "places": ["colchester", "canterbury", "london", "rochester"],
+      "title": "人头税与农民起义",
+      "fact": "英格兰东南部的起义者进入伦敦，要求改变赋税和人身依附关系。",
+      "scene": "征税员逃进城里，城外的人群要求当众销毁欠税名单。",
+      "ref": "EN"
+    },
+    {
+      "id": "wykeham",
+      "date": [1382],
+      "kind": "school",
+      "places": ["hampshire"],
+      "title": "温彻斯特的新学校",
+      "fact": "威克姆的威廉创立温彻斯特公学，计划资助七十名学生。",
+      "scene": "学舍还在筹建，教士已经开始登记应试者的姓名。",
+      "ref": "WIN"
+    },
+    {
+      "id": "bodiam",
+      "date": [1385],
+      "kind": "fort",
+      "places": ["lewes"],
+      "title": "博迪亚姆的壕沟",
+      "fact": "英法交战期间，爱德华·达林里奇爵士约在这一年开始兴建博迪亚姆城堡。",
+      "scene": "木桩划出了壕沟的边界，附近的石匠接到了新活计。",
+      "ref": "BOD"
+    },
+    {
+      "id": "lancaster",
+      "date": [1399],
+      "kind": "succession",
+      "places": ["london", "lancaster", "york"],
+      "title": "兰开斯特的王位",
+      "fact": "理查二世被废，亨利四世即位。",
+      "scene": "两派贵族都声称能恢复秩序，城门守卫不知该举哪面旗。",
+      "ref": "M",
+      "person": "hc_henry4"
+    },
+    {
+      "id": "glyndwr",
+      "date": [1400],
+      "kind": "revolt",
+      "places": ["maelor", "arwystli", "meirionnydd"],
+      "title": "格林杜尔举旗",
+      "fact": "欧文·格林杜尔发动起事，威尔士再起战火。",
+      "scene": "山谷里传来号角声，诸家纷纷派出骑手查探消息。",
+      "ref": "WG",
+      "person": "hc_owain"
+    },
+    {
+      "id": "plague_ice",
+      "date": [1402],
+      "kind": "plague",
+      "places": ["iceland"],
+      "title": "冰岛的大疫",
+      "fact": "1402 至 1404 年间，严重的瘟疫席卷冰岛。",
+      "scene": "邻近的农庄已经几天没有升烟，议会要求各区报平安。",
+      "ref": "IP"
+    },
+    {
+      "id": "machynlleth",
+      "date": [1404],
+      "kind": "council",
+      "places": ["arwystli", "ceredigion", "meirionnydd"],
+      "title": "马汉莱斯议会",
+      "fact": "格林杜尔在马汉莱斯召集议会，谋求建立独立的威尔士政权。",
+      "scene": "来自各地的代表要商议税收，也要为下一次远征筹粮。",
+      "ref": "WL",
+      "person": "hc_owain"
+    },
+    {
+      "id": "harlech",
+      "date": [1405, 8],
+      "kind": "council",
+      "places": ["meirionnydd", "arfon"],
+      "title": "哈勒赫城中的议席",
+      "fact": "格林杜尔在哈勒赫城堡召开议会。",
+      "scene": "群山后的城堡暂时变成了朝廷，海岸需要人把守。",
+      "ref": "WL2",
+      "person": "hc_owain"
+    },
+    {
+      "id": "stanley",
+      "date": [1406],
+      "kind": "charter",
+      "places": ["man"],
+      "title": "斯坦利家的海岛封地",
+      "fact": "英格兰王权把约翰·斯坦利在马恩岛的受封权扩及其继承人。",
+      "scene": "港口的执事要求在新领主的誓书中保留岛民的权利。",
+      "ref": "MAN"
+    },
+    {
+      "id": "hvalsey",
+      "date": [1408],
+      "kind": "abbey",
+      "places": ["greenland"],
+      "title": "赫瓦尔塞教堂的婚礼",
+      "fact": "赫瓦尔塞的一场婚礼留下了格陵兰诺斯聚落最后一批已知文字记录。",
+      "scene": "远航客人带来一纸婚书，希望有人将见证人的名字抄送冰岛。",
+      "ref": "GH"
+    },
+    {
+      "id": "guildhall",
+      "date": [1411],
+      "kind": "trade",
+      "places": ["london"],
+      "title": "伦敦市政厅开工",
+      "fact": "伦敦城在约翰·克罗克斯顿主持下兴建市政厅，工程延续至约 1440 年。",
+      "scene": "行会代表谈起了新会堂的席位。街角的车夫忙着运送石料。",
+      "ref": "LON"
+    },
+    {
+      "id": "harlaw",
+      "date": [1411, 7, 24],
+      "kind": "march",
+      "places": ["mar", "islay", "ross"],
+      "title": "哈洛的罗斯继承争端",
+      "fact": "群岛领主唐纳德与马尔伯爵的军队在哈洛交锋，争端涉及罗斯的继承权。",
+      "scene": "从山口下来的军队索要通道，东岸各城正在集结守卫。",
+      "ref": "SH",
+      "person": "hc_donald"
+    },
+    {
+      "id": "andrews",
+      "date": [1413],
+      "kind": "school",
+      "places": ["fife", "angus"],
+      "title": "圣安德鲁斯的学者",
+      "fact": "圣安德鲁斯大学在 1413 年获得教宗正式认可，是苏格兰最古老的大学。",
+      "scene": "学者们正在寻找能容纳讲席的屋子，学生已经带着铺盖赶到。",
+      "ref": "STA"
+    },
+    {
+      "id": "agincourt",
+      "date": [1415, 10, 25],
+      "kind": "levy",
+      "places": ["hampshire", "london", "canterbury"],
+      "title": "阿金库尔的战报",
+      "fact": "英军在阿金库尔取得胜利，战俘、赎金和海外军需牵动本土。",
+      "scene": "船队带回一批封缄的俘虏名单，王廷要求清点赎金。",
+      "ref": "A",
+      "person": "hc_henry5"
+    },
+    {
+      "id": "james_return",
+      "date": [1424],
+      "kind": "tribute",
+      "places": ["edinburgh", "scone", "fife"],
+      "title": "国王的赎金",
+      "fact": "詹姆斯一世结束在英格兰的长期拘留，于 1424 年回到苏格兰。",
+      "scene": "筹赎金的文书还没收齐，边境已经传来归国的消息。",
+      "ref": "JS",
+      "person": "hc_james"
+    },
+    {
+      "id": "james_death",
+      "date": [1437],
+      "kind": "succession",
+      "places": ["scone", "edinburgh"],
+      "title": "珀斯的弑君风波",
+      "fact": "詹姆斯一世在珀斯遇刺，年幼的詹姆斯二世即位。",
+      "scene": "各家急召随从，谁来保管王印成了最紧要的问题。",
+      "ref": "JS",
+      "person": "hc_james"
+    },
+    {
+      "id": "muckross",
+      "date": [1448],
+      "kind": "abbey",
+      "places": ["kerry"],
+      "title": "湖边的方济各会院",
+      "fact": "在麦卡锡家族的资助下，方济各会修士在凯里建立了马克罗斯修道院。",
+      "scene": "修士在湖边搭起临时住处，牧人领着他们去看适合盖房的地方。",
+      "ref": "MU"
+    },
+    {
+      "id": "formigny",
+      "date": [1450],
+      "kind": "siege",
+      "places": ["chichester", "hampshire", "canterbury"],
+      "title": "诺曼底的失守",
+      "fact": "福尔米尼战役后，英格兰在诺曼底的统治走向终结。",
+      "scene": "从海峡对岸返乡的士兵挤满了港口，许多人还在等候军饷。",
+      "ref": "H"
+    },
+    {
+      "id": "glasgow",
+      "date": [1451, 1, 7],
+      "kind": "school",
+      "places": ["clydesdale"],
+      "title": "格拉斯哥的大学",
+      "fact": "教宗尼古拉五世应苏格兰国王詹姆斯二世的请求，颁诏设立格拉斯哥大学。",
+      "scene": "拉丁文诏书送到了主教手里，讲授法律和神学的老师正陆续抵达。",
+      "ref": "GU"
+    },
+    {
+      "id": "castillon",
+      "date": [1453, 7, 17],
+      "kind": "levy",
+      "places": ["london", "hampshire", "lewes"],
+      "title": "卡斯蒂永的炮声",
+      "fact": "卡斯蒂永战役以法军取胜告终。英格兰在法国西南部的统治随之瓦解。",
+      "scene": "最后一批军需账册随船返抵。港口的家庭都在等待归人的消息。",
+      "ref": "H"
+    }
+  ]
+}

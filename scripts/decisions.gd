@@ -38,6 +38,7 @@ static func list_for(w: World, p: Person) -> Array:
 			rows.append({"id": sid, "name": World.SPECIALS[sid][0], "icon": "crown", "desc": World.SPECIALS[sid][1],
 					"tip": World.SPECIALS[sid][1] + _special_cost(sid),
 					"ok": why == "", "why": why, "harsh": true, "do": func(ev: Array) -> Dictionary: return w.special_decision(p, s, day, ev)})
+	rows.append_array(w.sea_decision(p))
 	rows.append_array(w.church.decisions(p))
 	rows.append_array(w.lifestyle.decisions(p))
 	rows.append_array(w.land.decisions(p))

@@ -14,7 +14,9 @@ signal army_clicked(id: int)
 
 enum Mode { REALM, DUCHY, KINGDOM, EMPIRE, HOUSE, FAITH, TERRAIN, CULTURE }
 const MODE_NAMES := ["国家", "公国", "王国", "帝国", "家族", "宗教", "地形", "文化"]
-const SHIELD_ZOOM := 0.55      # 放大到这么大才画纹章 (再远只看国家, 跟三代的「纸地图」一样)
+const Art := preload("res://scripts/settlement_art.gd")
+const DETAIL_ZOOM := 1.35
+const SHIELD_ZOOM := 1.0      # 放大到这么大才画纹章 (再远只看国家, 跟三代的「纸地图」一样)
 const SHIELD_PX := 30.0        # 纹章在屏幕上多大
 const KINGDOM_COLORS := {"atlantic": "527d8a", "england": "a8433a", "scotland": "3d6299", "wales": "418a4b", "ireland": "c4a24c",
 		"danelaw": "5a5f6b", "k_isles": "2f7f86", "k_cumbria": "7a5d9c"}   # 后三个是特别决议建立的王国 (第 8 块)
@@ -32,6 +34,7 @@ var mode := Mode.REALM
 var hovered := 0
 var selected := 0
 var focus_person := ""         # 选中的人 (他的地亮起来); 空 = 没选
+var plan_county := ""  # 筹备活动时圈出目的地, 保留玩家原先的选中状态
 var selected_army := -1        # 选中的军队 (自己的), -1 = 没选
 var hovered_army := -1
 var camera := Camera2D.new()
@@ -62,6 +65,7 @@ func _ready() -> void:
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.material = _material
 	add_child(_sprite)
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	overlay.view = self
 	add_child(overlay)
 	add_child(camera)
@@ -355,7 +359,8 @@ class MapOverlay:
 		var z := view.zoom()
 		var w := view.world
 		for ring in w.coastline:
-			draw_polyline(ring, Color(0.12, 0.1, 0.07, 0.75), 1.3 / z, true)
+			draw_polyline(ring, Color("b7cfb739"), 5.5 / z, false)
+			draw_polyline(ring, Color("2f2921dc"), 1.45 / z, true)
 		if view.mode == MapView.Mode.TERRAIN:  # 路画在地形地图上: 越好越粗 (第 15 块第二版)
 			for k in w.trade.roads:
 				var lv := int(w.trade.roads[k].lv)
@@ -365,27 +370,70 @@ class MapOverlay:
 					var b: Vector2 = w.trade.hub(ds[1]).seat
 					draw_line(a, b, Color(0.2, 0.13, 0.08, 0.85), (2.5 + lv * 1.2) / z, true)
 					draw_line(a, b, Color(0.93, 0.85, 0.66, 0.95), (1.0 + lv * 0.8) / z, true)
-		var font := Look.font("map")
+		var names := []
+		if z >= MapView.DETAIL_ZOOM:
+			_terrain(z)
 		for entry in w.islands:
-			_label(font, entry.county.center, entry.name, int(17.0 / z), 2.0 / z, 0.78)
-		var show_counties := z >= 1.0
-		if show_counties:
-			var size := int(15.0 / z)
+			names.append([entry.county.center, entry.name])
+		if z >= 1.0:
+			var detail := z >= MapView.DETAIL_ZOOM
+			var bounds := Rect2(view.screen_to_map(Vector2.ZERO), get_viewport_rect().size / z).grow(130)
 			for c in w.counties:
-				draw_circle(c.seat, 2.6 / z, Color(0.12, 0.1, 0.07, 0.9))
-				_label(font, c.center + Vector2(0, size * 0.35), c.name, size, 3.0 / z)
+				if not bounds.has_point(c.seat):
+					continue
+				var label: Vector2 = c.seat + Vector2(0, 15 / z)
+				if detail:
+					var tile := _settlement_rect(c.seat, z)
+					label.y = tile.end.y + 10 / z
+					draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, w.today, w.cultures)), tile, false)
+				else:
+					draw_circle(c.seat, 2.6 / z, Color(0.12, 0.1, 0.07, 0.9))
+				names.append([label, c.name])
 		if z >= MapView.SHIELD_ZOOM and view.mode in [MapView.Mode.REALM, MapView.Mode.HOUSE]:
 			for sh in shields():
 				_shield(sh, z)
-		_war_marks(z)
-		if z < 1.35:
-			var alpha := clampf((1.35 - z) / 0.35, 0.0, 1.0)
+		if view.plan_county != "" and w.by_id.has(view.plan_county):
+			var target: Vector2 = w.by_id[view.plan_county].seat
+			var d := 0.55 * _settlement_rect(target, z).size.x
+			for corner in 4:
+				var a := (corner + 0.3) * PI * 0.5
+				draw_arc(target, d, a, a + 0.63, 9, Color("2c2520"), 4.0 / z)
+				draw_arc(target, d, a, a + 0.63, 9, Color("d0bc8f"), 2.0 / z)
+		# 用屏幕像素写字。拉近时只写郡, 拉远时只写国家。
+		for item in names:
+			_label(item[0], item[1], 16, z, false)
+		if z < 1.0:
 			for g in _groups():
 				var size := clampf(sqrt(g.area) * 0.11, 18.0, 150.0)
 				size = minf(size, g.width * 0.85 / maxf(1.0, g.text.length()))
-				if size * z < 9.0:
+				if size * z >= 11.0:
+					_label(g.pos, g.text, clampi(roundi(size * z), 15, 44), z, true)
+		_war_marks(z)
+
+	## 底纹随地图移动, 固定格点加小偏移, 不动世界随机数。图块四角都在同一块地上才画。
+	func _terrain(z: float) -> void:
+		var top := view.screen_to_map(Vector2.ZERO)
+		var bottom := view.screen_to_map(get_viewport_rect().size)
+		var alpha := 0.6 if view.mode == MapView.Mode.TERRAIN else 0.28
+		var size := Vector2(21, 13)
+		for y in range(floori(top.y / 43) - 1, ceili(bottom.y / 43) + 1):
+			for x in range(floori(top.x / 54) - 1, ceili(bottom.x / 54) + 1):
+				var n := absi(hash(Vector2i(x, y)))
+				var p := Vector2(x * 54 + n % 27, y * 43 + (n / 27) % 23)
+				var idx := view.pmap.index_at(p)
+				if idx <= 0 or idx > view.world.counties.size():
 					continue
-				_label(font, g.pos + Vector2(0, size * 0.35), g.text, int(size), size * 0.08, alpha)
+				var c := view.world.county_at(idx)
+				if c.is_empty() or p.distance_to(c.seat) < 33.0:
+					continue
+				if view.pmap.index_at(p + size) != idx or view.pmap.index_at(p + Vector2(size.x, 0)) != idx or view.pmap.index_at(p + Vector2(0, size.y)) != idx:
+					continue
+				var tex := MapView.Art.texture("land_" + String(c.terrain))
+				draw_texture_rect(tex, Rect2(p, size), false, Color(1, 1, 1, alpha))
+
+	func _settlement_rect(seat: Vector2, z: float) -> Rect2:
+		var size := Vector2(MapView.Art.SIZE) * clampf(z * 0.55, 1.0, 2.0) / z
+		return Rect2(seat - size * Vector2(0.5, 0.62), size)
 
 	## 打仗的东西: 围城 (塔和进度条)、打仗 (交叉的剑)、军队 (小旗子和人数; 选中的军队画出要走的路)
 	func _war_marks(z: float) -> void:
@@ -498,14 +546,20 @@ class MapOverlay:
 		var by_lord := {}
 		for c in w.counties:
 			if not by_lord.has(c.lord):
-				by_lord[c.lord] = {"sum": Vector2.ZERO, "area": 0.0}
+				by_lord[c.lord] = {"sum": Vector2.ZERO, "area": 0.0, "seats":[]}
+			by_lord[c.lord].seats.append(c.seat)
 			var px := float(c.area_km2)
 			by_lord[c.lord].sum += c.center * px
 			by_lord[c.lord].area += px
 		var out := []
 		for id in by_lord:
 			var p: Person = w.people[id]
-			out.append({"person": p, "pos": by_lord[id].sum / by_lord[id].area, "king": p.realm != ""})
+			var mid: Vector2 = by_lord[id].sum / by_lord[id].area
+			var nearest: Vector2 = by_lord[id].seats[0]
+			for seat in by_lord[id].seats:
+				if mid.distance_squared_to(seat) < mid.distance_squared_to(nearest):
+					nearest = seat
+			out.append({"person": p, "pos": mid, "king": p.realm != "", "seat":nearest})
 		return out
 
 	## 一个纹章 (屏幕上大小不变): 国王画国家的纹章, 上面一顶小王冠; 封臣画家族的纹章
@@ -513,11 +567,13 @@ class MapOverlay:
 		var w := view.world
 		var s := MapView.SHIELD_PX / z
 		var p: Person = sh.person
-		# 放大了领地名字在中间, 纹章画在名字上面; 国家名字还看得见时, 国王的纹章再往上挪, 不压住国家名字
-		var lift := 1.1 if z >= 1.0 else 0.2
-		if sh.king and z < 1.35:
-			lift += 1.3
-		var center: Vector2 = sh.pos - Vector2(0, s * lift)
+		# 纹章放在离领地重心最近的实际聚落旁, 避免遮住任意一郡的名字。
+		var nearest: Vector2 = sh.seat
+		var center := nearest - Vector2(0, s * 0.7)
+		if z >= MapView.DETAIL_ZOOM:
+			s *= 0.83
+			var tile := _settlement_rect(nearest, z)
+			center = Vector2(tile.position.x - s * 0.41, nearest.y - 3.0 / z)
 		var r := Rect2(center - Vector2(s * 0.42, s * 0.5), Vector2(s * 0.84, s))
 		var dim := view.focus_person != "" and view.focus_person != p.id and (w.liege_of(p) == null or w.liege_of(p).id != view.focus_person)
 		if sh.king and w.realms.has(p.realm):
@@ -530,11 +586,14 @@ class MapOverlay:
 		if dim:
 			draw_rect(r.grow(s * 0.05), Color(0.05, 0.05, 0.06, 0.45))
 
-	func _label(font: Font, pos: Vector2, s: String, size: int, outline: float, alpha := 1.0) -> void:
-		var width := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		var p := pos - Vector2(width / 2.0, 0)
-		draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(1, int(outline)), Color(0.96, 0.92, 0.8, 0.75 * alpha))
-		draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.13, 0.1, 0.07, alpha))
+	func _label(pos: Vector2, s: String, size: int, z: float, realm: bool) -> void:
+		var f := Look.font("serif" if realm else "sans")
+		var width := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var p := Vector2(-width / 2, (f.get_ascent(size) - f.get_descent(size)) / 2).round()
+		draw_set_transform(pos, 0.0, Vector2.ONE / z)
+		draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4 if realm else 3, Color("201e19e3"))
+		draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("efe3c9") if realm else Color("e3d9c0"))
+		draw_set_transform(Vector2.ZERO)
 
 	## 按地图模式把领地分组 (国家 / 公国 / 王国 / 帝国), 每组的名字写在中间
 	func _groups() -> Array:
