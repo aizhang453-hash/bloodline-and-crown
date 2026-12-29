@@ -20,8 +20,9 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func show_person(p: Person, day: int) -> void:
+func show_person(p: Person, day: int, armed := false) -> void:
 	var look := p.looks(day)
+	look.armed = armed
 	var zoom := 2 if size.x >= Portrait.W * 2 else 1
 	if person != p or _looks != look or zoom != _scale:
 		person = p

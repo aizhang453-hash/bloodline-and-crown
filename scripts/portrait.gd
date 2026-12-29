@@ -9,13 +9,13 @@ const H := 140
 const RECT := Rect2i(0, 0, W, H)
 const CX := 60.0  # 脸的中线
 
-# ---- 调色板 (9 世纪不列颠、北欧一带常见的样子) ----
-const SKINS := ["f3d9c4", "edcfb6", "e6c3a5", "dcb592", "d1a682", "c49572"]
+# 前六个底色的序号保留给已有的人物。
+const SKINS := ["f3d9c4", "edcfb6", "e6c3a5", "dcb592", "d1a682", "c49572", "b5805a", "986448", "ebbe91", "86543c"]
 const HAIRS := {
 	"black": "2a2522", "dark_brown": "4a3426", "brown": "6b4a30", "auburn": "7e3f22",
 	"red": "a8512a", "blond": "c9a35e", "flaxen": "dcc98f", "fair_grey": "c8c0a8",
 }
-const EYES := {"blue": "4f7fb0", "grey": "7d8a92", "green": "5b8a5a", "hazel": "8a6a3a", "brown": "5a3a24"}
+const EYES := {"blue": "4f7fb0", "grey": "7d8a92", "green": "5b8a5a", "hazel": "8a6a3a", "brown": "5a3a24", "umber": "352421", "chestnut": "78432b"}
 const CLOTH := ["683e38", "415268", "4e5c44", "5f4d39", "554454", "786343", "395452", "686762"]
 const LINEN := "e8e0cc"
 const GOLD := "b29a66"
@@ -40,10 +40,10 @@ static func style(culture: String) -> String:
 	return {"cornish": "welsh", "cumbric": "welsh", "pictish": "gaelic", "danelaw": "norse"}.get(culture, culture)
 
 
-## 随机一套长相基因 (生孩子时以后会从父母那里各拿一半)
+## 生成基础长相。沿用原先的随机抽取次数，外观变化不影响这一局的其他结果。
 static func random_dna(rng: RandomNumberGenerator, culture: String) -> Dictionary:
 	culture = style(culture)
-	return {
+	var g := {
 		"skin": rng.randi_range(1,5) if culture in ["persian","arabic","tabari"] else (rng.randi_range(0, 3) if culture != "gaelic" else rng.randi_range(0, 2)),
 		"hair": _pick(rng, {"black":6,"dark_brown":4,"brown":2} if culture in ["persian","arabic","tabari","oghuz","qarluq","kimek_folk","yenisei","shiwei_folk","han","yamato","sillan","dali","khmer","bohai"] else HAIR_ODDS.get(culture, HAIR_ODDS.anglo_saxon)),
 		"eyes": _pick(rng, EYE_ODDS),
@@ -59,6 +59,53 @@ static func random_dna(rng: RandomNumberGenerator, culture: String) -> Dictionar
 		"cloth": rng.randi_range(0, CLOTH.size() - 1),
 		"seed": rng.randi_range(1, 1 << 30), # 头发丝、胡子茬这些小花纹
 	}
+	g.detail = features(g)
+	_founder(g, culture)
+	return g
+
+
+# 美术用的开局调色和轮廓权重，所有地区共享可选的五官。
+# 历史人物的单独记载随后覆盖。换衣、迁居或改文化都不会再抽。
+static func _founder(g: Dictionary, origin: String) -> void:
+	var i := (int(g.seed) >> 12) & 7
+	var j := (int(g.seed) >> 6) & 7
+	var sculpt := (int(g.seed) >> 23) & 7
+	var face := float(g.face_w)
+	match origin:
+		"persian", "arabic", "tabari":
+			if sculpt < 4:
+				g.detail |= (4 << 18) | (4 << 24)
+			g.skin = [1, 2, 3, 4, 4, 5, 6, 7][i]
+			g.eyes = ["hazel", "brown", "green", "umber", "brown", "umber", "chestnut", "brown"][j]
+		"oghuz", "qarluq", "kimek_folk", "yenisei", "shiwei_folk":
+			if sculpt < 4:
+				g.detail |= (4 << 9)
+				g.face_w = sqrt(face)
+			g.skin = [1, 2, 2, 3, 4, 5, 6, 8][i]
+			g.eyes = ["grey", "brown", "hazel", "umber", "chestnut", "brown", "umber", "brown"][j]
+		"han", "yamato", "sillan", "dali", "khmer", "bohai":
+			if sculpt < 5:
+				g.detail = (int(g.detail) | (4 << 9) | (4 << 12)) & ~(4 << 18)
+				g.face_w = sqrt(face)
+			g.skin = [2, 3, 4, 5, 6, 6, 7, 9][i] if origin == "khmer" else [0, 1, 2, 3, 4, 5, 8, 8][i]
+			g.eyes = ["chestnut", "brown", "umber", "umber", "brown", "umber", "umber", "brown"][j]
+			g.hair = ["black", "dark_brown", "brown", "black", "black", "dark_brown", "black", "black"][(int(g.seed) >> 16) & 7]
+
+
+## 十组各占三位的面部细节。旧人物从原来的纹理种子推算，无须重掷。
+static func features(dna: Dictionary) -> int:
+	return int(dna.get("detail", (int(dna.get("seed", 1)) * 1664525 + 1013904223) & 0x3fffffff))
+
+
+static func inherit_detail(child: Dictionary, father: Dictionary, mother: Dictionary) -> int:
+	var own := features(child)
+	var a := features(father) if not father.is_empty() else own
+	var b := features(mother) if not mother.is_empty() else own
+	var mask := 0
+	for i in 10:
+		if (int(child.seed) >> i) & 1:
+			mask |= 7 << (i * 3)
+	return (a & mask) | (b & ~mask)
 
 
 static func _pick(rng: RandomNumberGenerator, odds: Dictionary) -> String:
@@ -119,8 +166,15 @@ class Painter:
 	var female: bool
 	var age: int
 	var culture: String
+	var folk: String
+	var detail: int
+	var jaw_curve: float
+	var jaw_end: float
+	var cheek: float
 	var rank: String
 	var garb := 0
+	var year := 867
+	var armed := false
 	var beardless := false   # 小时候被阉 (不长胡子)
 	var blind := false       # 被刺瞎 (眼睛画成灰白)
 	var skin: Array
@@ -145,65 +199,37 @@ class Painter:
 		seed = int(dna.get("seed", 1))
 		female = who.get("female", false)
 		age = who.get("age", 30)
-		culture = Portrait.style(who.get("culture", "anglo_saxon"))
+		folk = who.get("culture", "anglo_saxon")
+		culture = Portrait.style(folk)
+		if Cultures.now != null and Cultures.now.all.has(folk):
+			folk = Cultures.now.all[folk].get("line", folk)
+		detail = Portrait.features(dna)
 		rank = who.get("rank", "")
-		garb = who.get("garb", 0)
+		garb = clampi(int(who.get("garb", 0)),0,2)
+		year = int(who.get("year", [867,1200,1350][garb]))
+		armed = age >= 16 and who.get("armed", false)
 		beardless = who.get("beardless", false)
 		blind = who.get("blind", false)
 		var base_skin := Color(Portrait.SKINS[int(dna.skin)])
-		skin = [base_skin.lightened(0.18), base_skin, base_skin.lerp(Color("aa5c44"), 0.28), base_skin.lerp(Color("612e32"), 0.41)]
+		var warm := base_skin.darkened(0.11).lerp(Color("a04732"), 0.14)
+		skin = [base_skin.lightened(0.16), base_skin, warm, base_skin.darkened(0.29).lerp(Color("612e32"), 0.22)]
 		hair = Portrait.tones(_hair_color())
 		var young := clampf((18.0 - age) / 12.0, 0.0, 1.0)  # 小孩头大脸圆
-		rx = 21.5 + float(dna.face_w) * 4.0 - (2.0 if female else 0.0) + young * 1.5
+		jaw_curve = float([2.1, 3.35, 1.42][int(dna.jaw)]) + (feature(1) - 3.5) * 0.095
+		jaw_end = 0.52 + feature(2) * 0.028
+		cheek = (feature(3) - 3.0) * 0.58
+		rx = 20.0 + float(dna.face_w) * 7.0 - (2.0 if female else 0.0) + young * 1.5
 		top = 22.0 + young * 5.0
-		chin = 95.0 - young * 5.0 - (2.0 if female else 0.0)
-		eye_y = int(top + (chin - top) * 0.47)
+		chin = 91.0 + feature(0) - young * 4.0 - (2.0 if female else 0.0)
+		eye_y = int(top + (chin - top) * 0.47) + feature(8) % 3 - 1
 		mouth_y = int(top + (chin - top) * 0.8)
 		mouth_w = 5 + int(dna.mouth)
-		eye_dx = 10 + int(dna.eye_gap)
+		eye_dx = 9 + int(dna.eye_gap) + int(rx >= 22.0) + int(rx >= 25.0)
 		img.fill(Color(0, 0, 0, 0))
 
 	func _torso() -> void:
-		_body()
 		_neck()
-		if rank != "":
-			# 绣领压住颈根，宽度和披风一样，仍保留原来的半身构图。
-			for x in range(47, 73):
-				var d: int = absi(x - 60)
-				var y := 113 - int(d * 0.48)
-				var trim := Color("ca9c51") if rank == "king" and culture == "anglo_saxon" else Color("aa8970")
-				px(x, y - 1, Color("4c3226"))
-				px(x, y, trim if x % 4 != 0 else trim.lightened(0.35))
-				px(x, y + 1, trim.darkened(0.36))
-
-			if garb >= 1 and age >= 16:
-				_mantle()
-
-	## 毛皮披肩、高领和链饰只画在衣料上，不参与头部的摆动。
-	func _mantle() -> void:
-		var fur := Color("bfaf94") if rank == "king" else Color("928273")
-		var wool := cloth_tones(int(dna.cloth) + 3)
-		for x in range(31, 90):
-			var d := absi(x - 60)
-			var y := 119 - int(0.52 * mini(d, 20)) + maxi(0, d - 20) / 2
-			var low := 6 if garb == 2 else 3
-			for i in range(-1, low + 1):
-				var shade := 0.06 * ((x * 13 + i * 3 + seed) % 4) + (0.15 if x > 68 else 0.0)
-				px(x, y + i, fur.darkened(shade) if i >= 0 and i < low else Color("514036"))
-			if garb == 2:
-				if d < 18:
-					for j in range(108 - int(d * 0.14), y - 1):
-						px(x, j, wool[1 if x < 60 else 2] if j > 108 - int(d * 0.14) else fur)
-				var link := y + 11 - int(d * 0.12)
-				px(x, link, Color("493627"))
-				px(x, link - 1, Color("b49a65") if x % 3 else Color("dfcea1"))
-		var clasp := 130 if garb == 2 else 119
-		for i in range(-3, 4):
-			for j in range(-4, 5):
-				var dist := absi(i) + absi(j)
-				if dist <= 4:
-					px(60 + i, clasp + j, Color("48372c") if dist == 4 else (Color("c0a46f") if dist >= 2 else Color("69423e")))
-		px(59, clasp - 1, Color("decaa0"))
+		preload("res://scripts/garb_art.gd").apply(self)
 
 	func _head_base() -> void:
 		_hair_volume()
@@ -234,7 +260,7 @@ class Painter:
 				for dx in range(-5, 5):
 					var x: int = ex + dx * side
 					var light := img.get_pixel(x + offset, y)
-					if y == eye_y - 2 and abs(dx) <= 4:
+					if y == eye_y - 2 and absi(dx) <= 4:
 						light = skin[2] if side > 0 else skin[1].darkened(0.06)
 					px(x, y, light.lerp(Color("803d33"), 0.17))
 		for y in range(eye_y + 2, eye_y + 11):
@@ -249,9 +275,11 @@ class Painter:
 	func _accessories() -> void:
 		if not female and age >= 18 and not beardless:
 			_beard()
-		if female and culture == "norse":
-			_braids()
-		_headwear()
+		if not armed:
+			if female and culture == "norse":
+				_braids()
+			_headwear()
+		preload("res://scripts/headwear_art.gd").apply(self)
 
 	## 身体、后发和没有表情的脸只画一次。胡须和头饰在五官前面，按转向缓存。
 	var back: Image
@@ -291,6 +319,9 @@ class Painter:
 		if x >= 0 and y >= 0 and x < Portrait.W and y < Portrait.H:
 			img.set_pixel(x, y, c)
 
+	func feature(i: int) -> int:
+		return (detail >> (3 * i)) & 7
+
 	func noise(x: int, y: int) -> float:
 		return Portrait.hash01(x, y, seed)
 
@@ -303,8 +334,8 @@ class Painter:
 			var u := (0.5 - t) / 0.5
 			return rx * sqrt(maxf(0.0, 1.0 - u * u))
 		var u := (t - 0.5) / 0.5
-		var power: float = [2.0, 3.2, 1.4][int(dna.jaw)]
-		return rx * (1.0 - pow(u, power) * 0.62)
+		var lift := maxf(0.0, 1.0 - absf(u - 0.23) / 0.23)
+		return rx * (1.0 - pow(u, jaw_curve) * jaw_end) + lift * cheek
 
 	func in_face(x: int, y: int) -> bool:
 		var hw := half_width(y)
@@ -362,89 +393,6 @@ class Painter:
 			var hw := rx + 6.0 - maxf(0.0, (y - chin) * 0.12)
 			for x in range(int(CX - hw), int(CX + hw) + 1):
 				px(x, y, hair_at(x, y).darkened(0.1))
-
-	func _body() -> void:
-		var t := cloth_tones(int(dna.cloth))
-		for y in range(104, Portrait.H):
-			var hw := 20.0 + 38.0 * pow((y - 103) / 37.0, 0.55)
-			for x in range(int(CX - hw), int(CX + hw) + 1):
-				var nx := (x + 0.5 - CX) / hw
-				var k := 1 if nx < 0.35 else (2 if nx < 0.75 else 3)
-				if nx < -0.7:
-					k = 0
-				if y > 109:
-					var d := x - int(CX) + (y - 111) / 3
-					if d in [-16, -15, 5, 6] or (d == -14 and y > 121):
-						k = mini(3, k + 1)
-					elif d == -17 or d == 4:
-						k = maxi(0, k - 1)
-					if x < 39 and y > 126 and x + int((y - 120) * 0.6) < 42:
-						k = mini(3, k + 1)
-				px(x, y, t[k])
-		# 领口 (圆领), 国王和贵族领口有绣花边
-		for x in range(int(CX) - 12, int(CX) + 13):
-			var dx := x + 0.5 - CX
-			var y := 104 + int(dx * dx / 26.0)
-			px(x, y, t[3])
-			if rank != "":
-				var band := Color(Portrait.GOLD) if rank == "king" else Color(Portrait.CLOTH[(int(dna.cloth) + 5) % Portrait.CLOTH.size()]).lightened(0.2)
-				px(x, y + 1, band)
-				px(x, y + 2, band.darkened(0.25) if (x % 3) == 0 else band)
-				px(x, y + 3, band.darkened(0.3))
-		# 斗篷搭在一边肩膀上
-		if rank != "":
-			var ct := cloth_tones(int(dna.cloth) + 3)
-			for y in range(106, Portrait.H):
-				var x0 := int(CX + 10 + (y - 106) * 0.4)
-				var x1 := int(CX + 24 + (y - 106) * 1.05)
-				for x in range(x0, x1 + 1):
-					var k := 1 if x < x0 + 6 else 2
-					var fold := x - x0 - (y - 106) / 2
-					if fold in [3, 4, 5] or x > x1 - 2:
-						k = 3
-					elif fold == 2 or x == x0 + 2:
-						k = 0
-					elif fold >= 0 and fold < 10:
-						k = 1
-					px(x, y, ct[k])
-				px(x0, y, ct[3])
-				if rank == "king":
-					px(x0 + 1, y, Color("a07638"))
-					px(x0 + 2, y, Color("d1a858") if y % 5 < 3 else Color("8a5e30"))
-			_brooch(int(CX) + 16, 113)
-
-	## 胸针按地区分别画圆盘和开口环
-	func _brooch(bx: int, by: int) -> void:
-		var gold := Portrait.tones(Color(Portrait.GOLD))
-		if culture != "anglo_saxon":
-			for a in range(0, 360, 15):
-				if a > 60 and a < 120:
-					continue  # 圆环下面有个开口
-				var r := deg_to_rad(a)
-				px(bx + int(round(cos(r) * 4.0)), by + int(round(sin(r) * 4.0)), gold[1] if a > 180 else gold[2])
-			for k in range(-6, 7):
-				px(bx + int(k * 0.5), by - k, gold[0] if k < 0 else gold[2])
-			return
-		if rank == "king":
-			for i in 8:
-				var t := PI * i / 4.0
-				var dx := roundi(4 * cos(t))
-				var dy := roundi(4 * sin(t))
-				px(bx + dx, by + dy, Color("f4cc71"))
-				px(bx + dx, by + dy + 1, Color("76472a"))
-		for y in range(-4,5):
-			for x in range(-4,5):
-				var d := x * x + y * y
-				if d > 18:
-					continue
-				var tone := Color("b7b6ae") if x+y < 2 else Color("848483")
-				if d > 12:
-					tone = Color("e3e0ca") if x+y < -1 else Color("635d51")
-				elif d in [0, 2, 9]:
-					tone = Color("534f4c")
-				elif d == 4:
-					tone = Color("fff5d8")
-				px(bx + x, by + y, tone)
 
 	func _neck() -> void:
 		var hw := 10.0  # 转头时，头巾内侧仍能遮住颈边
@@ -541,56 +489,58 @@ class Painter:
 
 	func _eyes() -> void:
 		var iris := Color(Portrait.EYES[dna.eyes]) if not blind else Color("b9b4ab")
-		var lid: Color = skin[1].lerp(Color("28161c"), 0.79)
-		var white := Color("ece6dc")
-		for side in [-1, 1]:
-			var ex: int = int(CX) + side * eye_dx
-			var y := eye_y
-			if blink == 2:
-				for dx in range(-3, 4):
-					var arc := 0 if abs(dx) == 3 else 1
-					px(ex+dx, y+arc-1, skin[2])
-					px(ex+dx, y+arc, lid)
-				if female:
-					px(ex + 4 * side, y-1, lid)
-				continue
-			if blink == 1:
-				for dx in range(-3, 4):
-					px(ex+dx, y, lid)
-					if absi(dx) < 3:
-						px(ex+dx, y+1, (iris.darkened(0.55) if absi(dx-gaze) <= 1 else white.darkened(0.13)))
-						px(ex+dx, y+2, skin[2])
-				if female:
-					px(ex + 4 * side, y - 1, lid)
-				continue
-			for dx in range(-3, 4):
-				px(ex + dx, y - 1, lid)  # 上眼皮
-			px(ex + 3 * side, y, lid)
-			for dx in range(-2, 3):
-				px(ex + dx, y, white if side < 0 or dx < 1 else white.darkened(0.12))
-				px(ex + dx, y + 1, white.darkened(0.08))
-			for dx in range(-1, 2):
-				px(ex + gaze + dx, y, iris)
-				px(ex + gaze + dx, y + 1, iris.darkened(0.2))
-			px(ex + gaze, y, iris.darkened(0.76))
-			px(ex + gaze, y + 1, iris.darkened(0.43))     # 瞳孔
-			px(ex + gaze - 1, y, Color("fff4d5") if not blind else iris)  # 亮点
-			for dx in range(-2, 3):
-				px(ex + dx, y + 2, skin[2])  # 下眼皮
-			if female:
-				px(ex + 4 * side, y - 2, lid)  # 睫毛
-				px(ex + 4 * side, y - 1, lid)
+		var lid: Color = skin[1].lerp(Color("28161c"), 0.82)
+		var white := Color("eee2cf")
+		var wide := 4 + int(feature(4) > 5 and rx >= 22.0)
+		var rise := 1 if feature(5) < 2 else (-1 if feature(5) > 4 else 0)
+		var tall := feature(4) in [0, 3, 6]
+		for side: int in [-1, 1]:
+			var ex := int(CX) + side * eye_dx
+			for k in range(-wide, wide + 1):
+				var dx := side * k
+				var x := ex + dx
+				var y := eye_y + (rise if k >= wide - 1 else 0)
+				var end := absi(k) == wide
+				if blink == 2:
+					var arc := y if end else y + 1
+					px(x, arc - 1, skin[2])
+					px(x, arc, lid)
+					continue
+				var upper := y - 1 if blink == 0 else y
+				if blink == 0 and tall and absi(k) < wide - 1:
+					upper -= 1
+				if end:
+					px(x, upper + int(k < 0), lid)
+					if k > 0 and female:
+						px(x + side, upper - 1, lid)
+					continue
+				if blink == 0 and feature(5) % 2 == 0:
+					px(x, upper - 2, skin[3] if k > 0 else skin[2])
+				px(x, upper, lid)
+				var lower := eye_y + 1 + int(blink == 0 and absi(k) <= 2)
+				if blink == 0 and absi(k) == wide - 1:
+					lower = maxi(upper + 1, y)
+				for row in range(upper + 1, lower + 1):
+					var c := white.darkened(0.12 if row == lower else 0.0)
+					if absi(dx - gaze) <= 1:
+						c = iris.darkened(0.19 if row == lower else 0.0)
+						if not blind and dx == gaze and row < lower:
+							c = iris.darkened(0.67)
+						elif not blind and row == eye_y and dx == gaze - 1 and blink == 0:
+							c = Color("fff2cc")
+					px(x, row, c)
+				px(x, lower + 1, skin[3] if k >= wide - 2 else skin[2])
 
 	func _brows() -> void:
 		var c: Color = hair[3] if age < 55 else hair[2]
 		var arch: float = [1.0, 2.0, 0.0][int(dna.brow_arch)]
-		var thick := 1 if female else (3 if int(dna.brows) == 1 else 2)
+		var thick := (1 if female else 2) + int(dna.brows)
 		for side in [-1, 1]:
 			var ex: int = int(CX) + side * eye_dx
 			for k in range(-5, 6):
 				var u := k / 5.0
 				var lift := brow if side < 0 else mini(brow, 1)
-				var y := eye_y - 5 - lift - roundi(arch * (1.0 - u * u))
+				var y := eye_y - 5 - int(feature(8) / 3.0) - lift - roundi(arch * (1.0 - u * u))
 				if k * side < -3:
 					y += 1
 				if brow < 0:
@@ -603,7 +553,7 @@ class Painter:
 	func _nose() -> void:
 		var x := int(CX)
 		var top_y := eye_y + 1
-		var tip := eye_y + 12
+		var tip := mini(mouth_y - 6, eye_y + 10 + int(feature(6) / 2.0))
 		var shade: Color = skin[2]
 		match int(dna.nose):
 			0:  # 直
@@ -634,11 +584,12 @@ class Painter:
 				return
 		# 鼻尖、鼻翼、鼻孔
 		px(x, tip - 1, skin[0])
-		px(x - 3, tip, skin[2])
-		px(x + 3, tip, skin[3])
-		px(x - 2, tip + 1, skin[3])
-		px(x + 2, tip + 1, skin[3])
-		for k in range(-1, 2):
+		var wing := 2 + feature(7) % 3
+		px(x - wing, tip, skin[2])
+		px(x + wing, tip, skin[3])
+		px(x - wing + 1, tip + 1, skin[3])
+		px(x + wing - 1, tip + 1, skin[3])
+		for k in range(2 - wing, wing - 1):
 			px(x + k, tip + 1, skin[2])
 
 	func _mouth() -> void:
@@ -650,10 +601,18 @@ class Painter:
 		for k in range(-w + 1, w):
 			px(x + k, y - 1, skin[2])  # 上嘴唇
 			px(x + k, y, line)         # 嘴缝
-		px(x - w, y + 1 - soften, line)
-		px(x + w, y + 1 - soften, line)
+		var corner := y + int(feature(9) % 2 == 0) - soften
+		px(x - w, corner, line)
+		px(x + w, corner, line)
+		if feature(9) > 4:
+			for k in range(-w + 2, w - 1):
+				px(x + k, y - 1, lip.darkened(0.16))
+				if absi(k) in [1, 2]:
+					px(x + k, y - 2, lip)
 		for k in range(-w + 2, w - 1):
 			px(x + k, y + 1, lip.lightened(0.12) if absf(k) < 2 else lip)  # 下嘴唇
+		if feature(9) < 2:
+			return
 		for k in range(-w + 3, w - 2):
 			px(x + k, y + 2, lip.darkened(0.1))
 			px(x + k, y + 3, skin[2])  # 下嘴唇底下的阴影
@@ -690,10 +649,29 @@ class Painter:
 				kind = ["moustache", "short", "moustache", "short"][int(dna.style)]
 			"norse", "norse_gael":
 				kind = ["full", "forked", "full", "short"][int(dna.style)]
+			"han", "yamato", "sillan", "bohai", "dali", "khmer":
+				kind = ["slender", "tuft", "short", "shaved"][int(dna.style)]
+			"persian", "arabic", "tabari":
+				kind = ["full", "short", "tuft", "full"][int(dna.style)]
+			"oghuz", "qarluq", "shiwei_folk", "kimek_folk", "yenisei":
+				kind = ["slender", "tuft", "forked", "moustache"][int(dna.style)]
 			_:
 				kind = ["moustache", "full", "short", "moustache"][int(dna.style)]
-		if age < 21:
-			return  # 二十岁以下先不留胡子
+		if age < 21 or kind == "shaved":
+			return
+		if kind in ["slender", "tuft"]:
+			for side: int in [-1, 1]:
+				for k in range(1, mouth_w + 6):
+					var x := x0 + k * side
+					var y := mouth_y - 4 + int(k * 0.26) + maxi(0, k - mouth_w)
+					px(x, y, beard_at(x, y))
+					px(x, y + 1, hair[2])
+			if kind == "tuft":
+				for y in range(mouth_y + 5, int(chin) + 9):
+					var w := mini(6, mini(y - mouth_y - 2, int(chin) + 9 - y))
+					for x in range(x0 - w, x0 + w):
+						px(x, y, beard_at(x, y))
+			return
 		# 八字胡: 盖住上嘴唇; 盎格鲁-撒克逊人的两头垂下来
 		var mw := mouth_w + 2
 		for y in range(mouth_y - 4, mouth_y):
@@ -743,6 +721,8 @@ class Painter:
 				px(bx + k, 133, Color(Portrait.CLOTH[int(dna.cloth)]))  # 辫子尾巴扎的布条
 
 	func _headwear() -> void:
+		if not armed and not female and age >= 16 and culture in ["han","sillan","khmer"]:
+			return
 		var line := int(top + (chin - top) * 0.15)
 		if not female and culture in ["han","yamato","sillan","dali","khmer","bohai"] and age>=14:
 			var shade:=Color("333337") if culture!="khmer" else Color("977541")

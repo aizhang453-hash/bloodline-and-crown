@@ -79,6 +79,11 @@ func _process(delta: float) -> void:
 			hud.refresh_grand()
 		if hud.window.get("book","")=="service" and not world.service.camp(hud.me()).is_empty():
 			hud.refresh_campaign()
+		if hud.window.get("kind", "") == "army" and int(hud.window.tab) == 0:
+			var page := int(hud.window.page)
+			hud._open_window("army", 0)
+			hud.window.page = mini(page, hud._win_pages() - 1)
+			hud._make_window_spots()
 		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty():
 			map.overlay.queue_redraw()  # 军队在走
 		var ym: Array = GameDate.from_day(clock.day)
@@ -89,6 +94,8 @@ func _process(delta: float) -> void:
 			hud.refresh_grand()
 			hud.refresh_campaign()
 			hud.refresh_wards()
+			hud.refresh_exchange()
+			Hud.PartitionPanel.refresh(hud)
 		var half: int = int(ym[0]) * 2 + (1 if int(ym[1]) >= 7 else 0)
 		if half != _year:
 			var new_year: bool = int(ym[0]) != _year / 2
@@ -144,6 +151,11 @@ func handle_events(events: Array) -> void:
 				_show_grand(world.activities.by_id(e.id))
 			"bond_letter":
 				_show_letter(e.letter)
+			"funeral_friend":
+				_show_funeral_friend(e.dead)
+			"choose_pupil":
+				clock.paused = true
+				hud._open_window("campaign",1,{"book":"memory","detail":e.dead})
 			"frontier":
 				hud.notify("英格兰之争    %s" % e.text)
 				hud.refresh_frontier()
@@ -160,6 +172,7 @@ func handle_events(events: Array) -> void:
 			"vassal_succession":
 				if hud.player_id != "" and e.dead == hud.player_id:
 					clock.paused = true
+					hud.close_window()
 					hud.set_player(e.heir)
 					hud.show_popup({"kind": "vassal_succession", "event": e})
 				elif _in_my_realm(e.realm):
@@ -203,6 +216,7 @@ func handle_events(events: Array) -> void:
 					if e.type == "extinct":
 						hud.show_popup({"kind": "game_over", "event": e})
 					else:
+						hud.close_window()
 						hud.set_player(e.heir)
 						hud.show_popup({"kind": "succession", "event": e})
 				else:
@@ -455,7 +469,8 @@ func _on_war_event(e: Dictionary) -> bool:
 			hud.notify("一支很大的夏季大军渡海来到%s, %s多了 %d 人" % [where if where != "" else "英格兰", world.realm_name(e.realm) if world.realms.has(e.realm) else "维京人", e.men])
 		"army_lost":
 			if e.owner == me:
-				hud.notify("你的军队在%s走散了 (在敌人地上掉了太多兵)" % world.by_id[e.loc].name)
+				var reason := "断粮" if e.get("cause", "") == "famine" else "深入敌境"
+				hud.notify("你的军队因%s在%s走散了" % [reason, world.by_id[e.loc].name])
 	return false
 
 
@@ -989,6 +1004,13 @@ func _show_grand(a: Dictionary) -> void:
 		hud.show_popup({"kind": "story", "story": st})
 
 
+func _show_funeral_friend(dead: String) -> void:
+	var st := world.memory.story(dead)
+	if not st.is_empty():
+		clock.paused = true
+		hud.show_popup({"kind":"story","story":st})
+
+
 func _show_letter(x: Dictionary) -> void:
 	var st := world.bonds.story(x)
 	if not st.is_empty():
@@ -1024,11 +1046,17 @@ func load_game(path: String) -> void:
 		_show_ward(entry)
 	for x in w.bonds.letters:
 		_show_letter(x)
+	for dead in w.memory.s.friends:
+		if w.memory.s.friends[dead].stage == "waiting":
+			_show_funeral_friend(dead)
 	for a in w.activities.list:
 		if a.has("prompt"):
 			_show_grand(a)
 	if w.finished():
 		hud.show_ending()
+	elif w.lineage.has("choice"):
+		w.lineage.choice.browse = true
+		Hud.LineagePanel.resume(hud)
 	hud.toast("读了存档: %s (%s)" % [d.get("label", ""), GameDate.text(c.day)])
 
 
@@ -1057,8 +1085,10 @@ func _on_army_clicked(id: int) -> void:
 		return
 	if a.owner == hud.player_id:
 		map.selected_army = id
+		if hud.window.get("kind", "") == "army" and int(hud.window.tab) == 0:
+			hud._open_window("army", 0)
 		map.overlay.queue_redraw()
-		hud.toast("选中了你的军队 (%d 人): 右键点一块地, 军队就走过去" % int(world.warfare.soldiers(a)))
+		hud.toast("已选中 %d 人，右键行军，Shift 加右键设途经地" % int(world.warfare.soldiers(a)))
 	else:
 		hud.show_person(a.owner)
 
@@ -1072,7 +1102,9 @@ func _on_county_right_clicked(index: int) -> void:
 	if index == 0:
 		hud.toast("那里是海 (要坐船就右键点对岸靠海的地)")
 		return
-	var r := world.warfare.order_move(a, world.county_at(index).id)
+	var r := Hud.FieldPanel.order(map, a, world.county_at(index).id)
+	if hud.window.get("kind", "") == "army" and int(hud.window.tab) == 0:
+		hud._open_window("army", 0)
 	hud.toast(r.text)
 	map.overlay.queue_redraw()
 

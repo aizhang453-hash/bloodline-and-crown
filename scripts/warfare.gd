@@ -4,6 +4,8 @@ extends RefCounted
 ## 一方是「人」: 国王带着他的国家; 造反的封臣带着他自己的地。军队、战争都是字典, 存档方便。
 ## 时间每过一天 daily 一次 (行军、打仗、围城、电脑带兵), 每个月 monthly 一次 (养兵、补兵、战争分数、电脑宣战谈和、史料里的仗)。
 
+const Supply := preload("res://scripts/field_supplies.gd")
+
 var w: World
 var raids: Raids
 var armies := {}          # 编号 -> {id, owner, commander, levy, special, full, loc, path, leg, leg_days, sea, gather, retreat, landed, battle}
@@ -330,9 +332,12 @@ func might(a: Dictionary) -> float:
 
 ## 能带出去多少人 (给界面写的)
 func headcount(p: Person) -> int:
-	var a := army_of(p.id)
-	if not a.is_empty():
-		return int(soldiers(a))
+	var field := armies_of(p.id)
+	if not field.is_empty():
+		var total := 0.0
+		for a in field:
+			total += soldiers(a)
+		return int(total + 0.000001)
 	var lv := levy_of(p)
 	return int(lv.levy + lv.special + w.troops.men_with({"owner": p.id}))
 
@@ -415,6 +420,8 @@ func raise(p: Person, day: int) -> Dictionary:
 	var a := {"id": next_id, "owner": p.id, "commander": "", "levy": lv.levy, "special": lv.special, "full": lv.full,
 			"loc": loc, "path": [], "leg": 0.0, "leg_days": 0.0, "sea": false,
 			"gather": War.GATHER_DAYS + mini(12, size / 3), "retreat": 0, "landed": -100, "battle": -1}
+	if Supply.enabled(w):
+		a.rations = Supply.RATIONS
 	if _pools.has(p.id):
 		a.pool = _pools[p.id].duplicate()  # 几个人的兵合成的
 	next_id += 1
@@ -434,47 +441,182 @@ func upkeep(a: Dictionary) -> float:
 	return (0.5 if a.has("raid") else 1.0) * a.levy / 1000.0 * War.UPKEEP_PER_1000 * maxf(0.5, k) * (1.0 - fear)
 
 
-func can_disband(a: Dictionary) -> String:
-	if int(a.battle) != -1:
-		return "正在打仗, 不能解散"
-	if a.has("raid") and (int(a.raid.need) > 0 or int(a.raid.loot) > 0 or not raids.home(w.people[a.owner], w.by_id[a.loc])):
-		return "劫掠队要先回国"
-	if _enemy_army_at(a.owner, a.loc):
-		return "敌人就在这里, 不能解散"
+## 一名领主只征召一次。常备兵、骑士、雇佣兵和攻城器械归主力，分队从农民兵与特殊兵中抽调。
+func armies_of(pid: String) -> Array:
+	return armies.values().filter(func(a: Dictionary) -> bool: return a.owner == pid)
+
+
+func active(a: Dictionary) -> bool:
+	return a.has("id") and is_same(armies.get(a.id), a)
+
+
+func formation_problem(a: Dictionary) -> String:
+	if not active(a):
+		return "这支军队已撤销"
+	if int(a.battle) != -1 or int(a.retreat) > 0:
+		return "正在交战或撤退"
+	if int(a.gather) > 0:
+		return "先等军队集结"
+	if not a.path.is_empty():
+		return "先停下行军"
+	if a.has("raid") or a.has("pool") or is_rebel(a.owner):
+		return "劫掠队和起义军须整队行动"
 	return ""
 
 
-## 解散: 剩下的兵回家 (下次征兵按剩下的几成算, 每月补一成); 不用养的兵回到国家
+func split_size(a: Dictionary, besiege: bool) -> int:
+	var available := floori(a.levy + a.special)
+	if besiege:
+		# 以当前城墙和剩余进度估算，不预支攻城器械、逃兵或疫病带来的提速。
+		var c: Dictionary = w.by_id[a.loc]
+		var remaining := siege_needed(c) - float(sieges.get(a.loc, {}).get("progress", 0.0))
+		var days := maxi(1, ceili(remaining / War.SIEGE_DAILY))
+		var keep := pow(1.0 - War.ATTRITION_SIEGE, ceili(days / 28.0))
+		var guards := float(c.garrison) / keep
+		if Supply.enabled(w):
+			var cap := int(Supply.district(w, c, w.today).cap)
+			if not sieges.has(a.loc):
+				cap = maxi(1, roundi(cap * 0.7))
+			var stock := Supply.stock(a)
+			var ordinary := maxi(0, days - floori(stock / 0.4))
+			var with_food := guards / pow(1.0 - Supply.STARVATION, ordinary)
+			# 单独留下的守军也超出当地供给时，以每天吃一份随军粮作保守估算。
+			var shortage := maxi(0, days - floori(stock)) if floori(with_food) + 1 > cap else ordinary
+			guards /= pow(1.0 - Supply.STARVATION, shortage)
+		return floori(guards) + 1
+	return mini(available, floori(soldiers(a) / 2.0))
+
+
+func split_problem(a: Dictionary, besiege := false) -> String:
+	var why := formation_problem(a)
+	if why != "":
+		return why
+	if besiege and not hostile(a.owner, controller(w.by_id[a.loc])):
+		return "只能在敌方控制的领地留兵围城"
+	var number := split_size(a, besiege)
+	var available := mini(floori(a.levy + a.special), floori(soldiers(a) - 1.0))
+	if besiege and number > available:
+		return "预计需留 %d 人，可分出 %d 人" % [number, maxi(0, available)]
+	if number < 1 or soldiers(a) - number < 1.0:
+		return "没有可分出的兵"
+	return ""
+
+
+func split(a: Dictionary, besiege := false) -> Dictionary:
+	var why := split_problem(a, besiege)
+	if why != "":
+		return {"ok":false, "text":why}
+	var number := split_size(a, besiege)
+	var part := a.duplicate()
+	var fraction := number / float(a.levy + a.special)
+	part.id = next_id
+	next_id += 1
+	part.detached = true
+	part.commander = ""
+	part.path = []
+	part.leg = 0.0
+	part.leg_days = 0.0
+	part.sea = false
+	for key in ["full", "levy", "special"]:
+		part[key] = float(a[key]) * fraction
+		a[key] -= part[key]
+	armies[part.id] = part
+	var available := commander_candidates(w.people[a.owner], int(part.id))
+	if not available.is_empty():
+		part.commander = available[0].id
+	return {"ok":true, "id":part.id, "text":("留下 %d 人围城" if besiege else "分出 %d 人，可单独行军") % number}
+
+
+func merge_problem(a: Dictionary, other: Dictionary) -> String:
+	if a == other or a.get("owner") != other.get("owner"):
+		return "只能合并自己的两支军队"
+	if a.get("loc") != other.get("loc"):
+		return "两军尚未到达同一地"
+	var why := formation_problem(a)
+	return why if why != "" else formation_problem(other)
+
+
+func merge(a: Dictionary, other: Dictionary) -> Dictionary:
+	var why := merge_problem(a, other)
+	if why != "":
+		return {"ok":false, "text":why}
+	# 保留主力的编号，或两支分队中先选中的一支。
+	var keep := other if a.get("detached", false) and not other.get("detached", false) else a
+	var away := other if is_same(keep, a) else a
+	var total := soldiers(keep) + soldiers(away)
+	if Supply.enabled(w):
+		keep.rations = (Supply.stock(keep) * soldiers(keep) + Supply.stock(away) * soldiers(away)) / total
+	for key in ["full", "levy", "special"]:
+		keep[key] += away[key]
+	keep.landed = maxi(int(keep.landed), int(away.landed))
+	if keep.commander == "":
+		keep.commander = away.commander
+	armies.erase(away.id)
+	return {"ok":true, "id":keep.id, "text":"两军会师，共 %d 人" % int(total)}
+
+
+func can_disband(a: Dictionary) -> String:
+	if not active(a):
+		return "军队已解散"
+	for unit in armies_of(a.owner):
+		if int(unit.battle) != -1:
+			return "有部队正在交战"
+		if unit.has("raid") and (int(unit.raid.need) > 0 or int(unit.raid.loot) > 0 or not raids.home(w.people[unit.owner], w.by_id[unit.loc])):
+			return "劫掠队要先回国"
+		if _enemy_army_at(unit.owner, unit.loc):
+			return "敌军在旁，无法解散"
+	return ""
+
+
+## 同批征召的军队一并回乡。归乡比例用所有分队的总人数算，避免用小分队覆盖全军战损。
 func disband(a: Dictionary) -> Dictionary:
 	var why := can_disband(a)
 	if why != "":
-		return {"ok": false, "text": why}
+		return {"ok":false, "text":why}
 	var p: Person = w.people[a.owner]
-	if a.full > 0.0:
+	var total := 0.0
+	var full := 0.0
+	var levy := 0.0
+	var special := 0.0
+	for unit in armies_of(p.id):
+		total += soldiers(unit)
+		levy += unit.levy
+		full += unit.full
+		special += unit.special
+		armies.erase(unit.id)
+	if full > 0.0:
 		for id in a.get("pool", [p.id]):
-			w.people[id].levy_ratio = clampf(a.levy / a.full, 0.0, 1.0)
+			w.people[id].levy_ratio = clampf(levy / full, 0.0, 1.0)
 	if p.realm != "" and w.realms.has(p.realm):
-		w.realms[p.realm].special = int(a.special)
-	armies.erase(a.id)
-	return {"ok": true, "text": "解散了军队 (%d 人回家)" % int(soldiers(a))}
+		w.realms[p.realm].special = int(special + 0.000001)
+	return {"ok": true, "text": "军队解散，%d 人回家" % int(total + 0.000001)}
 
 
-## 军队没了 (全军覆没、走光了): 农民兵都没了, 要从头慢慢补; 不用养的兵也没了
+## 分队覆灭不清空别处的常备军。战死的农民兵还应计入征召基数。
 func _destroy(a: Dictionary) -> void:
+	if not active(a):
+		return
 	armies.erase(a.id)
 	w.troops.wipe(a)
+	var rest := army_of(a.owner)
+	if not rest.is_empty():
+		rest.full += a.full
+		rest.erase("detached")
+		return
 	for id in a.get("pool", [a.owner]):
 		if w.people.has(id):
 			w.people[id].levy_ratio = 0.0
 
 
 ## 能带兵的人: 他自己、家里的成年男人、封臣、住在他那里的人 (没在带别的兵的), 军事好的在前
-func commander_candidates(p: Person) -> Array:
+func commander_candidates(p: Person, army_id := -1) -> Array:
+	if army_id == -1:
+		army_id = int(army_of(p.id).get("id", -1))
 	var day := w.today
 	var realm := w.realm_of_person(p)
 	var busy := {}
 	for a in armies.values():
-		if a.owner != p.id and a.commander != "":
+		if a.id != army_id and a.commander != "":
 			busy[a.commander] = true
 	var list := []
 	var add := func(q: Person) -> void:
@@ -499,7 +641,11 @@ func can_command(q: Person, day: int, owner: Person) -> bool:
 
 
 func set_commander(a: Dictionary, q: Person) -> Dictionary:
-	if not can_command(q, w.today, w.people[a.owner]):
+	if not active(a):
+		return {"ok":false, "text":"这支军队已撤销"}
+	if int(a.battle) != -1 or int(a.retreat) > 0:
+		return {"ok":false, "text":"交战或撤退期间不能换将"}
+	if not commander_candidates(w.people[a.owner], int(a.id)).has(q):
 		return {"ok": false, "text": "%s带不了兵" % q.name}
 	a.commander = q.id
 	return {"ok": true, "text": "%s带兵 (军事 %d)" % [q.name, q.skill("martial", w.today)]}
@@ -511,35 +657,41 @@ func embark_fee(a: Dictionary) -> float:
 
 
 ## 地图悬停和正式下令共用路线。只读，不改路径，不收船费。
-func march_plan(a: Dictionary, to: String) -> Dictionary:
+func march_plan(a: Dictionary, to: String, via: Array = []) -> Dictionary:
+	if not w.by_id.has(to):
+		return {}
 	var start: String = a.loc
 	var path := []
 	var leg := 0.0
-	if not a.path.is_empty() and a.leg > a.leg_days / 2.0:
+	# 已起航或已走过一半的路段先走完。重选目标不会重复收费或倒退。
+	if not a.path.is_empty() and a.leg > 0.0 and (a.sea or a.leg > a.leg_days / 2.0):
 		path.append(a.path[0])
 		start = a.path[0][0]
 		leg = a.leg
 	var land := 1.0 + army_mod(a, "march")
 	var sea := 1.0 + army_mod(a, "sail") + w.land.total(w.people.get(a.owner), "sail")
-	for e in route(start, to, a.has("raid") and not a.raid.sea):
-		path.append([e[0], e[1] / (sea if e[2] else land), e[2]])
-	if start != to and (path.is_empty() or path.back()[0] != to):
-		return {}
-	var days := 0
-	var ships := 0
-	var paid := 0
-	for i in path.size():
-		var edge: Array = path[i]
-		# 每日只结算一段，抵达当天剩余的时间不会挪到下一段。
-		days += maxi(1, ceili(float(edge[1]) - (leg if i == 0 else 0.0)))
-		if edge[2]:
-			ships += 1
-			if i == 0 and leg > 0.0:
-				paid = 1
-	return {"path": path, "leg": leg, "days": days, "ships": ships, "fare": (ships - paid) * embark_fee(a)}
+	for stop in via + [to]:
+		if not w.by_id.has(stop):
+			return {}
+		if start == stop:
+			continue
+		var edges := route(start, stop, a.has("raid") and not a.raid.sea)
+		if edges.is_empty():
+			return {}
+		for e in edges:
+			path.append([e[0], e[1] / (sea if e[2] else land), e[2]])
+		start = stop
+	if not path.is_empty() and not a.path.is_empty() and a.leg > 0.0 and a.path[0][0] == path[0][0]:
+		path[0] = a.path[0]
+		leg = a.leg
+	return Supply.forecast(w, a, path, leg)
 
 
-func order_move(a: Dictionary, to: String) -> Dictionary:
+func order_move(a: Dictionary, to: String, via: Array = []) -> Dictionary:
+	if not active(a):
+		return {"ok":false, "text":"这支军队已撤销"}
+	if not via.is_empty() and a.has("raid"):
+		return {"ok":false, "text":"劫掠队只能直达目标"}
 	if int(a.battle) != -1:
 		return {"ok": false, "text": "正在打仗, 走不了"}
 	if int(a.retreat) > 0:
@@ -550,7 +702,7 @@ func order_move(a: Dictionary, to: String) -> Dictionary:
 		var why := raids.target_problem(a, w.by_id[to])
 		if why != "":
 			return {"ok": false, "text": why}
-	var plan := march_plan(a, to)
+	var plan := march_plan(a, to, via)
 	if plan.is_empty():
 		return {"ok": false, "text": "走不到那里"}
 	if a.has("raid"):
@@ -558,6 +710,8 @@ func order_move(a: Dictionary, to: String) -> Dictionary:
 	a.leg = plan.leg
 	a.path = plan.path
 	if a.path.is_empty():
+		a.sea = false
+		a.leg_days = 0.0
 		return {"ok": true, "text": "停在这里"}
 	a.leg_days = a.path[0][1]
 	a.sea = a.path[0][2]
@@ -584,6 +738,7 @@ func daily(day: int, events: Array) -> void:
 	for bid in battles.keys():
 		if battles.has(bid):
 			_battle_day(battles[bid], day, events)
+	Supply.daily(w, day, events)
 	for id in armies.keys():
 		if armies.has(id):
 			_move_day(armies[id], day, events)
@@ -634,16 +789,22 @@ func _move_day(a: Dictionary, day: int, events: Array) -> void:
 
 
 ## 在敌人的地上往前走 (不挨着自己人的地): 掉 5% 的兵, 最少 100
+func crossing_loss(a: Dictionary, source: Dictionary, here: Dictionary, men: float) -> float:
+	if not (hostile(a.owner, controller(source)) and hostile(a.owner, controller(here))):
+		return 0.0
+	for n in here.neighbors:
+		if friendly(a.owner, controller(w.by_id[n])):
+			return 0.0
+	return minf(men, maxf(100.0, men * War.ATTRITION_MOVE) * (1.0 - minf(0.75, army_mod(a, "supply"))))
+
+
 func _attrition(a: Dictionary, from: String, events: Array, day: int) -> void:
 	if int(a.retreat) > 0:
 		return
-	var here: Dictionary = w.by_id[a.loc]
-	if not (hostile(a.owner, controller(w.by_id[from])) and hostile(a.owner, controller(here))):
+	var loss := crossing_loss(a, w.by_id[from], w.by_id[a.loc], soldiers(a))
+	if loss <= 0.0:
 		return
-	for n in here.neighbors:
-		if friendly(a.owner, controller(w.by_id[n])):
-			return
-	_lose(a, maxf(100.0, soldiers(a) * War.ATTRITION_MOVE) * (1.0 - minf(0.75, army_mod(a, "supply"))))
+	_lose(a, loss)
 	if soldiers(a) < 1.0:
 		events.append({"type": "army_lost", "owner": a.owner, "loc": a.loc, "day": day})
 		_destroy(a)
@@ -749,7 +910,15 @@ func advantage_parts(list: Array, day: int, moved_in: bool) -> Dictionary:
 	var gathering := false
 	var debt := false
 	var landed := false
+	var hungry := 0.0
+	var counted := 0.0
 	for a in list:
+		# 战前只比较统帅时还没有征兵记录。
+		if a.has("levy") and Supply.enabled(w):
+			var n := soldiers(a)
+			counted += n
+			if Supply.stock(a) <= 0.0:
+				hungry += n
 		if a.commander != "" and w.people.has(a.commander):
 			var c: Person = w.people[a.commander]
 			var v := c.skill("martial", day)
@@ -764,6 +933,8 @@ func advantage_parts(list: Array, day: int, moved_in: bool) -> Dictionary:
 		landed = landed or (moved_in and int(a.landed) >= day - 1)
 	if best > 0:
 		parts.append([best_name, best])
+	if hungry > 0.0:
+		parts.append(["缺少口粮", roundi(Supply.HUNGER_PENALTY * hungry / counted)])
 	if gathering:
 		parts.append(["还在集合", War.ADV_GATHERING])
 	if debt:
@@ -917,19 +1088,21 @@ func _end_battle(b: Dictionary, a_won: bool, day: int, events: Array) -> void:
 			if w.people.has(pid):
 				var lv := levy_of(w.people[pid])
 				pool += lv.full + lv.special + w.troops.full_men(w.people[pid])
-				var ar := army_of(pid)
-				if not ar.is_empty():
+				for ar in armies_of(pid):
 					pool += ar.special
 		war.battle = float(war.battle) - lside * 100.0 * lost_l / maxf(pool, 1.0)
+	var rewarded := {}
 	for a in W:
-		if w.people.has(a.owner):
+		if w.people.has(a.owner) and not rewarded.has(a.owner):
+			rewarded[a.owner] = true
 			w.people[a.owner].prestige += War.BATTLE_PRESTIGE * (1.0 + w.people[a.owner].mod("glory"))
 	var dead := []
 	var captured := []
 	var knights := {}  # 谁的骑士怎么样了
 	for a in W + L:
 		var r: Dictionary = w.troops.after_battle(a, L.has(a), wiped, winner, day, events)
-		knights[a.owner] = r
+		if not a.get("detached", false):
+			knights[a.owner] = r
 		dead.append_array(r.dead)
 		captured.append_array(r.captured)
 	for a in W + L:
@@ -1571,6 +1744,7 @@ func _apply_win(war: Dictionary, att: Person, def: Person, day: int, events: Arr
 					for rid in w.realm_order:
 						if rid != att.realm:
 							w.realms[rid].titles.erase(d)
+							w.realms[rid].get("elections", {}).erase("duchy:" + d)
 					if not w.realms[att.realm].titles.has(d):
 						w.realms[att.realm].titles.append(d)
 		"vassalize":
@@ -1900,9 +2074,12 @@ func _assess(p: Person, strengths: Dictionary) -> float:
 
 ## 打得过打不过: 能征的兵 (补到几成的) + 不用养的兵 (军队征着就看军队)
 func strength(p: Person) -> float:
-	var a := army_of(p.id)
-	if not a.is_empty():
-		return might(a)
+	var field := armies_of(p.id)
+	if not field.is_empty():
+		var total := 0.0
+		for a in field:
+			total += might(a)
+		return total
 	var lv := levy_of(p)
 	return lv.levy + lv.special + w.troops.worth(p)
 
@@ -1939,6 +2116,8 @@ func _ai_armies(day: int, events: Array) -> void:
 				if can_raise(p) == "" and (p.levy_ratio >= 0.5 or levy_of(p).special > 0.0):
 					raise(p, day)
 	for id in armies.keys():
+		if not armies.has(id):
+			continue
 		var a: Dictionary = armies[id]
 		if a.owner != w.player and not a.has("raid") and not is_at_war(a.owner) and raids.threat(a.owner).is_empty() and can_disband(a) == "":
 			disband(a)
@@ -2054,12 +2233,13 @@ func on_death(p: Person, heir: Person, day: int, events: Array) -> void:
 		if war.attacker == "" or war.defender == "" or war.attacker == war.defender or (war.cb == "claim" and war.claimant == "" and war.target != "") \
 				or (war.cb == "f_claimant" and war.claimant == ""):
 			end_war(war, "invalid", day, events)
+	var inherits := heir != null and army_of(heir.id).is_empty()
 	for id in armies.keys():
 		var a: Dictionary = armies[id]
 		if a.commander == p.id:
 			a.commander = ""
 		if a.owner == p.id:
-			if heir != null and army_of(heir.id).is_empty():
+			if inherits:
 				a.owner = heir.id
 			else:
 				_destroy(a)

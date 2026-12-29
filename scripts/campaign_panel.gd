@@ -2,15 +2,17 @@ class_name CampaignPanel
 extends RefCounted
 ## 地区事务与家族纪事。表格统一使用人物页已有的焦点、分页和二次确认。
 const Art := preload("res://scripts/atlas_art.gd")
+const HouseArt := preload("res://scripts/house_art.gd")
+const ServicePanel := preload("res://scripts/service_panel.gd")
 const BOOKS := {
 	"lore":["地方志",["风俗","技艺","信仰","兵种","建筑","人物","年表"],"查阅本地风俗和历代人物，研究技艺，招募兵士","book"],
 	"east":["波斯风云",["局势","施政","使者","纪事"],"衡量各地归属，修渠治学，派遣长途使者","banner"],
 	"memory":["亡者传奇",["传记","葬礼","疫年","藏书"],"委托写传、送别家人，赈济疫区","book"],
-	"service":["权力之路",["营地","委托","行省","家业"],"接手委托，在异乡求职，或委任行省官","throne"],
+	"service":["权力之路",["营地","委托","行省","家业","进修","荐官"],"经营庄园、安排进修、参与荐官，或扎营求职","throne"],
 	"tour":["漫游贵族",["见闻","远行","游记"],"登高望远，沿途访人问事，编写游记","book"],
 	"steppe":["草原可汗",["牧帐","转场","会盟","汗庭"],"随季节转场，储草越冬，争取各部拥戴","banner"],
 	"crown":["加冕",["大典","见证","誓约","赴礼"],"请封臣见证加冕，三年后检验誓言","crown"],
-	"orient":["天下",["天命","科举","朝政","诸家","贡使"],"察看中原天命、开科取士、经营庙城与诸家","quill"],
+	"orient":["天下",["天命","科举","朝政","诸家","贡使","门生"],"察看中原天命、开科取士、经营庙城与诸家","quill"],
 	"synod":["教会与宗教大会",["教座","大会","分歧","选举"],"管理教产、召开宗教大会、调解东西教会争端","cross"],
 	"merchant":["商人共和国",["商号","商路","议会","账本"],"建分号，调运各地货物，以家族身份竞选执政官","coins"]
 }
@@ -59,7 +61,12 @@ func rows(p: Person) -> Array:
 	win.labels=list[1]
 	var region: String = w.atlas.sheets[ui.map.sheet].id if key == "lore" else ""
 	var painting := "%s_%s_%d" % [key,region,win.tab] if key == "lore" else key
-	if not cache.has(painting):
+	if key == "service" and int(win.tab) in [3,4,5]:
+		var scene := HouseArt.setting(w,h,win)
+		painting = "service_"+str(scene)
+		if not cache.has(painting):
+			cache[painting] = HouseArt.new().make(scene[0],scene[1],scene[2])
+	elif not cache.has(painting):
 		cache[painting]=Art.new().picture(key,region,int(win.tab))
 	win.art=cache[painting]
 	win.summary=""
@@ -164,6 +171,119 @@ func task(label: String,icon: String,desc: String,why: String,callable: Callable
 	return button(label,icon,desc,why,func(_ev:Array)->Dictionary:return callable.call(),confirm)
 
 
+func _farewell(events: Array, dead: Person, public: bool) -> Dictionary:
+	var r := w.memory.funeral(h,dead,public)
+	if r.ok and w.memory.s.friends.get(dead.id,{}).get("stage","") == "waiting":
+		events.append({"type":"funeral_friend","dead":dead.id})
+	return r
+
+
+func _visit(events: Array, dead: String) -> Dictionary:
+	events.append({"type":"funeral_friend","dead":dead})
+	return {"ok":true,"text":""}
+
+
+func _pupil_rows(dead: String) -> Array:
+	var m := w.memory
+	var x: Dictionary = m.s.friends.get(dead, {})
+	var rows := [link("回到葬礼","book","查看家族的送别记录","memory",1)]
+	if x.get("owner","") != h.id or not w.people.has(dead) or not w.people.has(x.who):
+		return rows
+	var friend: Person = w.people[x.who]
+	var name: String = w.people[dead].name
+	win.summary = "故人的挚友    " + friend.name
+	var who := note(friend.name, "book", "%s的挚友    学识 %d    学生 %d / %d" % [name,friend.skill("learning",w.today),w.wards_of(friend),World.MAX_WARDS])
+	who.person = friend
+	who.do = _show_local.bind(friend.id)
+	rows.append(who)
+	var past := m.account(dead)
+	who.tip = past
+	if x.stage in ["keep","waiting"] and friend.alive:
+		rows.append_array(_students(dead,friend,x.stage == "waiting"))
+	elif x.stage in ["keep","waiting"]:
+		rows.append(note("故交已离世","candle","不能再递拜帖"))
+	if x.reply != "" and x.stage != "keep":
+		rows.append(note("回音","book",x.reply))
+	var first := true
+	for sentence in past.split("。",false):
+		rows.append(note("结交缘由" if first else "往事","quill",sentence+"。"))
+		first = false
+	return rows
+
+
+func _students(dead: String, friend: Person, waiting: bool) -> Array:
+	var m := w.memory
+	var rows := []
+	var children := m.pupils(h)
+	if children.has(h):
+		children.erase(h)
+		children.push_front(h)
+	if children.is_empty():
+		rows.append(note("眼下没有合适的学生","book","年满 6 岁、未满 16 岁的孩子可以拜师"))
+	for child: Person in children:
+		var why := m.lesson_problem(h,dead,child)
+		var current: Person = w.living.get(child.guardian)
+		var old := "尚未拜师" if current == null else "现任老师是" + current.name
+		var desc := "%d 岁    %s" % [child.age(w.today),old]
+		if child.focus != "":
+			desc += "    %s %d" % [Traits.track_name(child.focus),friend.skill(child.focus,w.today)]
+		var label := "亲自拜师" if child == h else "为%s递拜帖" % child.name
+		var row := task(label,"book",desc,why,m.answer.bind(h,dead,"teach",child.id),true)
+		row.person = child
+		if why == "":
+			row.tip = "对方愿意收徒后才更换老师。若婉拒，原有师生关系不变。"
+		rows.append(row)
+	if waiting:
+		rows.append(task("先保持通信","quill","暂不拜师，以后还可以相邀","",m.answer.bind(h,dead,"keep")))
+		rows.append(task("行礼告别","book","今后不再递拜帖，原有交情不变","",m.answer.bind(h,dead,"leave"),true))
+	return rows
+
+
+func _funerals() -> Array:
+	var m := w.memory
+	var detail: String = win.get("detail","")
+	if detail != "":
+		return _pupil_rows(detail)
+	win.summary = "两年内可为故去的家人或挚友送别"
+	var rows := []
+	# 尚可答复的故交排在最前，已办过的葬礼不重复收取费用。
+	var archive := []
+	for id in m.s.rites:
+		var rite: Array = m.s.rites[id]
+		if rite[1] != h.id:
+			continue
+		var x: Dictionary = m.s.friends.get(id,{})
+		if x.get("owner","") != h.id or not w.people.has(x.who):
+			archive.push_front(note(GameDate.text(int(rite[0])),"book",rite[2]))
+			continue
+		var friend: Person = w.people[x.who]
+		var title := "%s的故交%s" % [w.people[id].name,friend.name]
+		var row := link(title,"quill",rite[2],"memory",1,id)
+		row.person = friend
+		row.tip = m.account(id)
+		if friend.alive and x.stage == "waiting":
+			row = button("听%s讲旧事" % friend.name, "quill", rite[2], "", _visit.bind(id))
+			row.person = friend
+			rows.append(row)
+		elif friend.alive and x.stage == "keep":
+			row.desc = "仍有书信往来，可递上拜帖"
+			rows.append(row)
+		else:
+			row.desc = "故交也已离世" if x.stage in ["keep","waiting"] else x.reply
+			archive.push_front(row)
+	for q: Person in m.mourners(h):
+		var x: Dictionary = m.s.friends.get(q.id, {})
+		var desc := "家人告别，压力 -10，无需花费"
+		if x.get("owner","") == h.id and w.living.has(x.who):
+			desc += "    故交%s有信" % w.people[x.who].name
+		rows.append(button("送别"+q.name,"quill",desc,"",_farewell.bind(q,false),true))
+		rows.append(button("为"+q.name+"举行葬礼","crown","15 金币    压力 -25，虔诚 +30，封臣好感 +10","需要 15 金币" if h.gold<15 else "",_farewell.bind(q,true),true))
+	rows.append_array(archive)
+	if rows.is_empty():
+		rows.append(note("家人安好","book","近期没有需要你主持的葬礼"))
+	return rows
+
+
 func memories() -> Array:
 	var m:=w.memory
 	var s:=m.s
@@ -185,15 +305,7 @@ func memories() -> Array:
 				for id in t.heard:
 					rows.append(note(w.by_id[id].name,"banner","当地已有抄本"))
 		1:
-			win.summary="两年内可为故去的家人或挚友送别"
-			for q:Person in m.mourners(h):
-				rows.append(task("送别"+q.name,"quill","家人告别，压力 -10，无需花费","",m.funeral.bind(h,q,false),true))
-				rows.append(task("为"+q.name+"举行葬礼","crown","15 金币    压力 -25，虔诚 +30，封臣好感 +10","需要 15 金币" if h.gold<15 else "",m.funeral.bind(h,q,true),true))
-			for x in s.rites.values():
-				if x[1]==h.id:
-					rows.append(note(GameDate.text(int(x[0])),"book",x[2]))
-			if rows.is_empty():
-				rows.append(note("家人安好","book","近期没有需要你主持的葬礼"))
+			return _funerals()
 		2:
 			win.summary="疫区    %d 郡    未赈济的地方可能波及邻郡"%s.sick.size()
 			for id in s.sick:
@@ -226,10 +338,16 @@ func offices() -> Array:
 	var rows:=[]
 	var tab:int=win.tab
 	var current:=g.post(h)
+	if tab==4:
+		return ServicePanel.new(self).school()
+	if tab==5:
+		return ServicePanel.new(self).contest()
 	if tab<=1 and a.is_empty():
 		win.summary=w.title_of(h)+"    "+h.name
 		rows.append(link("委任行省官","throne","行政制下定期任官，俸禄与政绩每年结算","service",2))
 		rows.append(link("家族庄园","tower","扩建庄园，增加家族成员的任官评议","service",3))
+		rows.append(link("出门进修","book","本人和成年家人可赴各地求学，结交老师","service",4))
+		rows.append(link("荐官评议","decree","举荐本家人，查看各家人选的评议名次","service",5))
 		rows.append(note("冒险者","banner","开局选择一郡，在上方选「在这里当冒险者」"))
 		return rows
 	if tab<=1:
@@ -271,11 +389,14 @@ func offices() -> Array:
 			rows.append(task("改行行政制","decree","耗费 75 威望    交税 24%，交兵 18%，不改土地归属",why,g.reform.bind(h),true))
 		elif win.detail!="" and w.by_id.has(win.detail) and not s.seats.has(win.detail):
 			win.summary="为"+w.by_id[win.detail].name+"委任行省官"
-			for q:Person in g.candidates(h):
-				var row:=task("委任"+q.name,"decree","任官评议 %d    管理 %d    功绩 %d"%[g.ability(q),q.skill("stewardship",w.today),s.merit.get(q.id,0)],"",g.appoint.bind(h,win.detail,q))
+			rows.append(link("公开评议","quill","择优录用，也可提名本家人。下方名单可直接委任","service",5,win.detail))
+			var list:=g.candidates(h)
+			list.sort_custom(func(a1:Person,b1:Person)->bool:return g.score(a1,win.detail)>g.score(b1,win.detail))
+			for q:Person in list:
+				var row:=task("委任"+q.name+"    %d 分"%g.score(q,win.detail),"decree",g.breakdown(q,win.detail),"",g.appoint.bind(h,win.detail,q))
 				row.person=q
 				rows.append(row)
-			if rows.is_empty():
+			if list.is_empty():
 				rows.append(note("无人可用","book","大臣、封臣、廷臣与成年子女都可赴任"))
 		else:
 			for c in w.counties_of(h.realm):
@@ -285,10 +406,7 @@ func offices() -> Array:
 				else:
 					rows.append(link(c.name+"    空缺","decree","依管理和功绩择人，每年提升掌控和繁荣","service",2,c.id))
 	else:
-		var level:=int(s.houses.get(h.house,0))
-		win.summary=w.house_name(h.house)+"    庄园 %d 级    个人功绩 %d"%[level,s.merit.get(h.id,0)]
-		rows.append(task("扩建庄园","tower","20 金币，任官评议 +1，家族共同继承","已到顶级" if level>=3 else ("需要 20 金币" if h.gold<20 else ""),g.estate.bind(h)))
-		rows.append(note("任官评议","quill","管理加上庄园等级，每 10 功绩多 1 点"))
+		return ServicePanel.new(self).estate()
 	return rows
 
 
@@ -462,8 +580,8 @@ func under_heaven() -> Array:
 			win.summary="%s    天命 %d / 100    %s"%[g.status(),s.authority,w.realm_name(s.mandate) if w.realms.has(s.mandate) else "待定"]
 			var rid:String=w.by_id.changan.holder
 			rows.append(note("长安    "+w.ruler(rid).name,"crown","长安之主持有中原 %d / %d 地。掌控、民心与战乱影响天命"%[g.central(rid).size(),g.central_count]))
-			rows.append(note("岁首评议","book","天命耗尽、失长安或不足十二地，朝廷失去天命"))
-			rows.append(button("在长安受命","banner","成年、和平，领长安及中原至少十三地，威望达 150","已有天子" if s.mandate!="" else "",_claim,true))
+			rows.append(note("岁首评议","book","天命耗尽、失长安或中原不足 %d 地，朝廷失去天命" % ceili(g.central_count / 2.0)))
+			rows.append(button("在长安受命","banner","成年、和平，领长安及中原至少 %d 地，威望达 150" % (g.central_count / 2 + 1),"已有天子" if s.mandate!="" else "",_claim,true))
 			for id in g.SEATS:
 				if g.owns(h,id):
 					rows.append(link("治理"+g.SEATS[id],"quill",g.PROJECTS[id][0]+"    "+g.PROJECTS[id][1],"orient",2))
@@ -474,6 +592,7 @@ func under_heaven() -> Array:
 			var why:String="须是长安朝廷" if not ch else (GameDate.text(int(s.next.exam))+"再开科" if s.next.get("exam",0)>w.today else "")
 			rows.append(task("开科取士","quill","10 金币，三年一次。前三名分别增加 30、20、10 功绩",why,g.examine.bind(h)))
 			rows.append(link("择优任官","throne","功绩影响行省评议。赴任三年，任满卸职","service",2))
+			rows.append(link("同年与门生","book","登榜者结为同年，朝廷可收一人为门生","orient",5))
 			for p:Person in g.ranking():
 				var row:=note(p.name+"    %d 分"%s.scores[p.id],"book","学识 %d    管理 %d    功绩 %d"%[p.skill("learning",w.today),p.skill("stewardship",w.today),w.service.s.merit.get(p.id,0)])
 				row.person=p
@@ -495,6 +614,8 @@ func under_heaven() -> Array:
 					rows.append(row)
 			else:
 				rows.append(note("公卿议事","book","平安京的统治者可在此任命辅政大臣"))
+		5:
+			return ServicePanel.new(self).alumni()
 		4:
 			win.summary="吴哥庙城    影响 %d / 100    互市四年"%s.influence
 			rows.append(link("蓄水兴农","wheat","兴建蓄水池提高庙城影响，双方太平时各获 5 金币一年","orient",2))

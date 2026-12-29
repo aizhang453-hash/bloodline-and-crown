@@ -2,7 +2,7 @@ class_name Remembrance
 extends RefCounted
 ## 家谱中的传说与纪念。疫年用棋盘事件表示，结算只看领地与民心。
 var w: World
-var s:={"tales":{},"books":{},"rites":{},"sick":{},"aid":{},"safe":{},"next":0,"stones":{}}
+var s:={"tales":{},"books":{},"rites":{},"sick":{},"aid":{},"safe":{},"next":0,"stones":{},"friends":{}}
 const YEAR:=GameDate.YEAR_DAYS
 
 func _init(world: World) -> void:
@@ -78,13 +78,22 @@ func monument(p: Person) -> Dictionary:
 	return result(true,"家族碑廊建成，每年获得 5 威望")
 
 
+func can_mourn(p: Person, q: Person) -> bool:
+	if p == null or not p.alive or q == null or q.alive or q.death_day <= 0 or q.death_day > w.today:
+		return false
+	if w.today - q.death_day > 2 * YEAR or s.rites.has(q.id):
+		return false
+	var old: Dictionary = s.friends.get(q.id, {})
+	return (q.house != "" and p.house == q.house) or p.id in [q.father,q.mother,q.spouse,q.best_friend] \
+		or q.id in [p.mother,p.father,p.spouse,p.best_friend] or p.id in [old.get("who",""), old.get("owner","")]
+
+
 func mourners(p: Person) -> Array:
-	return w.people.values().filter(func(q:Person)->bool:
-		return not q.alive and q.death_day>0 and q.death_day<=w.today and w.today-q.death_day<=2*YEAR and not s.rites.has(q.id) and ((q.house!="" and p.house==q.house) or p.id in [q.father,q.mother,q.spouse,q.best_friend] or q.id in [p.mother,p.father,p.spouse,p.best_friend]))
+	return w.people.values().filter(func(q: Person) -> bool: return not q.alive and can_mourn(p,q))
 
 
 func funeral(p: Person,q: Person,public: bool) -> Dictionary:
-	if not mourners(p).has(q) or (public and p.gold<15):
+	if not can_mourn(p,q) or (public and p.gold<15):
 		return result(false,"已经安葬、时间已过或费用不足")
 	if public:
 		p.gold-=15
@@ -95,6 +104,14 @@ func funeral(p: Person,q: Person,public: bool) -> Dictionary:
 	s.rites[q.id]=[w.today,p.id,text]
 	w.bonds.note(p,q,"funeral",text,w.today)
 	p.add_stress(-25 if public else -10)
+	var kept: Dictionary = s.friends.get(q.id, {})
+	if kept.get("owner","") == p.id:
+		if w.living.has(kept.who):
+			kept.stage = "waiting"
+			w.bonds.note(p, w.people[kept.who], "farewell", "送别%s时，听到了故交的往事" % q.name, w.today)
+		else:
+			kept.stage = "gone"
+			kept.reply = "故交也已离世，家中只留下旧日的记载。"
 	return result(true,text)
 
 
@@ -166,3 +183,178 @@ func monthly(ev: Array) -> void:
 			if not s.aid.has(id) and (w.by_id[id].lord==w.player or w.by_id[id].holder==w.me().realm) and not s.sick[id].has("reported"):
 				ev.append({"type":"ward_news","person":w.player,"text":w.by_id[id].name+"闹疫，王朝纪事可赈济"})
 				s.sick[id].reported=true
+
+
+## 送别与拜师分开记账。这里只存人物编号、当时的缘由和答复，不存人物引用。
+func keep_friend(dead: Person, heir: Person, friend: Person, cause: String, since: int) -> void:
+	if s.friends.has(dead.id):
+		return
+	var owner := ""
+	if heir != null and heir.alive and heir != friend and friend.house != dead.house and friend.house != "":
+		owner = heir.id
+	s.friends[dead.id] = {"owner":owner, "who":friend.id, "cause":cause, "since":since, "stage":"before", "reply":""}
+
+
+const LETTER_ORIGINS := {
+	"spouse":"为披肩画下两家的纹样", "home":"回到老屋前，一起种了棵树",
+	"boundary":"趁春耕前一道丈量田界", "ledger":"一起核清了那本缺了收据的账",
+	"guest":"在大雨里一起安顿旅人", "verse":"为一首故乡歌谣往返通信",
+	"return":"因修桥时遗落的一枚银扣结识", "gift":"互赠礼物，结成朋友",
+	"freed":"因一纸释放令有了交情"
+}
+
+
+func account(dead: String) -> String:
+	var x: Dictionary = s.friends.get(dead, {})
+	if x.is_empty() or not w.people.has(dead) or not w.people.has(x.who):
+		return ""
+	var a: Person = w.people[dead]
+	var b: Person = w.people[x.who]
+	if x.cause == "":
+		return "%s和%s曾是挚友，家中没有留下他们初识的记载。" % [a.name,b.name]
+	var when := "%d 年，" % GameDate.from_day(int(x.since))[0] if int(x.since) >= 0 else ""
+	var cause := String(x.cause).trim_suffix("。")
+	# 有些旧信只留下题名，讲述时还原当时双方所做的事。
+	for key in LETTER_ORIGINS:
+		var title: String = Bonds.TITLES[key]
+		if cause == title or cause.begins_with(title+"。"):
+			cause = LETTER_ORIGINS[key] + cause.substr(title.length())
+			break
+	return "%s%s和%s%s。" % [when,a.name,b.name,cause]
+
+
+func pupils(p: Person) -> Array:
+	# 人质由寄居地负责。已分家或另有宫廷的孩子不能由本家替他换老师。
+	return w.wards.children(p).filter(func(q: Person) -> bool:
+		return q.hostage_of == "" and w.is_player_court(q) and q.age(w.today) >= 6)
+
+
+func _realm(p: Person) -> String:
+	if w.realm_of_person(p) == "" and p.court != "":
+		var owner := w.council.owner_of(p.court)
+		if owner != null and owner.alive:
+			return w.home_realm(owner)
+	return w.home_realm(p)
+
+
+func lesson_problem(p: Person, dead: String, child: Person) -> String:
+	var x: Dictionary = s.friends.get(dead, {})
+	if p == null or not p.alive or p.id != w.player or x.get("owner","") != p.id or x.stage not in ["waiting", "keep"]:
+		return "这封拜帖已不再适用"
+	var friend: Person = w.living.get(x.who)
+	if friend == null:
+		return "故交已经离世"
+	if child == null or not child.alive or child.age(w.today) < 6 or child.adult(w.today):
+		return "孩子须满 6 岁且未满 16 岁"
+	if child.hostage_of != "":
+		return "寄居中的孩子由当地安排老师"
+	if not w.is_player_court(child) or not w.wards.cares_for(p,child):
+		return "孩子已不归你教养"
+	if child.guardian == friend.id:
+		return "已经跟随这位老师学习"
+	if not friend.adult(w.today) or friend.hostage_of != "" or friend == child:
+		return "故交目前不能授课"
+	if p.prisoner_of != "" or friend.prisoner_of != "" or child.prisoner_of != "":
+		return "有人被囚，暂时无法拜师"
+	if not child.journey.is_empty() or not friend.journey.is_empty():
+		return "师生有人在旅途上，归来后再请"
+	if w.wards_of(friend) >= World.MAX_WARDS:
+		return "老师已经带满三名学生"
+	var home := _realm(p)
+	var away := _realm(friend)
+	if w.warfare.hostile(p.id,friend.id) or (w.realms.has(home) and w.realms.has(away) and w.warfare.hostile(w.ruler(home).id,w.ruler(away).id)):
+		return "双方仍在交战"
+	return ""
+
+
+func answer(p: Person, dead: String, key: String, child_id := "") -> Dictionary:
+	var x: Dictionary = s.friends.get(dead, {})
+	if p == null or not p.alive or p.id != w.player or x.get("owner","") != p.id or not s.rites.has(dead):
+		return result(false,"这不是你的邀约")
+	if x.stage != "waiting" and not (x.stage == "keep" and key == "teach"):
+		return result(false,"此事已经答复过了")
+	var friend: Person = w.living.get(x.who)
+	if friend == null:
+		x.stage = "gone"
+		x.reply = "故交已经离世。"
+		return result(false,x.reply)
+	match key:
+		"keep":
+			x.stage = "keep"
+			x.reply = "与%s保持书信往来，日后仍可请教。" % friend.name
+			friend.remember(p.id,"葬礼后仍有书信往来",5,w.today+3*YEAR,true)
+			w.bonds.pair(p, friend, "correspond", "送别%s后开始通信" % w.people[dead].name,w.today)
+		"leave":
+			x.stage = "leave"
+			x.reply = "谢过%s，未再相邀。" % friend.name
+			w.bonds.note(p,friend,"farewell",x.reply,w.today)
+		"teach":
+			var child: Person = w.living.get(child_id)
+			var why := lesson_problem(p,dead,child)
+			if why != "":
+				return result(false,why)
+			# 先问故交，愿意收徒才替换原老师。重读存档不重掷结果。
+			if p.rivals.has(friend.id) or friend.rivals.has(p.id) or friend.rivals.has(child.id) or friend.opinion_of(p).total < -20:
+				x.stage = "refused"
+				x.reply = "%s婉拒了拜帖，%s的课业照旧。" % [friend.name,child.name]
+				w.bonds.note(p,friend,"decline",x.reply,w.today)
+			else:
+				child.guardian = friend.id
+				x.stage = "taught"
+				x.reply = "%s拜%s为师。" % [child.name,friend.name]
+				w.bonds.pair(child,friend,"mentor","经%s的旧交相引，%s拜%s为师" % [w.people[dead].name, child.name,friend.name],w.today)
+				if child != p:
+					w.bonds.note(p,friend,"mentor",x.reply,w.today)
+			x.child = child.id
+		_:
+			return result(false,"没有这项决定")
+	x.answered = w.today
+	return result(true,x.reply)
+
+
+func _tell(_ctx: Dictionary, text: String) -> String:
+	return text
+
+
+func _respond(ctx: Dictionary, key: String) -> String:
+	var x: Dictionary = s.friends.get(ctx.dead,{})
+	if ctx.me != w.me() or x.get("owner","") != w.player or x.get("stage","") != "waiting":
+		return "这封信已不需你答复"
+	if key == "pick" and w.living.has(x.who):
+		ctx.events.append({"type":"choose_pupil","dead":ctx.dead})
+		return ""
+	var r := answer(ctx.me,ctx.dead,key,ctx.me.id if key == "teach" else "")
+	if not r.ok and s.friends[ctx.dead].stage == "waiting":
+		ctx.events.append({"type":"choose_pupil","dead":ctx.dead})
+	return r.text
+
+
+func _option(key: String, title: String, tip: String) -> Dictionary:
+	return {"label":title, "tip":_tell.bind(tip), "do":_respond.bind(key)}
+
+
+func story(dead: String) -> Dictionary:
+	var x: Dictionary = s.friends.get(dead, {})
+	if x.get("stage","") != "waiting" or x.owner != w.player or not w.living.has(w.player) or not w.living.has(x.who):
+		return {}
+	var p := w.me()
+	var friend: Person = w.people[x.who]
+	var name: String = w.people[dead].name
+	var past := account(dead)
+	var words := "给老友写信时，我从不打草稿。给你的这一封，我写了三遍。"
+	if "修桥" in past:
+		words = "昨天我又过了那座桥。走到桥心，才想起往后只能一个人走了。"
+	elif "儿时相伴" in past:
+		words = "我们小时候总在溪边放木船。那条溪还在。"
+	elif "歌谣" in past:
+		words = "那首歌的最后一句，我终于知道该怎么唱了。"
+	var text := "送别%s时，你收到一封署名%s的信。\n%s\n\n「%s」" % [name,friend.name,past,words]
+	var options := [_option("keep","回一封信，日后再请教","对方好感三年内提高 5 点，日后可在葬礼记录里递上拜帖。")]
+	var why := lesson_problem(p,dead,p)
+	if why == "" and p.guardian == "":
+		options.append(_option("teach","请这位长辈教导我","对方可以拒绝，婉拒不会结仇。"))
+	elif not pupils(p).is_empty():
+		options.append(_option("pick","挑选学生，商量拜师","查看可以拜师的孩子和现任老师，递帖前可以再考虑。"))
+	options.append(_option("leave","只行谢礼，保持距离","不再递拜帖，已有关系保持不变。"))
+	return {"id":"funeral_friend", "title":"故人留下的交情", "text":text, "face":friend.id, "history":"",
+		"options":options, "ctx":{"w":w,"me":p,"day":w.today,"dead":dead,"farewell":true,"events":[]}}

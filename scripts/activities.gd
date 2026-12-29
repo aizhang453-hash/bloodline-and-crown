@@ -557,10 +557,12 @@ func _path(from: String, to: String) -> Array:
 
 
 func _set_out(p: Person, a: Dictionary, kit: Array) -> void:
-	var from := home(p)
+	var from: String = a.origin if a.kind == "study" else home(p)
 	if from == "" and a.kind == "wedding":
 		from = home(w.people[a.host])
 	p.journey = {"act": a.id, "away": from != a.place, "to": a.site if a.site != "" else a.place, "path": _path(from, a.place), "leg": 0.0, "at": from, "back": false, "kit": kit.duplicate(), "kind": a.kind}
+	if a.kind == "study":
+		p.journey.origin = from
 	roads[p.id] = true
 	w.troops.dirty()
 	if p.journey.path.is_empty():
@@ -582,6 +584,8 @@ func go_home(p: Person) -> void:
 		return
 	var j := p.journey
 	var to := home(p)
+	if to == "" and j.kind == "study":
+		to = j.origin
 	var from: String = j.at
 	# 走了一半多的那一段先走完, 不然掉头
 	j.path = _path(from, to) if to != "" else []
@@ -673,6 +677,9 @@ func _walk(p: Person, day: int, events: Array) -> void:
 		_home(p)
 		if p.id == w.player:
 			events.append({"type": "act_home", "day": day})
+		return
+	if j.kind == "study":
+		w.service.studies.arrive(p,day)
 		return
 	var a := by_id(int(j.act))
 	if a.is_empty():

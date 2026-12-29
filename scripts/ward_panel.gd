@@ -110,6 +110,12 @@ func _student(p: Person, tab: int) -> Array:
 			rows.append(_go("在宫廷求学","book","为寄居的孩子安排老师，每位老师最多带三人",2,"guest_"+p.id))
 	elif age>=6 and w.is_player_court(p):
 		rows.append(_row("安排教育","book","更换老师，选择学习方向","",_open_school.bind(p)))
+		for id in w.memory.s.friends:
+			var kept: Dictionary = w.memory.s.friends[id]
+			if kept.owner == h.id and kept.stage == "keep" and w.living.has(kept.who):
+				var friend: Person = w.people[kept.who]
+				var row := ui._go_row("向%s递拜帖" % friend.name,"quill","查看故交的旧事，选择要拜师的孩子",1,{"book":"memory","detail":id},"campaign")
+				rows.append(_face(friend,row))
 	if age>=6:
 		rows.append(_episode(p,g.episode(p)))
 		var teacher := g.teacher(p)

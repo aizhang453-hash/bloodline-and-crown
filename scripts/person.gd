@@ -157,9 +157,14 @@ func dress_period(day: int) -> int:
 	return 1 if when >= 1200 * GameDate.YEAR_DAYS else 0
 
 
+## 局部衣冠变迁以自然年为准，逝者的衣装保留在离世的那一年。
+func portrait_year(day: int) -> int:
+	return (day if alive else mini(day, death_day)) / GameDate.YEAR_DAYS
+
+
 ## 画头像要的东西
 func looks(day: int) -> Dictionary:
-	return {"female": female, "age": age(day), "garb": dress_period(day), "culture": culture, "rank": rank, "dna": dna,
+	return {"female": female, "age": age(day), "garb": dress_period(day), "year":portrait_year(day), "culture": culture, "rank": rank, "dna": dna,
 			"beardless": has_trait("beardless_eunuch"), "blind": has_trait("blind")}
 
 
@@ -333,6 +338,8 @@ static func from_save(d: Dictionary) -> Person:
 		p.set(f, v)
 	for item in p.past + p.origins.values():
 		item.day = int(item.day)
+		if item.has("first_day"):
+			item.first_day = int(item.first_day)
 	return p
 
 

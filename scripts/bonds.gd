@@ -39,6 +39,7 @@ func _origin(a: Person, b: Person, kind: String, why: String, day: int) -> void:
 	var origin := {"day": day, "text": why}
 	if not old.is_empty() and kind in ["nemesis", "best", "truce"]:
 		origin.first = old.get("first", old.text)
+		origin.first_day = old.get("first_day", old.day)
 	a.origins[b.id] = origin
 	b.origins[a.id] = origin.duplicate()
 	pair(a, b, kind, why + "，结为" + a.bond(b.id), day)
@@ -48,6 +49,11 @@ func _origin(a: Person, b: Person, kind: String, why: String, day: int) -> void:
 func cause_of(a: Person, id: String) -> String:
 	var origin: Dictionary = a.origins.get(id, {})
 	if origin.is_empty():
+		if id != "" and w.memory != null:
+			for dead in [a.id, id]:
+				var kept: Dictionary = w.memory.s.friends.get(dead, {})
+				if not kept.is_empty() and kept.who == (id if dead == a.id else a.id):
+					return kept.cause
 		return ""
 	if origin.has("first") and origin.first != origin.text:
 		return "%s。后来，%s" % [origin.first, origin.text]
@@ -159,6 +165,12 @@ func _annual_ai(a: Person, year: int) -> void:
 func on_death(p: Person, heir: Person, was_head: bool, day: int, events: Array) -> void:
 	var foe: Person = w.living.get(p.nemesis)
 	var cause := cause_of(p, p.nemesis)
+	# 先记下故交。清理挚友关系后，不再能从好感或最近的往事还原他们如何结识。
+	var old_friend: Person = w.living.get(p.best_friend)
+	if old_friend != null and old_friend.best_friend != p.id:
+		old_friend = null
+	var old_story := cause_of(p, p.best_friend) if old_friend != null else ""
+	var origin: Dictionary = p.origins.get(p.best_friend, {})
 	letters = letters.filter(func(x: Dictionary) -> bool: return x.owner != p.id and x.who != p.id)
 	# 普通朋友的哀伤与好友技能仍由原来的生活方式系统处理。
 	for id in p.friends:
@@ -189,6 +201,12 @@ func on_death(p: Person, heir: Person, was_head: bool, day: int, events: Array) 
 		note(next, p, "inheritance", "继承领地", day)
 	elif was_head and p.id != w.player:
 		next = w.dynasties.house_head(p.house)
+	if old_friend != null and w.memory != null:
+		var successor := next
+		if successor == null and was_head:
+			successor = w.dynasties.house_head(p.house)
+		var since := int(origin.get("first_day", -1 if origin.has("first") else origin.get("day", -1)))
+		w.memory.keep_friend(p, successor, old_friend, old_story, since)
 	if foe == null or next == null or not next.alive or next == foe:
 		return
 	if p.id == w.player or next.id == w.player:

@@ -12,7 +12,7 @@ const PROJECTS:={
 	"taihe":["守护山道","洱海、滇池各郡掌控 +10",["taihe","shanchan","yongchang","yinsheng"]],
 	"harihara":["营建蓄水池","洞里萨周边繁荣 +3，庙城影响 +12",["harihara","west_lake","sambor"]],
 	"sanggyeong":["开设驿站","四府掌控 +10，取得 25 威望",["sanggyeong","seogyeong","donggyeong","namgyeong"]]}
-var s:={"mandate":"tang","authority":62,"annual":-1,"scores":{},"next":{},"works":{},"favor":{},"regent":{},"influence":30,"court":40,"ports":{},"news":[]}
+var s:={"mandate":"tang","authority":62,"annual":-1,"scores":{},"next":{},"works":{},"favor":{},"regent":{},"influence":30,"court":40,"ports":{},"news":[],"cohorts":{},"disciples":{},"named":"","deeds":{}}
 
 
 func _init(world:World) -> void:
@@ -53,6 +53,103 @@ func claim(p:Person,events:Array) -> Dictionary:
 	return Regencies.result(true,"新朝受命")
 
 
+## 门生与同年只在中原行政官署的评议中起作用。官位到期，本家留下的是政绩与人情。
+func bureau(at:String) -> bool:
+	if not w.by_id.has(at) or "orient" not in w.atlas.ids:
+		return false
+	var c:Dictionary=w.by_id[at]
+	return w.kingdom_of(c).id in ["guannei","hebei","jiangnan","lingnan"] and w.realms[c.holder].government=="administrative"
+
+
+func record(q: Person) -> void:
+	if q.house!="":
+		var deeds:Dictionary=s.deeds.get_or_add(q.house,{})
+		deeds[q.id]=mini(3,int(deeds.get(q.id,0))+1)
+
+
+func family_credit(q: Person) -> int:
+	var marks:=0
+	for id in s.deeds.get(q.house,{}):
+		var elder: Person=w.people.get(id)
+		if elder!=null and elder.birth_day<q.birth_day:
+			marks+=int(s.deeds[q.house][id])
+	return mini(3,marks)
+
+
+func _serving(id:String) -> bool:
+	if not w.living.has(id):
+		return false
+	return bureau(w.service.post(w.living[id]))
+
+
+func support(q: Person) -> Dictionary:
+	var result:={"家声":family_credit(q),"同年":0,"师门":0}
+	for id in s.cohorts.get(q.id,{}).get("peers",[]):
+		if _serving(id):
+			result["同年"]=1
+			break
+	if s.disciples.has(q.id):
+		var teacher:Person=w.living.get(s.disciples[q.id].teacher)
+		if teacher!=null and (owns(teacher,"changan") or _serving(teacher.id)):
+			result["师门"]=1
+	for id in s.disciples:
+		var bond:Dictionary=s.disciples[id]
+		if q.house!="" and bond.house==q.house and q.id!=id and q.id!=bond.teacher and _serving(id):
+			result["师门"]=1
+			break
+	return result
+
+
+func _cohort(top:Array) -> void:
+	s.named=""
+	var winners:Array=top.slice(0,3)
+	for q:Person in winners:
+		var peers: Array=[]
+		for other:Person in winners:
+			if other!=q:
+				peers.append(other.id)
+				q.remember(other.id,"同年登榜",10,w.today+5*YEAR,true)
+		s.cohorts[q.id]={"date":w.today,"peers":peers}
+
+
+func pupil_problem(p:Person,q:Person) -> String:
+	if not owns(p,"changan") or w.government(p)!="administrative" or not p.adult(w.today) or p.prisoner_of!="":
+		return "须由长安朝廷主持"
+	if q==null or q==p or not q.alive or q.prisoner_of!="" or q.hostage_of!="" or not q.journey.is_empty():
+		return "人选不能拜师"
+	if not s.scores.has(q.id) or not s.cohorts.has(q.id) or int(s.cohorts[q.id].date)+3*YEAR!=int(s.next.get("exam",0)):
+		return "限本届前三名"
+	if s.disciples.has(q.id):
+		return "已有师承"
+	if s.named!="":
+		return "本届已收一人"
+	if q.realm!="" or (w.is_landed(q) and w.realm_of_person(q)!=p.realm):
+		return "已离开本朝"
+	return "须有 15 威望" if p.prestige<15 else ""
+
+
+func take_pupil(p:Person,q:Person) -> Dictionary:
+	var why:=pupil_problem(p,q)
+	if why!="":
+		return Regencies.result(false,why)
+	p.prestige-=15
+	s.disciples[q.id]={"teacher":p.id,"house":p.house,"date":w.today}
+	s.named=q.id
+	q.remember(p.id,"引为门生",20,w.today+10*YEAR,true)
+	p.remember(q.id,"亲授门生",10,w.today+10*YEAR,true)
+	return Regencies.result(true,q.name+"拜入门下")
+
+
+func _works(at:String) -> void:
+	for id in PROJECTS[at][2]:
+		if w.by_id[id].holder!=w.by_id[at].holder or w.by_id[id].occupier!="":
+			continue
+		var official: Person=w.living.get(w.service.s.seats.get(id,{}).get("who",""))
+		if official!=null and official.prisoner_of=="" and w.service.s.seats[id].realm==w.by_id[id].holder:
+			w.service.s.merit[official.id]=int(w.service.s.merit.get(official.id,0))+5
+			record(official)
+
+
 func examine(p:Person) -> Dictionary:
 	if not owns(p,"changan") or w.government(p)!="administrative" or w.today<s.next.get("exam",0) or p.gold<10 or p.prisoner_of!="":
 		return Regencies.result(false,"长安朝廷每三年可开科一次，需 10 金币")
@@ -65,6 +162,7 @@ func examine(p:Person) -> Dictionary:
 	for q:Person in list:
 		s.scores[q.id]=q.skill("learning",w.today)*2+q.skill("stewardship",w.today)+int(w.service.s.merit.get(q.id,0))/5
 	var top:=ranking()
+	_cohort(top)
 	for i in mini(3,top.size()):
 		var q:Person=top[i]
 		w.service.s.merit[q.id]=int(w.service.s.merit.get(q.id,0))+30-10*i
@@ -97,6 +195,8 @@ func build(p:Person,id:String) -> Dictionary:
 			w.land.refresh(c)
 	match id:
 		"changan":
+			if bureau(id):
+				_works(id)
 			if p.realm==s.mandate:
 				s.authority=mini(100,s.authority+6)
 		"heian":

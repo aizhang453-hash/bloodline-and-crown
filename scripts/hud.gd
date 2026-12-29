@@ -14,6 +14,7 @@ signal rules_changed(rules: Dictionary)   # 开局前改了开局设置 (main �
 signal new_game_requested                 # 铁人模式家族没了: 重新开一局
 
 const PortraitView := preload("res://scripts/portrait_view.gd")
+const FieldPanel := preload("res://scripts/field_panel.gd")
 
 # ---- 位置 (从三代截图量的) ----
 const TOP_BAR := Rect2(1222, 0, 698, 58)             # 右上角: 钱、威望、虔诚、名望、兵力、领地上限
@@ -37,6 +38,8 @@ const MODE_SMALL := [Vector2(1749, 937), Vector2(1815, 937), Vector2(1881, 937),
 const LAYERS := [MapView.Mode.REALM, MapView.Mode.DUCHY, MapView.Mode.KINGDOM, MapView.Mode.EMPIRE,
 		MapView.Mode.TERRAIN, MapView.Mode.CULTURE, MapView.Mode.FAITH, MapView.Mode.HOUSE]
 const LAYER_ICONS := ["banner", "coronet", "crown", "imperial_crown", "mountain", "book", "cross", "house"]
+const Townscape := preload("res://scripts/townscape.gd")
+const COUNTY_VIEWS := [Rect2(32,581,162,40),Rect2(199,581,162,40),Rect2(366,581,162,40)]
 const SIDE_PANEL := Rect2(0, 0, 560, 1080)           # 点了领地以后左边的窗口 (跟三代的人物、领地窗口一样宽)
 const NAME_PLATE := Rect2(52, 766, 240, 32)          # 头像框上面写名字的小牌子
 const PANEL_FACE := Rect2(36, 168, 120, 140)         # 领地窗口里主人的头像 (原大)
@@ -98,8 +101,12 @@ const LIFE_TREE_Y := 284.0
 const LIFE_ROW := 106.0
 const LIFE_COL := 82.0
 const LIFE_R := 27.0
-const CULTURE_TABS := ["传统", "发明", "别的文化", "学话", "混合与分化"]   # 文化窗口的标签 (第 14 块)
-const DYNASTY_TABS := ["王朝", "传承", "族人", "恩怨"]        # 王朝窗口的标签 (第 16 块)
+const CULTURE_TABS := ["传统", "发明", "别的文化", "学话", "混合与分化", "学艺"]
+const ExchangePanel := preload("res://scripts/exchange_panel.gd")
+var exchange_panel := ExchangePanel.new()
+const PartitionPanel := preload("res://scripts/partition_panel.gd")
+const LineagePanel := preload("res://scripts/lineage_panel.gd")
+const DYNASTY_TABS := ["王朝", "传承", "族人", "恩怨", "分家"]        # 王朝窗口的标签 (第 16 块)
 const ARMY_TABS := ["军队", "常备兵", "骑士", "雇佣兵"]       # 军队窗口的标签 (第 17 块)
 const LEGACY_TOP := 262.0         # 传承: 从窗口上边往下多少
 const LEGACY_H := 94.0
@@ -132,6 +139,11 @@ var clock: Clock
 var map: MapView
 var player := ""       # 玩家所在的国家 (国王是自己的国家, 封臣是他效忠的国家), 没选之前是空的
 var player_id := ""    # 玩家这个人 (第 5 块起可以玩封臣, 不一定是国王)
+var county_view := 0
+var county_page := 0
+var _county_arrows := []
+const COUNTY_ROWS := 8
+const COUNTY_PAGES := [Rect2(340,627,72,34),Rect2(456,627,72,34)]
 var county := 0        # 左边窗口在看的领地, 0 = 没开
 var person_id := ""    # 左边人物窗口在看的人, 空 = 没开
 var hover_index := 0   # 鼠标指着的地图上的领地
@@ -287,12 +299,21 @@ func show_popup(data: Dictionary) -> void:
 		name_edit.text = Rites.rite_name(data.rite)
 		redraw()
 		return
+	if data.kind == "lineage":
+		LineagePanel.bind_page(self)
+		redraw()
+		return
 	var e: Dictionary = data.event
 	if data.kind == "birth":
 		_make_birth_popup(data)
 		redraw()
 		return
-	_spot(POPUP_BUTTON, "", close_popup, _popup_spots)
+	if data.kind in ["succession","vassal_succession"] and LineagePanel.available(self,e):
+		data.choose_kin = true
+		_spot(ASK_BUTTONS[0],"跟随继承人",close_popup,_popup_spots)
+		_spot(ASK_BUTTONS[1],"查看其他族人，头衔归属不变",_choose_kin,_popup_spots)
+	else:
+		_spot(POPUP_BUTTON, "", close_popup, _popup_spots)
 	for i in 2:
 		var who: Person = world.people[e.dead if i == 0 else e.get("heir", e.get("to", e.dead))]
 		_popup_portrait(who, POPUP.position + (Vector2(40, 120) if i == 0 else Vector2(POPUP.size.x - 160, 120)), i == 0)
@@ -303,11 +324,29 @@ func _popup_portrait(p: Person, pos: Vector2, dim := false) -> void:
 	var tex := PortraitView.new()
 	tex.position = pos
 	tex.size = Vector2(Portrait.W, Portrait.H)
-	tex.show_person(p, clock.day)
+	tex.show_person(p, clock.day, in_field(p))
 	if dim:
 		tex.modulate = Color(0.6, 0.6, 0.6)
 	_root.add_child(tex)
 	_popup_faces.append(tex)
+
+
+func _choose_kin() -> void:
+	# 先处理与合法继承人有关的已排队事件，再让玩家改换身份。
+	world.lineage.choice.browse = true
+	popup.choose_kin = false
+	close_popup()
+
+
+func _clear_popup() -> void:
+	popup = {}
+	name_edit = null
+	for s in _popup_spots + _popup_faces:
+		if _hover_spot == s:
+			_hover_spot = null
+		s.queue_free()
+	_popup_spots.clear()
+	_popup_faces.clear()
 
 
 func close_popup() -> void:
@@ -323,14 +362,9 @@ func close_popup() -> void:
 		popup = {}
 		new_game_requested.emit()  # 铁人模式: 家族没了只能重新开一局
 		return
-	popup = {}
-	name_edit = null
-	for s in _popup_spots + _popup_faces:
-		if _hover_spot == s:
-			_hover_spot = null
-		s.queue_free()
-	_popup_spots.clear()
-	_popup_faces.clear()
+	if popup.get("choose_kin",false) or popup.kind == "lineage":
+		HeirPaths.finish(world)
+	_clear_popup()
 	if game_over:
 		# 家族绝嗣 (或者没地了): 游戏结束, 可以换一个人接着玩
 		player = ""
@@ -341,6 +375,8 @@ func close_popup() -> void:
 		toast("在地图上点一块领地, 换一个人接着玩")
 	if not _popup_queue.is_empty():
 		show_popup(_popup_queue.pop_front())
+	elif world.lineage.get("choice",{}).get("browse",false):
+		LineagePanel.resume(self)
 	elif window.get("kind") == "wards":
 		refresh_wards()
 	elif window.get("kind") == "grand":
@@ -615,14 +651,35 @@ func _alert_click(kind: String) -> void:
 			return
 
 
+## 读取当前出征名单。候选将领和未出征的骑士保持平日装束。
+func in_field(p: Person) -> bool:
+	if world == null or world.warfare == null or p == null or not p.alive or not p.adult(clock.day) or p.prisoner_of != "":
+		return false
+	var armies := world.warfare.armies.values()
+	for a: Dictionary in armies:
+		if a.get("commander","") == p.id:
+			return true
+	if p.realm == "" and world.troops != null and not world.troops.off:
+		for a: Dictionary in armies:
+			for owner in world.troops.owners(a):
+				if world.troops.is_knight(world.people[owner],p):
+					return true
+	return false
+
+
 ## 只有 56 像素宽的缩略图保留静态，避免缩小以后跳动
 func face(p: Person) -> Texture2D:
 	# 临时编号只在一张名单里有效，不把候选人头像留在全局缓存里。
 	if p.id.begins_with(World.PREVIEW_PREFIX):
 		return ImageTexture.create_from_image(Portrait.make(p.looks(clock.day)))
-	var key := [p.id, p.age(clock.day), p.dress_period(clock.day), p.rank, p.culture, p.has_trait("blind"), p.has_trait("beardless_eunuch")]
+	var armored := in_field(p)
+	var key := [p.id, p.age(clock.day), p.portrait_year(clock.day), p.rank, p.culture, p.has_trait("blind"), p.has_trait("beardless_eunuch"), armored]
 	if not _faces.has(key):
-		_faces[key] = ImageTexture.create_from_image(Portrait.make(p.looks(clock.day)))
+		if _faces.size() >= 512:
+			_faces.erase(_faces.keys()[0])
+		var appearance := p.looks(clock.day)
+		appearance.armed = armored
+		_faces[key] = ImageTexture.create_from_image(Portrait.make(appearance))
 	return _faces[key]
 
 
@@ -641,17 +698,18 @@ func _sync_faces() -> void:
 		_shop_spot.visible = _camp_spot.visible
 	_player_face.visible = player_id != "" and county == 0 and person_id == ""
 	if _player_face.visible:
-		_player_face.show_person(me(), clock.day)
+		_player_face.show_person(me(), clock.day, in_field(me()))
 	_county_face.visible = county != 0
 	if _county_face.visible:
-		_county_face.show_person(world.people[world.county_at(county).lord], clock.day)
+		var holder: Person = world.people[world.county_at(county).lord]
+		_county_face.show_person(holder, clock.day, in_field(holder))
 	_update_resource_tips()
 	if player_id != "" and _stress_spot:
 		var me := me()
 		_stress_spot.tooltip_text = "压力 %d (第 %d 档)" % [int(me.stress), me.stress_level()]
 	_person_face.visible = person_id != ""
 	if _person_face.visible:
-		_person_face.show_person(world.people[person_id], clock.day)
+		_person_face.show_person(world.people[person_id], clock.day, in_field(world.people[person_id]))
 
 
 ## 右上角资源的说明: 每一项是怎么来的
@@ -716,7 +774,30 @@ func later(name: String, _block: int) -> void:
 	toast("「%s」以后才有" % name)
 
 
+func _show_county_view(tab: int) -> void:
+	if county <= 0:
+		return
+	county_view = tab
+	var c := world.county_at(county)
+	var areas := world.counties_in_duchy(world.duchy_of(c).id)
+	county_page = maxi(0, areas.find(c)) / COUNTY_ROWS
+	for button in _county_arrows:
+		button.visible = tab == 1 and areas.size() > COUNTY_ROWS
+	_root.queue_redraw()
+
+
+func _turn_county_page(delta: int) -> void:
+	if county == 0 or county_view != 1:
+		return
+	var areas := world.counties_in_duchy(world.duchy_of(world.county_at(county)).id)
+	var pages := ceili(float(areas.size()) / COUNTY_ROWS)
+	county_page = posmod(county_page + delta, maxi(pages,1))
+	_root.queue_redraw()
+
+
 func show_county(index: int) -> void:
+	if county == 0:
+		county_view = 0
 	_drop_person()
 	close_window()
 	county = index
@@ -724,6 +805,7 @@ func show_county(index: int) -> void:
 	show_help = false
 	for s in _county_spots:
 		s.visible = true
+	_show_county_view(county_view)
 	var mb := world.factions.mood_base(world.county_at(index))
 	_mood_spot.tooltip_text = _parts_text("民心 %+d, 慢慢往 %+d 走" % [int(world.county_at(index).mood), int(mb.total)], mb.parts, false)
 	redraw()
@@ -908,6 +990,10 @@ func _make_spots() -> void:
 	_spot(Rect2(SIDE_PANEL.end.x - 52, 14, 38, 38), "关上 (Esc)", close_requested.emit, _county_spots)
 	_spot(Rect2(40, 960, 480, 56), "", _play_this, _county_spots)
 	_spot(Rect2(40, 890, 234, 50), "", _focus_holder, _county_spots)
+	for i in COUNTY_VIEWS.size():
+		_spot(COUNTY_VIEWS[i], "", _show_county_view.bind(i), _county_spots)
+	for i in COUNTY_PAGES.size():
+		_county_arrows.append(_spot(COUNTY_PAGES[i], "", _turn_county_page.bind(i*2-1), _county_spots))
 	_spot(Rect2(286, 890, 234, 50), "", _open_county_land, _county_spots)
 	for s in _county_spots:
 		s.visible = false
@@ -1054,7 +1140,7 @@ func _journey_line(p: Person) -> String:
 	if j.back:
 		return "在回家的路上, 还要 %d 天" % days
 	var where: String = Church.PLACES[j.to].name if j.kind == "pilgrim" else world.by_id[j.to].name
-	var what: String = {"progress": "巡游", "tourney": "参加比武", "wedding": "赴婚礼", "feast": "赴宴", "hunt": "打猎", "pilgrim": "朝圣", "blot": "办大祭", "fair": "参加大会", "inspect": "巡查", "sights": "看名胜", "peers": "见小伙伴"}[j.kind]
+	var what: String = {"progress": "巡游", "tourney": "参加比武", "wedding": "赴婚礼", "feast": "赴宴", "hunt": "打猎", "pilgrim": "朝圣", "blot": "办大祭", "fair": "参加大会", "inspect": "巡查", "sights": "看名胜", "peers": "见小伙伴", "study": "进修"}[j.kind]
 	return "在去%s%s的路上, 还要 %d 天" % [where, what, days] if not j.path.is_empty() else "在%s%s" % [where, what]
 
 
@@ -1378,6 +1464,7 @@ func _open_window(kind: String, tab := 0, extra := {}) -> void:
 		"faction":
 			window.rows = _faction_rows(p, int(extra.get("faction", -1)))
 		"campaign":
+			window.get_or_add("detail", "")
 			if campaign_panel==null:
 				campaign_panel=CampaignPanel.new(self)
 			window.rows=campaign_panel.rows(p)
@@ -1493,7 +1580,12 @@ func _sort_match_rows(rows: Array, tab: int) -> void:
 ## 能当老师的人, 学的那一样本事好的在前
 func _teacher_rows(child: Person) -> Array:
 	var rows := []
-	for t in world.teacher_candidates(child, clock.day):
+	var candidates := world.teacher_candidates(child, clock.day)
+	# 应邀来教的故交可能来自别的宫廷。只显示现任老师，不给其他人开放任命权。
+	var current: Person = world.living.get(child.guardian)
+	if current != null and not candidates.has(current):
+		candidates.push_front(current)
+	for t in candidates:
 		rows.append({"person": t, "skill": t.skill(child.focus, clock.day), "wards": world.wards_of(t)})
 	rows.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.skill > y.skill)
 	return rows
@@ -1537,6 +1629,8 @@ func _win_row_rect(i: int) -> Rect2:
 
 ## 名单从哪里开始: 说亲、教育上面有一排按钮, 别的窗口往上挪
 func _row_top() -> float:
+	if window.get("kind","") == "culture" and int(window.tab) == 5:
+		return 452.0
 	if window.get("kind", "") in ["campaign", "wards", "grand", "bonds"]:
 		return 452.0
 	if window.get("kind", "") == "frontier":
@@ -1633,6 +1727,9 @@ func _make_window_spots() -> void:
 			_spot(_win_tab_rect(i, DYNASTY_TABS.size()), "", _open_dynasty.bind(window.house, i), _window_spots)
 		if int(window.tab) == 1:
 			_make_legacy_spots(p)
+		elif int(window.tab) == PartitionPanel.TAB:
+			for i in PartitionPanel.VIEWS.size():
+				_spot(PartitionPanel.view_rect(i),"",PartitionPanel.open.bind(self,i),_window_spots)
 	elif window.kind == "decisions":
 		_spot(MATCH_MATRI, "英格兰之争    " + world.frontier.heading(), _open_window.bind("frontier"), _window_spots)
 	elif window.kind=="campaign":
@@ -2190,7 +2287,7 @@ func _hall_faces() -> void:
 		var tex := PortraitView.new()
 		tex.position = box.position
 		tex.size = box.size
-		tex.show_person(q, clock.day)
+		tex.show_person(q, clock.day, in_field(q))
 		_root.add_child(tex)
 		_window_faces.append(tex)
 		_spot(box.grow_side(SIDE_BOTTOM, 34), q.name, show_person.bind(q.id), _window_spots)
@@ -2910,6 +3007,20 @@ func _open_culture_window(tab := 0) -> void:
 	_open_culture(me().culture, tab)
 
 
+func refresh_exchange() -> void:
+	if window.get("kind") != "culture" or int(window.tab) != 5 or player_id == "" or not popup.is_empty():
+		return
+	var page: int = window.page
+	var options := {}
+	for key in ["culture","source","inv","who","mode","train","replace","archive"]:
+		if window.has(key):
+			options[key] = window[key]
+	_open_window("culture",5,options)
+	if page > 0 and not window.is_empty():
+		window.page = mini(page,_win_pages()-1)
+		_make_window_spots()
+
+
 func _open_culture(id: String, tab := 0) -> void:
 	_open_window("culture", tab, {"culture": id})
 
@@ -2988,6 +3099,8 @@ func _culture_rows(m: Person) -> Array:
 			return _culture_others()
 		4:
 			return _branch_rows(m)
+		5:
+			return exchange_panel.rows(self,m)
 	return _culture_tongues(m)
 
 
@@ -3048,6 +3161,7 @@ func _culture_inventions(m: Person) -> Array:
 	var x: Dictionary = cu.all[id]
 	var filter := int(window.get("era_filter", -1))
 	var list := cu.learnable(id)
+	var current := cu.exchange.job(m)
 	var head := cu.head_of(id)
 	var rate := {}
 	for i in list:
@@ -3073,6 +3187,18 @@ func _culture_inventions(m: Person) -> Array:
 		row.merge({"progress": done, "state": "active" if focused else "ready", "estimate": eta,
 				"tip": "%s\n%s\n%s" % [row.desc, "\n".join(rate[i].parts.map(func(p: Array) -> String: return "%s  每月 +%.2f%%" % p)),
 				"点击设为研究重点" if m == head else "由文化首领决定研究重点"]})
+		if current.get("inv","") == i and current.culture == id:
+			row.name += "    学艺中" if current.paused == "" else "    学艺暂停"
+			row.tip += "\n学艺已另加 %.2f%%，可在学艺页查看详情" % current.gain
+			if current.paused == "":
+				var extra := cu.exchange.monthly_gain(world.people[current.who],current.mode)
+				var remaining: int = CulturalExchange.METHODS[current.mode].months - current.months
+				var next := minf(remaining,(100.0-done)/(per_month+extra))
+				var rest := maxf(0.0,100.0-done-next*(per_month+extra))
+				var months := ceili(next+rest/maxf(0.001,per_month))
+				var unit := "%d 个月" % months if months<=12 else "%d 年" % ceili(months/12.0)
+				row.estimate = ("约 " if focused else "专注后约 ")+unit
+				row.tip += "\n学艺每月另加 %.2f%%，还剩 %d 个月" % [extra,remaining]
 		if head == m and m.culture == id and not focused:
 			row.nav = false
 			row.do = func(_ev: Array) -> Dictionary: return cu.set_focus(m, id, i)
@@ -3151,6 +3277,9 @@ func _open_dynasty_window(tab := 0) -> void:
 
 
 func _open_dynasty(house: String, tab := 0) -> void:
+	if tab == PartitionPanel.TAB:
+		PartitionPanel.open(self,0)
+		return
 	_open_window("dynasty", tab, {"house": house})
 
 
@@ -3160,6 +3289,8 @@ func _who(p: Person) -> String:
 
 
 func _dynasty_rows(m: Person) -> Array:
+	if int(window.tab) == PartitionPanel.TAB:
+		return PartitionPanel.rows(self,m)
 	match int(window.tab):
 		0:
 			return _dynasty_houses()
@@ -3475,10 +3606,10 @@ func _army_status(a: Dictionary) -> String:
 	if int(a.retreat) > 0:
 		return "打输了, 正在撤退"
 	if not a.path.is_empty():
-		var days: float = -a.leg
-		for e in a.path:
-			days += e[1]
-		return "正在去%s, 还要 %d 天" % [world.by_id[a.path[a.path.size() - 1][0]].name, ceili(days)]
+		var days := 0
+		for i in a.path.size():
+			days += maxi(1, ceili(float(a.path[i][1]) - (a.leg if i == 0 else 0.0)))
+		return "正在去%s，还要 %d 天" % [world.by_id[a.path.back()[0]].name, days]
 	if a.has("raid"):
 		if int(a.raid.need) > 0:
 			return "正在搜掠%s，还要 %d 天" % [here, int(a.raid.need) - int(a.raid.days)]
@@ -3501,23 +3632,25 @@ func _army_rows(m: Person) -> Array:
 	var wf := world.warfare
 	var day := clock.day
 	var rows := []
-	var a := wf.army_of(m.id)
+	var a := FieldPanel.current(self, m)
 	if not a.is_empty():
 		var aid: int = a.id
 		if int(a.battle) != -1:
 			rows.append(_battle_row(a))
-		rows.append({"name": "你的军队: %d 人" % int(wf.soldiers(a)), "icon": "swords", "desc": _army_status(a),
+		rows.append({"name": "%s    %d 人" % [FieldPanel.label(a), int(wf.soldiers(a))], "icon": "swords", "desc": _army_status(a),
 				"tip": "%s\n农民兵每月 %.1f 金币, 常备兵 %.1f %s" % [_army_kinds(a), wf.upkeep(a), world.troops.pay(m), world.troops.currency(m)],
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
 					close_window()
 					_select_army(aid)
-					return {"ok": true, "text": "选中了军队: 右键点地图上的一块地, 让它走过去"}})
+					return {"ok": true, "text": "右键行军，Shift 加右键设途经地"}})
 		var c: Person = world.people.get(a.commander)
 		rows.append({"name": "带兵的人: %s" % (c.name if c != null else "没有"), "icon": "helmet",
 				"desc": ("军事 %d" % c.skill("martial", day)) if c != null else "没人带兵, 打仗没有优势",
 				"ok": true, "why": "", "harsh": false, "nav": true, "do": func(_ev: Array) -> Dictionary:
-					_open_window("commander")
+					_open_window("commander", 0, {"army_id":aid})
 					return {"ok": true, "text": ""}})
+		if c != null:
+			rows.back().person = c
 		if a.has("raid"):
 			var back: bool = wf.raids.home(m, world.by_id[a.loc]) and a.path.is_empty()
 			var busy := int(a.battle) != -1 or int(a.raid.need) > 0
@@ -3526,9 +3659,12 @@ func _army_rows(m: Person) -> Array:
 					"tip": "每份换 1 金币和 1 威望，战败会丢掉全部战利品",
 					"ok": not back and not busy, "why": "已在本国" if back else "正在搜掠或交战", "harsh": false,
 					"do": func(_ev: Array) -> Dictionary: return wf.raids.return_home(a)})
+		if not a.has("raid"):
+			rows.append_array(FieldPanel.rows(self, a))
 		var why := wf.can_disband(a)
-		rows.append({"name": "解散军队", "icon": "banner", "desc": "兵回家, 不用再花钱养",
-				"ok": why == "", "why": why, "harsh": false, "do": func(_ev: Array) -> Dictionary:
+		var many := wf.armies_of(m.id).size() > 1
+		rows.append({"name": "解散全部军队" if many else "解散军队", "icon": "banner", "desc": "同次征召的部队一并回乡" if many else "士兵回家，停止支付军费",
+				"ok": why == "", "why": why, "harsh": many, "do": func(_ev: Array) -> Dictionary:
 					map.selected_army = -1
 					return wf.disband(a)})
 	else:
@@ -3567,7 +3703,7 @@ func _army_rows(m: Person) -> Array:
 						var r := wf.raise(m, day)
 						if not r.ok:
 							return r
-					var guard := wf.army_of(m.id)
+					var guard := FieldPanel.current(self, m)
 					map.selected_army = int(guard.id)
 					return wf.order_move(guard, raider.loc)})
 	for war in wf.wars_of(m.id):
@@ -3877,7 +4013,7 @@ func _declare_rows(target: Person) -> Array:
 ## 能带兵的人 (军事好的在前)
 func _commander_rows(m: Person) -> Array:
 	var rows := []
-	for q in world.warfare.commander_candidates(m):
+	for q in world.warfare.commander_candidates(m, int(window.get("army_id", -1))):
 		rows.append({"person": q, "martial": q.skill("martial", clock.day), "prowess": q.skill("prowess", clock.day)})
 	return rows
 
@@ -4625,6 +4761,9 @@ func _pick_story(i: int) -> void:
 	refresh_person()
 	if st.ctx.has("letter"):
 		refresh_bonds()
+	if st.ctx.has("farewell"):
+		refresh_campaign()
+		refresh_wards()
 	if st.ctx.has("activity"):
 		refresh_grand()
 		if window.get("kind") == "acts":
@@ -5038,9 +5177,10 @@ func _choose_row(i: int) -> void:
 				_open_scheme(int(sc.id))
 			return
 		"commander":
-			var a := world.warfare.army_of(player_id)
-			if not a.is_empty():
+			var a: Dictionary = world.warfare.armies.get(int(window.get("army_id", -1)), {}) if window.has("army_id") else world.warfare.army_of(player_id)
+			if a.get("owner") == player_id:
 				toast(world.warfare.set_commander(a, row.person).text)
+				map.selected_army = a.id
 			_open_window("army")
 			return
 		"realm":
@@ -5312,7 +5452,7 @@ func _reset_rules() -> void:
 
 
 func _rule_option(i: int, j: int) -> Rect2:
-	return Rect2(MENU_BOX.position.x + 30 + j * 215, MENU_BOX.position.y + 119 + i * 91, 205, 44)
+	return Rect2(MENU_BOX.position.x + 30 + j * 215, MENU_BOX.position.y + 110 + i * 72, 205, 39)
 
 
 func _pick_rule(id: String, value: String) -> void:
@@ -5898,7 +6038,7 @@ class Root:
 				var dest := hud._act_at()
 				if hud.world.by_id.has(dest):
 					var c: Dictionary = hud.world.by_id[dest]
-					draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, hud.clock.day, hud.world.cultures)), Rect2(a + Vector2(8, 21), Vector2(104, 64)), false)
+					draw_texture_rect(MapView.Art.texture(MapView.Art.map_key(hud.world,c)), Rect2(a + Vector2(8, 21), Vector2(104, 64)), false)
 				else:
 					Icons.draw(self, "cross", a + Vector2(56, 52), 42, Look.GOLD)
 				Look.text(self, a + Vector2(126, 40), hud._act_place_label(d.kind, d.place), 28, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 406)
@@ -6208,7 +6348,7 @@ class Root:
 		for i in range(start, mini(start + hud._win_rows(), win.rows.size())):
 			var row: Dictionary = win.rows[i]
 			var rr := hud._win_row_rect(i - start)
-			var army: Dictionary = w.warfare.army_of(hud.player_id) if kind == "commander" else {}
+			var army: Dictionary = w.warfare.armies.get(int(win.army_id), {}) if win.has("army_id") else (w.warfare.army_of(hud.player_id) if kind == "commander" else {})
 			var chosen: bool = (kind == "teacher" and p.guardian == row.person.id) or (kind == "commander" and not army.is_empty() and army.commander == row.person.id)
 			var armed: bool = action_like and win.armed == i
 			var off: bool = action_like and not row.ok
@@ -6442,6 +6582,9 @@ class Root:
 
 
 	func _culture_header(win: Dictionary) -> void:
+		if win.tab == 5:
+			_bond_header(win,CULTURE_TABS)
+			return
 		var cu := hud.world.cultures
 		var x: Dictionary = cu.all[win.culture]
 		for i in CULTURE_TABS.size():
@@ -6468,6 +6611,9 @@ class Root:
 			var on: bool = win.tab == i
 			Look.tab(self, tr, on, hot(tr))
 			Look.text_center(self, tr, DYNASTY_TABS[i], 18, Look.TEXT if on else Look.TEXT_DIM, "sans")
+		if int(win.tab) == PartitionPanel.TAB:
+			PartitionPanel.header(self,hud,win)
+			return
 		var r := WINDOW
 		var lv := dy.level(d)
 		var line := "声势「%s」" % Dynasties.LEVEL_NAMES[lv]
@@ -6700,7 +6846,7 @@ class Root:
 			for j in mini(3, people.size()):
 				var pid: String = people[j]
 				var a := wf.army_of(pid)
-				var line := "%s%s" % [hud._side_name(pid), (", 军队 %d 人" % int(wf.soldiers(a))) if not a.is_empty() else ", 没征兵"]
+				var line := "%s%s" % [hud._side_name(pid), ("，军队 %d 人" % wf.headcount(w.people[pid])) if not a.is_empty() else ", 没征兵"]
 				Look.text(self, Vector2(x, r.position.y + 344 + j * 22), line, 15, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 370, "sans")
 		draw_line(Vector2(r.position.x + 30, r.position.y + 416), Vector2(r.end.x - 30, r.position.y + 416), Color(Look.GOLD_DIM, 0.5), 1.0)
 
@@ -6851,7 +6997,7 @@ class Root:
 		var lord: Person = w.people[c.lord]
 		draw_rect(PANEL_FACE, Color(0.12, 0.12, 0.13))
 		draw_rect(PANEL_FACE.grow(1), Look.GOLD_DIM, false, 1.5)
-		draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, hud.clock.day, hud.world.cultures)), Rect2(378, 166, 156, 96), false)
+		draw_texture_rect(MapView.Art.texture(MapView.Art.map_key(hud.world,c)), Rect2(378, 166, 156, 96), false)
 		Look.text(self, Vector2(176, y), "主人", 20, Look.GOLD)
 		Look.text(self, Vector2(176, y + 36), w.title_of(lord), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 200, "sans")
 		Look.text(self, Vector2(176, y + 92), lord.name, 27, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 206)
@@ -6889,21 +7035,47 @@ class Root:
 			names.append(w.by_id[n].name)
 		var nb := "挨着: " + ("、".join(names) if not names.is_empty() else "没有 (是个岛)")
 		draw_multiline_string(Look.font("sans"), Vector2(40, y + 88), nb, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, 17, 2, Look.TEXT_DIM)
-		# 同一个公国里的领地
-		y = 600.0
-		draw_line(Vector2(30, y - 30), Vector2(r.size.x - 30, y - 30), Color(Look.GOLD_DIM, 0.5), 1.0)
-		var duchy := w.duchy_of(c)
-		Look.text(self, Vector2(40, y), "%s公国 (按法理) 的领地" % duchy.name, 20, Look.GOLD)
-		var row := 0
-		for d in w.counties_in_duchy(duchy.id):
-			var ly := y + 36 + row * 28
-			if ly > 870:
-				Look.text(self, Vector2(40, ly), "……", 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-				break
-			draw_rect(Rect2(40, ly - 15, 14, 14), w.realm_of(d).color.lerp(Look.TEXT_DIM, 0.35))
-			Look.text(self, Vector2(64, ly), d.name, 18, Look.TEXT if d.index != c.index else Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-			Look.text(self, Vector2(220, ly), w.realm_name(d.holder), 18, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
-			row += 1
+		var tabs := ["地方风貌","公国领地","画面依据"]
+		for i in tabs.size():
+			var tab: Rect2 = COUNTY_VIEWS[i]
+			Look.tab(self,tab,hot(tab),hud.county_view==i)
+			Look.text_center(self,tab,tabs[i],18,Look.GOLD if hud.county_view==i else Look.TEXT_DIM,"sans")
+		if hud.county_view==0:
+			var view := Townscape.details(w,c,hud.clock.day)
+			var frame := Rect2(32,630,496,196)
+			draw_texture_rect(Townscape.texture(view),frame,false)
+			draw_rect(frame.grow(1),Look.GOLD_DIM,false,1.5)
+			Look.text_center(self,Rect2(30,830,500,47),Townscape.caption(c,view),18,Look.TEXT,"sans")
+		elif hud.county_view==2:
+			var view := Townscape.details(w,c,hud.clock.day)
+			var note: Array = Townscape.Sites.NOTES.get(c.id,[
+				c.name+"的聚落",
+				"这里采用"+Townscape.Art.LOCAL_NAMES[view.folk]+"的地区画样。房屋与街道的具体位置是推绘。",
+				"本地还没有单独考证的建筑。画面会随建造、当地文化和信仰改变。",
+				"地方风貌参考    "+str(hud.clock.day/365)+" 年"])
+			Look.text(self,Vector2(40,656),note[0],22,Look.GOLD,HORIZONTAL_ALIGNMENT_LEFT,480,"sans")
+			draw_multiline_string(Look.font("sans"),Vector2(40,691),note[1],HORIZONTAL_ALIGNMENT_LEFT,478,18,3,Look.TEXT)
+			draw_multiline_string(Look.font("sans"),Vector2(40,770),note[2],HORIZONTAL_ALIGNMENT_LEFT,478,18,3,Look.TEXT)
+			Look.text(self,Vector2(40,858),note[3],16,Look.TEXT_DIM,HORIZONTAL_ALIGNMENT_LEFT,480,"sans")
+		else:
+			var duchy := w.duchy_of(c)
+			var areas := w.counties_in_duchy(duchy.id)
+			var page_count := ceili(float(areas.size()) / COUNTY_ROWS)
+			Look.text(self,Vector2(40,650),"%s公国的法理领地" % duchy.name,20,Look.GOLD,HORIZONTAL_ALIGNMENT_LEFT,296 if page_count>1 else 478)
+			if page_count>1:
+				for j in 2:
+					var control: Rect2 = COUNTY_PAGES[j]
+					Look.plate(self,control,hot(control))
+					Look.text_center(self,control,"上页" if j==0 else "下页",16,Look.TEXT,"sans")
+				Look.text_center(self,Rect2(412,627,44,34),"%d/%d" % [hud.county_page+1,page_count],16,Look.TEXT_DIM,"sans")
+			var start := hud.county_page * COUNTY_ROWS
+			for i in range(start,mini(start+COUNTY_ROWS,areas.size())):
+				var d: Dictionary = areas[i]
+				var ly := 683+26*(i-start)
+				draw_rect(Rect2(40,ly-13,13,13),w.realm_of(d).color.lerp(Look.TEXT_DIM,0.35))
+				var size := 18
+				Look.text(self,Vector2(64,ly),d.name,size,Look.GOLD if d.index==c.index else Look.TEXT,HORIZONTAL_ALIGNMENT_LEFT,192,"sans")
+				Look.text(self,Vector2(270,ly),w.realm_name(d.holder),size,Look.TEXT_DIM,HORIZONTAL_ALIGNMENT_LEFT,247,"sans")
 		# 下面的按钮
 		_wide_button(Rect2(40, 890, 234, 50), "看整个%s" % w.realm_name(c.holder), false)
 		_wide_button(Rect2(286, 890, 234, 50), "聚落和建筑", false)
@@ -6930,7 +7102,7 @@ class Root:
 			"选择领地查看主人、收入和守军",
 			"左下角头像打开人物页，可安排婚事与教育",
 			"选中其他人物，在「互动」里送礼、宣战或策划阴谋",
-			"选中己方军队，右键指定目的地",
+			"选中己方军队，按住 Shift 右键添加途经地，右键指定目的地",
 			"军队每段海路按登船人数收费，每百人 %.1f 金币" % War.SHIP_GOLD,
 			"空格暂停或继续，数字键 1 到 5 或 + - 调速",
 			"F2 至 F11 依次打开右侧前十项，再按一次关闭",
@@ -6956,6 +7128,8 @@ class Root:
 			var cm: Person = w.people.get(ha.commander)
 			lines = ["%s的军队: %d 人" % [hud._side_name(owner.id), int(wf.soldiers(ha))], hud._army_status(ha),
 					"带兵: %s" % (("%s (军事 %d)" % [cm.name, cm.skill("martial", hud.clock.day)]) if cm != null else "没有")]
+			if ha.owner == hud.player_id and Warfare.Supply.enabled(w):
+				lines.append(FieldPanel.food(w, ha))
 			if ha.has("raid"):
 				lines.append("战利品 %d / %d 份" % [int(ha.raid.loot), wf.raids.capacity(ha)])
 			for x in w.troops.summary(ha):
@@ -6990,17 +7164,22 @@ class Root:
 				var sa: Dictionary = wf.armies[hud.map.selected_army]
 				if sa.has("raid"):
 					lines.append_array(wf.raids.preview(sa, c))
-				elif c.id != sa.loc and int(sa.battle) == -1 and int(sa.retreat) <= 0:
-					var plan := wf.march_plan(sa, c.id)
+				elif (c.id != sa.loc or not hud.map.march_stops.is_empty()) and int(sa.battle) == -1 and int(sa.retreat) <= 0:
+					var plan := wf.march_plan(sa, c.id, hud.map.march_stops)
 					if not plan.is_empty():
 						lines.append("右键行军，%d 天可达" % plan.days if sa.gather <= 0 else "集合后行军 %d 天" % plan.days)
 						if plan.ships > 0:
 							lines.append("海路 %d 段，余下船费约 %.2f 金币" % [plan.ships, plan.fare])
+						lines.append_array(FieldPanel.forecast(w, sa, plan, hud.map.march_stops))
+		# 鼠标移出游戏窗口时，仍将路线预估显示在所指领地旁边。
+		if not Rect2(0,0,1920,1080).has_point(m) and hud.hover_index > 0:
+			m = hud.map.map_to_screen(w.county_at(hud.hover_index).seat)
 		var r := Rect2(m + Vector2(22, 18), Vector2(340, 74 + (lines.size() - 2) * 24))
 		if r.end.x > 1900:
 			r.position.x = m.x - 22 - r.size.x
 		if r.end.y > 1070:
 			r.position.y = m.y - 18 - r.size.y
+		r.position = r.position.clamp(Vector2(12,12),Vector2(1908,1068)-r.size)
 		Look.panel(self, r, Color(0.06, 0.065, 0.075, 0.95))
 		Look.text(self, r.position + Vector2(14, 30), lines[0], 22, Look.TEXT)
 		for k in range(1, lines.size()):
@@ -7023,6 +7202,9 @@ class Root:
 	# ---- 正中间的窗口: 你的国王去世了 ----
 	func _popup() -> void:
 		draw_rect(Rect2(0, 0, 1920, 1080), Color(0, 0, 0, 0.45))
+		if hud.popup.kind == "lineage":
+			LineagePanel.draw(self,hud)
+			return
 		if hud.popup.kind == "birth":
 			_birth_popup()
 			return
@@ -7093,6 +7275,14 @@ class Root:
 			lines.append("你现在是%s (%d 岁)。" % [heir.name, heir.age(e.day)])
 		for i in lines.size():
 			Look.text_center(self, Rect2(r.position.x + 180, r.position.y + 130 + i * 40, r.size.x - 360, 34), lines[i], 19, Look.TEXT, "sans")
+		var old: Dictionary = w.memory.s.friends.get(dead.id,{})
+		if not over and not abdicated and lines.size() <= 5 and old.get("owner","") == heir.id and w.living.has(old.who):
+			Look.text_center(self, Rect2(r.position.x+30,r.position.y+344,r.size.x-60,32),
+				"先人的挚友有信。打开王朝纪事，在亡者传奇中为先人送别。",18,Look.GOLD,"sans")
+		if hud.popup.get("choose_kin",false):
+			_wide_button(ASK_BUTTONS[0],"跟随继承人",true)
+			_wide_button(ASK_BUTTONS[1],"另选族人",false)
+			return
 		var iron_over: bool = over and w.rules.ironman == "on"
 		_wide_button(POPUP_BUTTON, "开一局新游戏" if iron_over else ("换一个人接着玩" if over else "继续"), true)
 
@@ -7171,7 +7361,7 @@ class Root:
 		Look.text_center(self, Rect2(r.position.x, r.position.y + 20, r.size.x, 56), "开局设置", 34, Look.GOLD)
 		for i in Rules.LIST.size():
 			var rule: Array = Rules.LIST[i]
-			var y: float = r.position.y + 86 + i * 91
+			var y: float = r.position.y + 80 + i * 72
 			Look.text(self, Vector2(r.position.x + 30, y + 22), rule[1], 22, Look.GOLD)
 			for j in rule[3].size():
 				var br := hud._rule_option(i, j)

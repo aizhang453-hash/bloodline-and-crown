@@ -195,6 +195,7 @@ static var now: Cultures = null      # 现在玩的这个世界 (好感里要问
 static var off := false              # 测试用: 文化不给好处 (量前几块的数字时)
 
 var w: World
+var exchange: CulturalExchange
 var rng := RandomNumberGenerator.new()   # 自己的随机数, 不打乱别处的
 var all := {}                        # id -> {name, color, ethos, heritage, language, traditions, known: [], progress: {}, focus, spread: {inv, from}, adding: {id, done}, last: 上次加传统的日子, era}
 var accept := {}                     # "甲|乙" -> 0 到 100
@@ -208,6 +209,7 @@ var _rich := {}                      # id -> 平均繁荣 (每月算一次)
 
 func _init(p_world: World) -> void:
 	w = p_world
+	exchange = CulturalExchange.new(w)
 
 
 # ---- 开局 ----
@@ -1107,6 +1109,8 @@ func monthly(day: int, events: Array) -> void:
 			events.append({"type": "culture_news", "culture": id, "text": "%s有了新传统「%s」: %s" % [x.name, TRADITIONS[t].name, TRADITIONS[t].desc], "day": day})
 		_learn(id, day, events)
 	_head_votes.clear()
+	if not exchange.jobs.is_empty():
+		exchange.monthly(day,events)
 	for p in w.living.values():
 		if not p.learning.is_empty():
 			_study(p, day, events)
@@ -1162,7 +1166,8 @@ func _ai(day: int, events: Array) -> void:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"all": all, "accept": accept, "seed": str(rng.seed), "state": str(rng.state)}
+	return {"all": all, "accept": accept, "seed": str(rng.seed), "state": str(rng.state),
+		"exchange":{"jobs":exchange.jobs,"records":exchange.records}}
 
 
 func from_save(d: Dictionary) -> void:
@@ -1178,6 +1183,7 @@ func from_save(d: Dictionary) -> void:
 				all[id].adding.done = int(all[id].adding.done)
 		rng.seed = int(d.seed)
 		rng.state = int(d.state)
+	exchange.restore(d.get("exchange",{}))
 	_count()
 	for id in all:
 		_refresh(id)

@@ -55,6 +55,7 @@ var factions: Factions             # 派系、最后通牒、民心、农民起�
 var history_schemes: Array = []    # 史料里的阴谋 [{year, month, schemer, target, kind, note}] (872 年阿特加尔被杀)
 const Chronicle := preload("res://scripts/chronicle.gd")
 var chronicle := Chronicle.new()
+var lineage := {}  # 偏爱的子孙与本次继位选择，不改头衔归属
 var rules := Rules.defaults()  # 开局设置 (照三代的游戏规则; 开局前选好)
 var generated_by := {}         # 开局生成的家人: 一家之主的 id -> [妻子、孩子的 id] (「只给电脑」时玩家选的人要拿掉)
 var player := ""         # 玩家这个人的 id (电脑不替玩家家里的人说亲, 不收回玩家的地); main 每一帧同步
@@ -459,7 +460,7 @@ func to_save() -> Dictionary:
 	var cs := []
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
-	return {"steppe":steppe.s, "crowning":crowning.s, "orient":orient.s, "synod":synod.s, "merchants":merchants.s, "service":service.s, "memory":memory.s, "east":east.s, "regions":atlas.ids, "atlas_version":atlas.revision, "chronicle": chronicle.entries, "history_state":chronicle.history_save(), "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
+	return {"lineage":lineage, "steppe":steppe.s, "crowning":crowning.s, "orient":orient.s, "synod":synod.s, "merchants":merchants.s, "service":service.s, "memory":memory.s, "east":east.s, "regions":atlas.ids, "atlas_version":atlas.revision, "chronicle": chronicle.entries, "history_state":chronicle.history_save(), "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
 			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "frontier": frontier.to_save(), "grand": grand.to_save(), "regency": regency.to_save(), "wards": wards.to_save(), "letters": bonds.letters, "vows": bonds.vows, "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
@@ -468,6 +469,8 @@ func to_save() -> Dictionary:
 ## 读档: 先照开局的种子读出地图、名字表、史料这些不变的东西, 再换成存档里的人、国家、家族、领地
 static func from_save(s: Dictionary) -> World:
 	var saved_rules: Dictionary = s.get("rules", {}).duplicate()
+	# 缺少新版规则的存档沿用当初的分家和损耗。
+	saved_rules.merge({"local_laws":"off","supplies":"off"})
 	if not saved_rules.has("timeline") and (int(s.today) > Chronicle.END or (saved_rules.get("wars") == "off" and saved_rules.get("history") == "off")):
 		saved_rules.timeline = "free"
 	if not saved_rules.has("wars"):
@@ -527,6 +530,7 @@ static func from_save(s: Dictionary) -> World:
 	w._repair_land_links()
 	w.today = int(s.today)
 	w.player = s.player
+	w.lineage = s.get("lineage",{}).duplicate(true)
 	w.generated_by = {}
 	w._next_index = int(s.next_index)
 	w._next_id = int(s.next_id)
@@ -770,6 +774,7 @@ func _child_dna(setup: RandomNumberGenerator, p: Person) -> Dictionary:
 		var from: Dictionary = dad if setup.randf() < 0.5 else mum
 		if not from.is_empty():
 			dna[gene] = from[gene]
+	dna.detail = Portrait.inherit_detail(dna, dad, mum)
 	return dna
 
 
@@ -1092,7 +1097,7 @@ func _monthly(month: int, events: Array) -> void:
 	wards.monthly(events)
 	east.monthly(events)
 	memory.monthly(events)
-	service.monthly()
+	service.monthly(events)
 	merchants.monthly(events)
 	synod.monthly(events)
 	orient.monthly(events)
@@ -1146,6 +1151,8 @@ func prestige_gain(p: Person) -> Dictionary:
 
 ## 一个人死了 (国王死了就照继承法换人)。cause: 怎么死的 (空 = 生病老死这些)
 func kill(p: Person, day: int, events: Array, cause := "") -> void:
+	# 先按生前的亲属好感和候选人算好。死亡本身不应改变这一次分家。
+	var division := Succession.distribution(self, p, day) if Succession.local_laws(self) and is_landed(p) else {}
 	var was_head: bool = houses.has(p.house) and houses[p.house].get("head", "") == p.id
 	p.alive = false
 	p.death_day = day
@@ -1171,9 +1178,9 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	var succession_start := events.size()
 	var lands := lands_of(p)
 	if p.realm != "":
-		_succeed(p.realm, p, day, events)
+		_succeed(p.realm, p, day, events, division)
 	elif is_landed(p):
-		_hand_down(p, day, events)
+		_hand_down(p, day, events, division)
 	else:
 		_move_prisoners(p, null)
 	# 接他班的人 (国王: 国家的新国王; 封臣: 他第一块地的新主人)
@@ -1206,6 +1213,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 				child.weak_claims.append(t)
 	dynasties.on_death(p, heir, day, events)
 	bonds.on_death(p, heir, was_head, day, events)
+	cultures.exchange.succession(p,heir,events)
 	merchants.on_death(p,heir,events)
 	synod.on_death(p,events)
 	service.lose_camp(p,events)
@@ -1230,6 +1238,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 				continue
 			if e.type in ["succession", "vassal_succession"]:
 				player = e.heir
+				HeirPaths.open_choice(self,p,player)
 				break
 			if e.type in ["office_heir", "camp_heir"] and e.person != "":
 				player = e.person
@@ -1259,10 +1268,12 @@ func _grieve(p: Person) -> void:
 		q.add_stress(float(hit[id]) * k)
 
 
-func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
+func _succeed(realm_id: String, dead: Person, day: int, events: Array, division := {}) -> void:
 	var realm: Dictionary = realms[realm_id]
-	var law := Succession.realm_law(self, realm_id)
-	var heirs := Succession.candidates(self, realm_id, dead, day)
+	if division.is_empty():
+		division = Succession.distribution(self, dead, day)
+	var law: String = division.law
+	var heirs: Array = division.heirs
 	dead.realm = ""
 	var ev := {"type": "succession", "realm": realm_id, "realm_name": realm_name(realm_id), "dead": dead.id,
 			"law": law, "splits": [], "merged_into": "", "day": day}
@@ -1301,20 +1312,13 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
 	_move_domain(dead, heir)
 	_move_prisoners(dead, heir)
 	_set_ruler(realm_id, heir)
-	if law == "partition" and realm.titles.size() > 1:
-		# 平分: 主要的王国给继承人, 别的王国一个儿子一个
-		var sons := heirs.filter(func(s: Person) -> bool: return (s.father == dead.id or s.mother == dead.id) and s.id != heir.id and s.realm == "")
-		var i := 0
-		for title in realm.titles.slice(1):
-			if i >= sons.size():
-				break
-			# 头衔可能早已丢光了地。不能封出空国，也不能把原国最后的地全分走。
-			var lands := counties_of(realm_id)
-			var share := lands.filter(func(c: Dictionary) -> bool: return c.duchy == title)
-			if share.is_empty() or share.size() == lands.size():
-				continue
-			ev.splits.append([_split_realm(realm_id, title, sons[i]), sons[i].id])
-			i += 1
+	for group: Dictionary in division.groups.values():
+		var q: Person = group.person
+		ev.splits.append([_split_realm(realm_id, group.areas[0], q, group), q.id])
+	if division.extra != "":
+		var extra: Person = division.owners[division.extra]
+		extra.liege_realm = realm_id
+		_set_lord(by_id[division.extra], extra)
 	events.append(ev)
 
 
@@ -1333,8 +1337,12 @@ func _set_ruler(realm_id: String, p: Person) -> void:
 
 
 ## 从一个国家里分出一个王国 (平分继承), 给 son; 返回新国家的 id
-func _split_realm(realm_id: String, title: String, son: Person) -> String:
+func _split_realm(realm_id: String, title: String, son: Person, group := {}) -> String:
 	var parent: Dictionary = realms[realm_id]
+	# 同一个人可能赢得不止一处推举，只建立一个国家。
+	var areas: Array = group.get("areas", [title])
+	var crowns: Array = group.get("kingdoms", [])
+	var owned: Array = parent.titles.filter(func(d: String) -> bool: return areas.has(d))
 	# 儿子原来是封臣的话, 先把他原来的封地传给他的继承人 (不然分出去的地跟他原来的地搅在一起, 主人和国家对不上; 2026-10-11 修)
 	if son.liege_realm != "" and not lands_of(son).is_empty():
 		_hand_down(son, today, [])
@@ -1344,14 +1352,14 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 		"government": parent.government,
 		"id": id, "title": duchies[title].name + "国王", "culture": parent.culture, "house": son.house, "ruler_id": son.id, "ruler": son.name,
 		"color": Color(Color.from_hsv(fmod(c.h + 0.07 * (1 + _next_index % 3), 1.0), c.s, clampf(c.v * 0.9, 0.3, 0.9)).to_html()),  # 存档只存到 0–255, 一开始就照存的来
-		"random": false, "index": _next_index, "titles": [title], "viceroys": {}, "capital": "",
+		"random": false, "index": _next_index, "titles": owned, "viceroys": {}, "capital": "",
 		"gender_law": parent.get("gender_law", "male_only"),
 	}
 	_next_index += 1
 	realms[id] = realm
 	realm_order.append(id)
 	for county in counties:
-		if county.holder == realm_id and county.duchy == title:
+		if county.holder == realm_id and areas.has(county.duchy):
 			county.holder = id
 			_by_realm.clear()
 			if county.lord == parent.ruler_id:
@@ -1361,8 +1369,26 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 		if p.liege_realm == realm_id and not lands_of(p).is_empty() and lands_of(p)[0].holder == id:
 			p.liege_realm = id    # 那里的封臣跟着去
 	_feudal_dirty = true
-	parent.titles.erase(title)
-	parent.title = "和".join(parent.titles.map(func(t: String) -> String: return duchies[t].name)) + "国王"
+	for d in areas:
+		parent.titles.erase(d)
+		if parent.viceroys.has(d):
+			realm.viceroys[d] = parent.viceroys[d]
+			parent.viceroys.erase(d)
+			_feudal_dirty = true
+		if parent.get("elections", {}).has("duchy:" + d):
+			parent.elections.erase("duchy:" + d)
+	for k in crowns:
+		parent.kingdoms.erase(k)
+		parent.elections.erase("kingdom:" + k)
+	if not crowns.is_empty():
+		realm.kingdoms = crowns.duplicate()
+		_update_title(id)
+	if not parent.titles.is_empty():
+		parent.title = "和".join(parent.titles.map(func(t: String) -> String: return duchies[t].name)) + "国王"
+		if parent.has("base_title"):
+			parent.base_title = parent.title
+	if parent.has("kingdoms") or parent.get("empire", false):
+		_update_title(realm_id)
 	_take_throne(id, son, today, [])
 	_set_ruler(id, son)
 	_repair_land_links()
@@ -2367,47 +2393,34 @@ func _take_throne(realm_id: String, heir: Person, day: int, events: Array) -> vo
 
 
 ## 封臣去世 (或者当了别国的国王): 领地照他家的继承法传; 家里没人就归上面
-func _hand_down(p: Person, day: int, events: Array) -> void:
-	var lands := lands_of(p)
-	var rid := p.liege_realm
-	if not lands.is_empty() and not realms.has(rid):
-		rid = lands[0].holder
-		p.liege_realm = rid
-		_feudal_dirty = true
-	var liege := liege_of(p)
-	var vice := viceroy_duchy(p)
-	var law := Succession.law_of(p.culture)
-	var heirs: Array = Succession.candidates_for(self, p, law, day, gender_law(rid)).filter(func(h: Person) -> bool:
-		return h.alive and h.realm == "" and h.prisoner_of == "" and (h.liege_realm == "" or h.liege_realm == rid or not is_landed(h)))
-	_move_prisoners(p, heirs[0] if not heirs.is_empty() else liege)
-	if heirs.is_empty():
-		var to := liege if liege != null and liege.alive and liege != p else (ruler(rid) if realms.has(rid) else null)
-		for c in lands:
-			if c.holder == rid and to != null:
-				_set_lord(c, to)
-			elif realms.has(c.holder):
-				_set_lord(c, ruler(c.holder))
+func _hand_down(p: Person, day: int, events: Array, division := {}) -> void:
+	if division.is_empty():
+		division = Succession.distribution(self, p, day)
+	var rid: String = division.rid
+	var vice: String = division.vice
+	var heir: Person = division.heir
+	_move_prisoners(p, heir if heir != null else division.liege)
+	if heir != null:
+		heir.liege_realm = rid
+		heir.contract = p.contract
+	for c in division.lands:
+		var to: Person = division.owners[c.id]
+		if to != null:
+			if heir != null:
+				to.liege_realm = rid
+			_set_lord(c, to)
+	if heir == null:
 		if vice != "" and realms.has(rid):
 			realms[rid].viceroys.erase(vice)
 			realms[rid].titles.append(vice)
 		_feudal_dirty = true
-		events.append({"type": "escheat", "dead": p.id, "to": to.id if to != null else "", "realm": rid,
-				"counties": lands.map(func(c: Dictionary) -> String: return c.id), "day": day})
+		events.append({"type": "escheat", "dead": p.id, "to": division.liege.id if division.liege != null else "", "realm": rid,
+				"counties": division.lands.map(func(c: Dictionary) -> String: return c.id), "day": day})
 		return
-	var heir: Person = heirs[0]
-	heir.liege_realm = rid
-	heir.contract = p.contract
-	var sons: Array = heirs.filter(func(h: Person) -> bool: return h.father == p.id and h != heir)
-	for i in lands.size():
-		var to: Person = heir
-		if law == "partition" and i > 0 and i - 1 < sons.size():
-			to = sons[i - 1]  # 平分: 多出来的领地分给下面的儿子
-			to.liege_realm = rid
-		_set_lord(lands[i], to)
 	if vice != "":
 		realms[rid].viceroys[vice] = heir.id
 	_feudal_dirty = true
-	events.append({"type": "vassal_succession", "dead": p.id, "heir": heir.id, "realm": rid, "law": law, "day": day})
+	events.append({"type": "vassal_succession", "dead": p.id, "heir": heir.id, "realm": rid, "law": division.law, "day": day})
 
 
 ## 每个月: 收钱 (直辖的 + 封臣交的), 封臣的威望
@@ -2499,6 +2512,7 @@ func grant_viceroy(king: Person, duchy: String, target: Person, day: int, events
 		if c.holder == rid and c.lord == king.id and c.duchy == duchy and c.id != realms[rid].capital:
 			c.lord = target.id
 	realms[rid].titles.erase(duchy)
+	realms[rid].get("elections", {}).erase("duchy:" + duchy)
 	realms[rid].viceroys[duchy] = target.id
 	_feudal_dirty = true
 	target.remember(king.id, "封我当副王", 60, day + 20 * GameDate.YEAR_DAYS)
@@ -2849,6 +2863,7 @@ func create_title(p: Person, kind: String, id: String, day: int, events: Array) 
 
 func _drop_title(rid: String, kind: String, id: String) -> void:
 	var r: Dictionary = realms[rid]
+	r.get("elections", {}).erase(kind + ":" + id)
 	match kind:
 		"duchy":
 			r.titles.erase(id)
@@ -2880,6 +2895,10 @@ func kingdom_ruler_title(k: String) -> String:
 ## 两个国家合成一个: 王国、帝国头衔也跟过去
 func _merge_high_titles(target: String, from: Dictionary) -> void:
 	var t: Dictionary = realms[target]
+	if from.has("elections"):
+		if not t.has("elections"):
+			t.elections = {}
+		t.elections.merge(from.elections)
 	for k in from.get("kingdoms", []):
 		if not t.has("kingdoms"):
 			t.kingdoms = []
@@ -3073,6 +3092,7 @@ func abdicate(p: Person, day: int, events: Array) -> void:
 	elif not lands.is_empty() and people.has(lands[0].lord) and lands[0].lord != p.id:
 		heir = people[lands[0].lord]
 	hall.succession(p, heir, events)
+	cultures.exchange.succession(p,heir,events)
 	warfare.on_death(p, heir, day, events)
 	factions.on_death(p, heir)
 	intrigue.on_death(p)

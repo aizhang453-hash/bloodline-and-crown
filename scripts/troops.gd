@@ -552,6 +552,8 @@ func let_go(id: String) -> void:
 
 ## 这支军队是谁的兵合成的 (内战里有好几个人)
 func owners(a: Dictionary) -> Array:
+	if a.get("detached", false):
+		return []
 	return a.get("pool", [a.owner]).filter(func(id: String) -> bool: return w.people.has(id))
 
 
@@ -562,7 +564,7 @@ func units(a: Dictionary) -> Array:
 		out.append({"src": a, "key": "levy", "type": "levy"})
 	if float(a.get("special", 0.0)) > 0.0 or float(a.get("fled_special", 0.0)) > 0.0:
 		out.append({"src": a, "key": "special", "type": "levy"})
-	if off:
+	if off or a.get("detached", false):
 		return out
 	for id in a.get("pool", [a.owner]):
 		for r in regs.get(id, []):
@@ -578,7 +580,7 @@ func units(a: Dictionary) -> Array:
 
 ## 常备兵和雇佣兵一共几个人 (不算农民兵)
 func men_with(a: Dictionary) -> float:
-	if off:
+	if off or a.get("detached", false):
 		return 0.0
 	var n := 0.0
 	for id in a.get("pool", [a.owner]):
@@ -700,7 +702,7 @@ func chase_more(winners: Array, losers: Array, routed: float) -> float:
 
 ## 投石机: 围城每天多几点
 func siege_bonus(a: Dictionary) -> float:
-	if off:
+	if off or a.get("detached", false):
 		return 0.0
 	var v := 0.0
 	for id in a.get("pool", [a.owner]):
@@ -789,6 +791,8 @@ func after_battle(a: Dictionary, lost: bool, wiped: bool, winner: String, day: i
 
 ## 军队没了: 常备兵都死光了, 队伍还在, 以后慢慢补
 func wipe(a: Dictionary) -> void:
+	if a.get("detached", false):
+		return
 	for id in a.get("pool", [a.owner]):
 		for r in regs.get(id, []):
 			r.men = 0.0

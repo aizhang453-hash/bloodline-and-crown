@@ -212,7 +212,7 @@ func test_research_shortcuts_era_and_wheel() -> void:
 	main.play_as("wessex")
 	key(KEY_F10)
 	eq(hud.window.get("kind", ""), "culture")
-	check(click_hud(hud._win_tab_rect(1, 4).get_center()))
+	check(click_hud(hud._win_tab_rect(1, Hud.CULTURE_TABS.size()).get_center()))
 	eq(hud.window.tab, 1)
 	key(KEY_PAGEDOWN)
 	eq(hud.window.page, 1)
@@ -2478,7 +2478,7 @@ func test_dynasty_window() -> void:
 	eq(hud.window.get("kind", ""), "dynasty")
 	check(row_names().has("塞尔迪克家族"), str(row_names()))
 	no_meta("王朝")
-	click_hud(hud._win_tab_rect(1, 4).get_center())
+	click_hud(hud._win_tab_rect(1, Hud.DYNASTY_TABS.size()).get_center())
 	eq(hud.window.tab, 1)
 	no_meta("传承")
 	hud._pick_legacy("war", 0)
@@ -2501,10 +2501,10 @@ func test_dynasty_window() -> void:
 	check(click_row("聪明"), "点两次")
 	eq(dy.all.cerdicing.look, "intellect_good_1")
 	eq(hud.window.kind, "dynasty")
-	click_hud(hud._win_tab_rect(2, 4).get_center())
+	click_hud(hud._win_tab_rect(2, Hud.DYNASTY_TABS.size()).get_center())
 	no_meta("族人")
 	check(hud.window.rows.size() >= 4)
-	click_hud(hud._win_tab_rect(3, 4).get_center())
+	click_hud(hud._win_tab_rect(3, Hud.DYNASTY_TABS.size()).get_center())
 	no_meta("恩怨")
 	hud._choose_row(0)
 	check(hud.window.house != "cerdicing", "点一家看那一家")
@@ -3191,6 +3191,7 @@ func test_raid_army_window() -> void:
 	no_meta("召集劫掠队")
 	var c: Dictionary = world.by_id.dyfed
 	has_text(" ".join(wf.raids.preview(a, c)), "船费")
+	has_text(" ".join(wf.raids.preview(a, c)), "粮草")
 	map.focus(c.seat, 1.0)
 	click_map(map.map_to_screen(c.seat), MOUSE_BUTTON_RIGHT)
 	eq(a.raid.goal, "dyfed")
@@ -3201,6 +3202,7 @@ func test_raid_army_window() -> void:
 	main.handle_events(events)
 	hud._open_army_window()
 	check(a.raid.loot > 0)
+	has_text(" ".join(wf.raids.preview(a, world.by_id.dublin)), "预计抵达剩")
 	check(click_row("带队回国"))
 	eq(a.raid.goal, "dublin")
 	check(not a.path.is_empty())
@@ -3232,6 +3234,17 @@ func test_raid_guard_window() -> void:
 	check(click_row("拦截劫掠队"))
 	check(not wf.army_of(hud.player_id).is_empty())
 	check(wf.wars.is_empty())
+	var guard := wf.army_of(hud.player_id)
+	guard.gather = 0
+	guard.path = []
+	var order := wf.split(guard)
+	check(order.ok)
+	if order.ok:
+		map.selected_army = order.id
+		hud._open_army_window()
+		check(click_row("拦截劫掠队"))
+		eq(map.selected_army, order.id, "拦截时沿用选中的分队")
+		check(guard.path.is_empty(), "主力留守")
 
 
 func test_hall_rulings_and_tabs() -> void:
@@ -3553,3 +3566,313 @@ func test_chronicle_pending_on_load() -> void:
 	check(main.hud.popup.is_empty())
 	check(not main.world.chronicle.entries[-1].has("pending"))
 	eq(main.hud.me().gold, 35.0)
+
+
+func _funeral_inherit(minor := false) -> Array:
+	main.new_game({"wars":"off"}, 7)
+	world = main.world
+	hud = main.hud
+	main.play_as("wessex")
+	var a := hud.me()
+	var b := world.ruler("mercia")
+	if minor:
+		world.people.alfred.birth_day = world.today - 12 * GameDate.YEAR_DAYS
+		world.people.alfred.guardian = ""
+	check(world.bonds.make_friends(a,b,"冰河解冻时一同修桥"))
+	check(world.bonds.deepen(a,b,"饥年互借种粮"))
+	var ev := []
+	world.kill(a,world.today,ev)
+	main.handle_events(ev)
+	eq(hud.popup.kind,"succession")
+	hud.close_popup()
+	eq(hud.player_id,"alfred")
+	var child: Person = world.people.aethelhelm
+	child.birth_day = world.today - 9 * GameDate.YEAR_DAYS
+	child.guardian = child.mother
+	for p: Person in world.living.values():
+		if p.guardian == b.id:
+			p.guardian = ""
+	hud.me().gold = 30
+	hud._open_window("campaign",1,{"book":"memory"})
+	return [a,b,child]
+
+
+func test_funeral_public_save_and_invite_a_student() -> void:
+	var family := _funeral_inherit()
+	var dead: Person = family[0]
+	var friend: Person = family[1]
+	var child: Person = family[2]
+	friend.remember("alfred","旧谊",90,world.today+365)
+	var label := "为"+dead.name+"举行葬礼"
+	check(tap(label))
+	eq(hud.me().gold,30.0)
+	check(tap(label))
+	eq(hud.me().gold,15.0)
+	eq(hud.popup.story.id,"funeral_friend")
+	has_text(hud.popup.story.text,"饥年互借种粮")
+	var file: String = main.save_game("故交尚未答复")
+	main.load_game(file)
+	hud = main.hud
+	world = main.world
+	eq(hud.popup.story.id,"funeral_friend")
+	eq(hud.popup.story.options.size(),3)
+	check(click_hud(hud.story_option_rect(1,3).get_center()))
+	eq(hud.window.detail,dead.id)
+	var ask := "为"+child.name+"递拜帖"
+	check(row_named(ask) >= 0 and row_named(ask) < hud._win_rows())
+	check(tap(ask))
+	eq(world.people[child.id].guardian,child.mother)
+	check(tap(ask))
+	eq(world.people[child.id].guardian,friend.id)
+	eq(world.memory.s.friends[dead.id].stage,"taught")
+	check(tap("回到葬礼"))
+	check(row_named(label)<0)
+	eq(hud.me().gold,15.0)
+
+
+func test_funeral_keep_and_return_from_school() -> void:
+	var family := _funeral_inherit(true)
+	var dead: Person = family[0]
+	var friend: Person = family[1]
+	friend.remember("alfred","旧谊",90,world.today+365)
+	check(tap("送别"+dead.name))
+	check(tap("送别"+dead.name))
+	eq(hud.popup.story.id,"funeral_friend")
+	eq(hud.popup.story.options[1].label,"请这位长辈教导我")
+	check(click_hud(hud.story_option_rect(0,3).get_center()))
+	eq(world.memory.s.friends[dead.id].stage,"keep")
+	hud._open_window("wards",0,{"view":"alfred"})
+	check(tap("向"+friend.name+"递拜帖"))
+	eq(hud.window.detail,dead.id)
+	check(row_named("亲自拜师") >= 0 and row_named("亲自拜师") < hud._win_rows())
+	check(tap("亲自拜师"))
+	eq(hud.me().guardian,"")
+	check(tap("亲自拜师"))
+	eq(world.wards.teacher(hud.me()),friend)
+	check(hud._teacher_rows(hud.me()).any(func(row: Dictionary) -> bool: return row.person == friend))
+	eq(hud.me().gold,30.0)
+
+
+func test_funeral_refusal_keeps_previous_teacher() -> void:
+	var family := _funeral_inherit()
+	var dead: Person = family[0]
+	var friend: Person = family[1]
+	var child: Person = family[2]
+	friend.remember("alfred","旧嫌",-100,world.today+365)
+	check(tap("送别"+dead.name))
+	check(tap("送别"+dead.name))
+	check(click_hud(hud.story_option_rect(1,3).get_center()))
+	var ask := "为"+child.name+"递拜帖"
+	check(tap(ask))
+	check(tap(ask))
+	eq(world.memory.s.friends[dead.id].stage,"refused")
+	eq(child.guardian,child.mother)
+	check(not hud.me().rivals.has(friend.id))
+	check(row_named(ask)<0)
+
+
+func _exchange_begin(rid: String) -> void:
+	main.new_game({"wars":"off"},7)
+	hud = main.hud
+	world = main.world
+	main.play_as(rid)
+	hud.me().gold = 100.0
+	hud._open_culture_window()
+	check(click_hud(hud._win_tab_rect(5,Hud.CULTURE_TABS.size()).get_center()))
+	eq(hud.window.tab,5)
+
+
+func test_exchange_steppe_choose_craft_and_cancel() -> void:
+	_exchange_begin("oguz")
+	var h := hud.me()
+	check(tap("向葛逻禄人请教"))
+	check(tap("铸币"))
+	check(tap(h.name))
+	check(tap("延请工匠"))
+	check(tap("付 30 金币"))
+	eq(h.gold,100.0)
+	check(tap("付 30 金币"))
+	eq(h.gold,70.0)
+	var e := world.cultures.exchange
+	eq(e.job(h).mode,"craft")
+	world.cultures.monthly(world.today,[])
+	hud._open_culture_window(5)
+	has_text(hud.window.summary,"1 / 18")
+	check(tap("换人或改道"))
+	check(tap("向葛逻禄人请教"))
+	check(tap("交给"+h.name))
+	check(tap("交给"+h.name))
+	eq(h.gold,70.0)
+	check(tap("撤回委托"))
+	check(tap("撤回委托"))
+	check(e.job(h).is_empty())
+	check(tap("委托记录"))
+	has_text(hud.window.rows[1].name,"铸币")
+	check(tap("返回学艺"))
+
+
+func test_exchange_study_then_translate_and_reload() -> void:
+	_exchange_begin("wessex")
+	var p := hud.me()
+	check(tap("向阿拉伯人请教"))
+	check(tap("看星行船"))
+	check(tap("亲自学阿拉伯语"))
+	eq(p.learning.lang,"arabic")
+	p.learning.done = 99
+	world.cultures.monthly(world.today,[])
+	hud._open_culture_window(5)
+	check(tap("向阿拉伯人请教"))
+	check(tap("看星行船"))
+	check(tap(p.name))
+	check(tap("译书"))
+	check(tap("付 18 金币"))
+	check(tap("付 18 金币"))
+	var f: String = main.save_game("译稿未完")
+	main.load_game(f)
+	hud = main.hud
+	world = main.world
+	hud._open_culture_window(5)
+	has_text(hud.window.summary,"看星行船")
+	eq(hud.me().gold,82.0)
+	world.by_id.samarra.occupier = world.ruler("mercia").id
+	world.cultures.monthly(world.today,[])
+	hud._open_culture_window(5)
+	has_text(hud.window.rows[0].name,"暂停")
+	world.by_id.samarra.occupier = ""
+	world.cultures.monthly(world.today,[])
+	eq(world.cultures.exchange.job(hud.me()).months,1)
+	hud._open_culture_window(1)
+	check(hud.window.rows.any(func(row: Dictionary) -> bool: return "学艺中" in row.name))
+
+
+func test_exchange_religious_support_and_mandate() -> void:
+	_exchange_begin("oguz")
+	var p := hud.me()
+	p.piety = 100.0
+	var q := world.council.member(p,"chaplain")
+	q.remember(p.id,"帮忙抄书",100,world.today+365)
+	check(tap("向葛逻禄人请教"))
+	check(tap("铸币"))
+	check(tap(p.name))
+	check(tap("译书"))
+	check(tap("请"+world.council.seat_name(p,"chaplain")))
+	check(tap("请"+world.council.seat_name(p,"chaplain")))
+	eq(p.piety,40.0)
+	eq(p.gold,100.0)
+	hud._open_window("campaign",0,{"book":"orient","detail":""})
+	has_text(hud.window.rows[1].desc,"%d 地" % ceili(world.orient.central_count/2.0))
+	has_text(hud.window.rows[2].desc,"%d 地" % (world.orient.central_count/2+1))
+
+
+func test_exchange_train_a_courtier_when_ruler_lacks_language() -> void:
+	_exchange_begin("wessex")
+	var p := hud.me()
+	var q := world.council.make_local(p,"chancellor",world.rng)
+	world.council._bring_in(p,q)
+	check(tap("向阿拉伯人请教"))
+	check(tap("看星行船"))
+	check(tap("培养译者"))
+	var title := "让"+q.name+"学阿拉伯语"
+	check(tap(title))
+	check(q.learning.is_empty())
+	check(tap(title))
+	eq(q.learning.lang,"arabic")
+	q.learning.done = 99
+	world.cultures.monthly(world.today,[])
+	check(tap("向阿拉伯人请教"))
+	check(tap("看星行船"))
+	check(tap(q.name))
+	check(tap("译书"))
+	check(tap("付 18 金币"))
+	check(tap("付 18 金币"))
+	world.cultures.monthly(world.today,[])
+	hud.refresh_exchange()
+	has_text(hud.window.summary,"1 / 12")
+	eq(world.cultures.exchange.job(p).who,q.id)
+
+
+## 分家用真实窗口点击，选人后仍保留原本的继承结果。
+func _relative41(owner: Person, label: String) -> Person:
+	var q := world.make_noble(owner.culture,true,18,world.today,owner.own_rite())
+	q.father = owner.id
+	q.house = owner.house
+	q.name = label
+	q.homeland = owner.homeland
+	world._register(q)
+	return q
+
+
+func test_family41_views_and_preference() -> void:
+	main.play_as("wessex")
+	var p := hud.me()
+	var q := _relative41(p,"女儿")
+	hud._open_dynasty_window()
+	check(click_hud(hud._win_tab_rect(4,Hud.DYNASTY_TABS.size()).get_center()))
+	eq(hud.window.tab,4)
+	eq(hud.window.rows[0].person,world.heir(p.realm,world.today))
+	no_meta("分家")
+	check(click_hud(Hud.PartitionPanel.view_rect(1).get_center()))
+	eq(hud.window.view,1)
+	no_meta("地方制度")
+	check(click_hud(Hud.PartitionPanel.view_rect(2).get_center()))
+	check(click_row("偏爱    女儿"))
+	eq(HeirPaths.favourite(world,p),q.id)
+	no_meta("偏爱")
+	check(click_row("取消偏爱    女儿"))
+	eq(HeirPaths.favourite(world,p),"")
+
+
+func test_family41_choose_a_kin() -> void:
+	main.play_as("wessex")
+	var p := hud.me()
+	var q := _relative41(p,"离家的女儿")
+	var next := world.heir(p.realm,world.today)
+	HeirPaths.prefer(world,p,q.id)
+	var events := []
+	world.kill(p,world.today,events)
+	main.handle_events(events)
+	eq(hud.popup.kind,"succession")
+	check(click_hud(Hud.ASK_BUTTONS[1].get_center()))
+	eq(hud.popup.kind,"lineage")
+	eq(hud.popup.list[0].id,q.id)
+	check(click_hud(Hud.LineagePanel.rect(0,hud.popup.list.size()).get_center()))
+	eq(hud.me(),next)
+	check(click_hud(Hud.LineagePanel.rect(0,hud.popup.list.size()).get_center()))
+	eq(hud.me(),q)
+	eq(world.player,q.id)
+	eq(world.ruler("wessex"),next)
+	check(not world.service.camp(q).is_empty())
+	eq(hud.window.get("book"),"service")
+	check(hud.popup.is_empty())
+
+
+func test_family41_stay_with_heir() -> void:
+	main.play_as("wessex")
+	var p := hud.me()
+	for i in 8:
+		_relative41(p,"族人"+str(i))
+	var events := []
+	world.kill(p,world.today,events)
+	main.handle_events(events)
+	check(click_hud(Hud.ASK_BUTTONS[1].get_center()))
+	check(click_hud(Hud.LineagePanel.NEXT.get_center()))
+	eq(hud.popup.page,1)
+	check(click_hud(Hud.LineagePanel.PREVIOUS.get_center()))
+	eq(hud.popup.page,0)
+	check(click_hud(Hud.LineagePanel.keep_rect(hud.popup.list.size()).get_center()))
+	eq(hud.me(),world.ruler("wessex"))
+	check(world.lineage.is_empty())
+	check(hud.popup.is_empty())
+
+
+func test_family41_rules_can_be_chosen_independently() -> void:
+	hud.open_rules()
+	for i in [7,8]:
+		check(hud._rule_option(i,0).end.y < hud._menu_back().position.y)
+		check(click_hud(hud._rule_option(i,1).get_center()))
+		hud = main.hud
+		eq(main.world.rules.local_laws,"off")
+		eq(main.world.rules.supplies,"on" if i == 7 else "off")
+	check(click_hud(hud._rule_option(7,0).get_center()))
+	eq(main.world.rules.local_laws,"on")
+	eq(main.world.rules.supplies,"off")

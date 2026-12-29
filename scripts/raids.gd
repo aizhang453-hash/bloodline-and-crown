@@ -120,11 +120,17 @@ func preview(a: Dictionary, c: Dictionary) -> Array:
 	if plan.is_empty():
 		return ["没有可走的路"]
 	var trip := "行军 %d 天，余下船费约 %.2f 金币" % [plan.days, plan.fare]
+	var stock := []
+	if Warfare.Supply.enabled(w):
+		stock.append("粮草 %.1f 天，预计抵达剩 %.1f 天" % [Warfare.Supply.stock(a), plan.stock])
+		if plan.famine != "":
+			stock.append("往%s途中可能断粮" % w.by_id[plan.famine].name)
+		stock.append("预计行军损耗 %d 人，不计战斗" % roundi(plan.loss))
 	if home(p, c):
-		return ["回到本国，交回战利品", trip]
+		return ["回到本国，交回战利品", trip] + stock
 	var total: float = plan.fare + plan.ships * w.warfare.embark_fee(a)
 	return ["可带走 %d 份，守军 %d 人" % [mini(loot(c), capacity(a) - int(a.raid.loot)), int(c.garrison)],
-			"行军 %d 天，搜掠 %d 天" % [plan.days, duration(c)], "原路往返还需船费约 %.2f 金币" % total]
+			"行军 %d 天，搜掠 %d 天" % [plan.days, duration(c)], "原路往返还需船费约 %.2f 金币" % total] + stock
 
 
 func duration(c: Dictionary) -> int:

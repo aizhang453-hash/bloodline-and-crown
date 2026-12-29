@@ -37,7 +37,13 @@ var hovered := 0
 var selected := 0
 var focus_person := ""         # 选中的人 (他的地亮起来); 空 = 没选
 var plan_county := ""  # 筹备活动时圈出目的地, 保留玩家原先的选中状态
-var selected_army := -1        # 选中的军队 (自己的), -1 = 没选
+var march_stops := []        # 尚未下达的途经地只属于本次选择
+var add_stop := false
+var selected_army := -1:
+	set(value):
+		if value != selected_army:
+			march_stops.clear()
+		selected_army = value
 var hovered_army := -1
 var camera := Camera2D.new()
 var overlay := MapOverlay.new()
@@ -249,7 +255,19 @@ func traveller_pos(p: Person) -> Vector2:
 
 
 func army_rect(a: Dictionary) -> Rect2:
-	var c := map_to_screen(world.warfare.army_pos(a))
+	var here := world.warfare.army_pos(a)
+	var c := map_to_screen(here)
+	# 同一地点的主力和分队各有自己的牌子，绘制和点击使用同一个矩形。
+	var rank := 0
+	var size := 1
+	for unit in world.warfare.armies.values():
+		if unit.id != a.id and unit.owner == a.owner and world.warfare.army_pos(unit).is_equal_approx(here):
+			size += 1
+			if int(unit.id) < int(a.id):
+				rank += 1
+	if size > 1:
+		var columns := mini(4, size)
+		c += Vector2((rank % columns - (columns - 1) * 0.5) * (ARMY_PX.x + 10.0), (rank / columns) * 56)
 	return Rect2(c - Vector2(ARMY_PX.x / 2.0, ARMY_PX.y / 2.0 - 18.0), ARMY_PX)
 
 
@@ -313,7 +331,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						county_clicked.emit(_active_county(mb.position))
 				elif mb.button_index == MOUSE_BUTTON_RIGHT and _drag_moved < CLICK_SLOP:
+					add_stop = mb.shift_pressed
 					county_right_clicked.emit(_active_county(mb.position))
+					add_stop = false
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -440,7 +460,7 @@ class MapOverlay:
 				if fits:
 					occupied.append(tile)
 					label.y = tile.end.y + 14 / z
-					draw_texture_rect(MapView.Art.texture(MapView.Art.style(c, w.today, w.cultures)), tile, false)
+					draw_texture_rect(MapView.Art.texture(MapView.Art.map_key(w,c)), tile, false)
 				else:
 					occupied.append(Rect2(c.seat - Vector2.ONE * (3 / z), Vector2.ONE * (6 / z)))
 					draw_circle(c.seat, 2.6 / z, Color(0.12, 0.1, 0.07, 0.9))
@@ -533,6 +553,14 @@ class MapOverlay:
 			for i in pts.size() - 1:
 				_dashed(pts[i], pts[i + 1], Color("c0b18b"), 3.0 * k, 10.0 * k)
 			draw_circle(pts[pts.size() - 1], 6 * k, Color("c0b18b"))
+		if not sel.is_empty() and not view.march_stops.is_empty():
+			var point := wf.army_pos(sel)
+			for stop in view.march_stops:
+				var target: Vector2 = w.by_id[stop].seat
+				if w.atlas.at(point) == w.atlas.at(target):
+					_dashed(point, target, Color("829a90"), 2.0 * k, 9.0 * k)
+				draw_circle(target, 8 * k, Color("b5c5ac"), false, 3 * k)
+				point = target
 		for a in wf.armies.values():
 			_army(a, z)
 		_travellers(z)
@@ -620,6 +648,12 @@ class MapOverlay:
 		draw_string(font, rect.position + Vector2(size.x / 2.0 - tw / 2.0 + 3 * k, size.y * 0.72), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.95, 0.92, 0.85))
 		if int(a.retreat) > 0 or int(a.gather) > 0:
 			draw_rect(rect, Color(0.05, 0.05, 0.05, 0.35))
+		if a.owner == w.player and Warfare.Supply.enabled(w):
+			var amount := Warfare.Supply.stock(a)
+			var bar := Rect2(rect.position + Vector2(0, 27 * k), Vector2(ARMY_PX.x * k, 4 * k))
+			draw_rect(bar, Color("302c27"))
+			bar.size.x *= amount / Warfare.Supply.RATIONS
+			draw_rect(bar, Color("ab7460") if amount < 15.0 else Color("a7ae84"))
 
 	## 每个有领地的人一个纹章, 放在他直辖的地中间: [{person, pos, king}]
 	func shields() -> Array:
