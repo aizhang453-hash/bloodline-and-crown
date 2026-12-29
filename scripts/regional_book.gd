@@ -179,6 +179,24 @@ func _person(p: Person, label: String, tip: String) -> void:
 
 
 
+func _detail_lines(label: String, icon: String, text: String) -> void:
+	var remaining := text
+	var heading := label
+	while remaining != "":
+		var count := mini(33, remaining.length())
+		if remaining.length() > count:
+			# 优先在句尾分行，避免下一行只剩两三个字。
+			var clause := remaining.left(count)
+			var at := clause.rfind("。")
+			if at < 8:
+				at = clause.rfind("，")
+			if at >= 8:
+				count = at + 1
+		result.append(panel.note(heading, icon, remaining.left(count)))
+		remaining = remaining.substr(count)
+		heading = "续"
+
+
 func _history() -> void:
 	var actual := {}
 	for e in w.chronicle.entries:
@@ -198,11 +216,16 @@ func _history() -> void:
 			offset += 35
 		if actual.has(item.id):
 			var e: Dictionary = actual[item.id]
-			result.append(panel.note("本局    " + e.realm, "banner", e.result))
+			_detail_lines("本局    " + e.realm, "banner", e.result)
 			if e.choice != "":
-				result.append(panel.note("你的决定","throne",e.choice))
+				_detail_lines("当时的决定", "throne", e.choice)
+			for key in ["battle", "siege", "peace"]:
+				if e.get(key, "") != "":
+					_detail_lines({"battle":"战报", "siege":"围城", "peace":"战事结局"}[key], "banner", e[key])
 			if w.people.has(e.who):
-				_person(w.people[e.who],item.title,item.fact)
+				_person(w.people[e.who],e.get("title",item.title),e.result)
+		elif w.chronicle.reports.has(item.id):
+			_detail_lines("本局未发生", "book", w.chronicle.reports[item.id])
 		result.append(panel.note("出处","book",Book.data.sources[item.ref].get_slice("/",2)))
 		return
 	var archive := detail == "all"
@@ -218,9 +241,12 @@ func _history() -> void:
 		if not archive:
 			var record: Dictionary = actual[item.id]
 			desc = record.realm + "    " + record.result
+		elif w.chronicle.reports.has(item.id):
+			desc = "本局未发生    " + w.chronicle.reports[item.id]
 		var short := desc if desc.length() <= 34 else desc.left(33) + "…"
-		var row := panel.link(Book.date_text(item) + "    " + item.title,"quill",short,"lore",6,"record/" + detail + "/" + item.id)
-		row.tip = item.fact
+		var heading: String = item.title if archive else actual[item.id].get("title", item.title)
+		var row := panel.link(Book.date_text(item) + "    " + heading,"quill",short,"lore",6,"record/" + detail + "/" + item.id)
+		row.tip = item.fact if archive else desc
 		result.append(row)
 	if result.size() == 1:
 		var text := "尚无本区记事，其他地图可单独查阅"

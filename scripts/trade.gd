@@ -73,6 +73,8 @@ var links: Array = []                # 调货: [{realm, a, b, moved}]
 var roads := {}                      # "甲|乙" -> {lv, months}
 var markets := {}                    # 公国 -> {goods: {货: {make, use, price}}, prosper, value, owner} (现算的)
 var _adj := {}                       # 公国 -> 挨着的公国
+var _output := {}                    # 每郡一条，楼宇或生产修正变化时替换
+var _routes := {}                    # 只保留上一月仍有货运的公国对
 var _lands := {}                     # 公国 -> 里面的地 (不会变)
 
 
@@ -85,8 +87,9 @@ func _init(p_world: World) -> void:
 func setup(data: Dictionary) -> void:
 	for d in w.duchies:
 		_adj[d] = []
-		_lands[d] = w.counties_in_duchy(d)
+		_lands[d] = []
 	for c in w.counties:
+		_lands[c.duchy].append(c)
 		c.lodes = data.get("lodes", {}).get(c.id, {})
 		for n in c.neighbors:
 			var o: String = w.by_id[n].duchy
@@ -251,6 +254,22 @@ static func goods_text(id: String) -> String:
 
 # ---- 每月算一遍 ----
 
+## 楼宇、聚落等级及生产修正未变时，复用原始产需。饥饱、占领、调运和价格仍逐月结算。
+func _production(c: Dictionary) -> Dictionary:
+	var profile := w.land.profile(c)
+	var lord: Person = w.people.get(c.lord)
+	var food := lord.mod("food") if lord != null else 0.0
+	var extra := w.cultures.makes_more(c)
+	var old: Dictionary = _output.get(c.id, {})
+	if not old.is_empty() and is_same(old.profile, profile) and old.terrain == c.terrain and old.coastal == c.coastal \
+			and old.food == food and old.lodes == c.lodes and old.extra == extra:
+		return old
+	var result := {"profile":profile, "terrain":c.terrain, "coastal":c.coastal, "food":food,
+		"lodes":c.lodes.duplicate(), "extra":extra.duplicate(), "made":makes(c), "need":uses(c)}
+	_output[c.id] = result
+	return result
+
+
 func compute() -> void:
 	markets = {}
 	var sell := {}    # 领地 -> {货: 卖几份}
@@ -269,7 +288,8 @@ func compute() -> void:
 			need[c.id] = {}
 			if c.occupier != "":
 				continue  # 被敌人占着, 货进不了市场
-			var out := makes(c)
+			var production := _production(c)
+			var out: Dictionary = production.made
 			var own := 0.0
 			for g in FOOD:
 				own += float(out.get(g, 0.0))
@@ -282,9 +302,9 @@ func compute() -> void:
 				if v > 0.0:
 					sell[c.id][g] = v
 					m.goods[g].make += v
-			need[c.id] = uses(c)
-			for g in need[c.id]:
-				m.goods[g].use += need[c.id][g]
+			need[c.id] = production.need
+			for g in production.need:
+				m.goods[g].use += production.need[g]
 		m.prosper /= maxi(1, n)
 		m.coin = has_coin(_lands[d][0])
 		m.road = road_at(_lands[d][0])
@@ -302,23 +322,28 @@ func compute() -> void:
 				m.goods[g].use += m.short * m.goods[g].make / food
 		m.fill = fill
 		for g in GOODS:
-			m.goods[g].price = rate(m.goods[g].make, m.goods[g].use)
-			m.value += (m.goods[g].make + m.goods[g].use) * GOODS[g].price * m.goods[g].price * SCALE
+			var item: Dictionary = m.goods[g]
+			item.price = rate(item.make, item.use)
+			m.value += (item.make + item.use) * GOODS[g].price * item.price * SCALE
 	for c in w.counties:
 		var m: Dictionary = markets[c.duchy]
 		var t := {"sales": 0.0, "toll": 0.0, "food": short[c.id] * FOOD_UNIT * m.fill, "supplied": 1.0, "road": m.road}
 		var coin := 1.0 if m.coin else NO_COIN
 		if c.coastal and w.cultures.has_tradition(c.folk, "merchants"):
 			coin *= 1.2  # 传统「海商」
-		for g in sell[c.id]:
-			t.sales += float(sell[c.id][g]) * GOODS[g].price * m.goods[g].price
+		var offered: Dictionary = sell[c.id]
+		var goods: Dictionary = m.goods
+		for g in offered:
+			t.sales += float(offered[g]) * GOODS[g].price * goods[g].price
 		t.sales *= SCALE * (1.0 + m.prosper * MARKET_PROSPER) * coin * (1.0 - (int(tolls[c.duchy]) * 0.01 if hub(c.duchy).lord != c.lord else 0.0))
 		var want := 0.0
 		var got := 0.0
-		for g in need[c.id]:
-			var worth: float = float(need[c.id][g]) * GOODS[g].price
+		var required: Dictionary = need[c.id]
+		for g in required:
+			var worth: float = float(required[g]) * GOODS[g].price
+			var item: Dictionary = goods[g]
 			want += worth
-			got += worth * clampf(m.goods[g].make / maxf(0.01, m.goods[g].use), 0.0, 1.0)
+			got += worth * clampf(item.make / maxf(0.01, item.use), 0.0, 1.0)
 		if want > 0.0:
 			t.supplied = got / want
 		c.trade = t
@@ -365,7 +390,8 @@ func links_of(p: Person) -> Array:
 
 ## 他国家里有市场的公国 (市场那块地在他国家里)
 func markets_of(p: Person) -> Array:
-	return w.duchies.keys().filter(func(d: String) -> bool: return hubs[d] != "" and hub(d).holder == w.realm_of_person(p))
+	var realm := w.realm_of_person(p)
+	return w.duchies.keys().filter(func(d: String) -> bool: return hubs[d] != "" and hub(d).holder == realm)
 
 
 func link_problem(p: Person, a: String, b: String) -> String:
@@ -459,10 +485,14 @@ func monthly(day: int, events: Array) -> void:
 ## 有货走的路, 走够了月数升一级
 func _wear(day: int, events: Array) -> void:
 	var better := false
+	var routes := {}
 	for l in links:
 		if l.moved <= 0.0:
 			continue
-		for k in path(l.a, l.b):
+		# 同长的路径从两端找可能不同，键保留方向。
+		var route: String = l.a + "|" + l.b
+		routes[route] = _routes[route] if _routes.has(route) else path(l.a, l.b)
+		for k in routes[route]:
 			if not roads.has(k):
 				roads[k] = {"lv": 0, "months": 0.0}
 			var r: Dictionary = roads[k]
@@ -475,6 +505,7 @@ func _wear(day: int, events: Array) -> void:
 				better = true
 				var ds: PackedStringArray = k.split("|")
 				events.append({"type": "road", "realm": l.realm, "text": "%s到%s的路修好了 (%d 级)" % [w.duchies[ds[0]].name, w.duchies[ds[1]].name, r.lv], "day": day})
+	_routes = routes
 	if better:
 		w.warfare.rebuild_graph()
 

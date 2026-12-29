@@ -141,7 +141,7 @@ static func collector(w: World, k: Person) -> Person:
 
 
 ## 先是交税比例，再是交兵比例。
-static func rates(w: World, p: Person) -> Array:
+static func rates(w: World, p: Person, memo := {}) -> Array:
 	var kind_id := w.government(p)
 	if kind_id=="mandala":
 		return [0.15,0.12]
@@ -153,10 +153,16 @@ static func rates(w: World, p: Person) -> Array:
 	if kind_id in ["tribal","nomad"]:
 		var level := 0 if chief.prestige < 50 else (1 if chief.prestige < 200 else 2)
 		return [[0.10, 0.15], [0.20, 0.25], [0.30, 0.40]][level]
+	# 同一次收支核算中，同一氏族首领的税官和家族团结只算一次。
+	# 用人物对象作键，和收入表内的字符串编号区分开。
+	if memo.has(chief):
+		return memo[chief]
 	var taxer := collector(w, chief)
 	var tax := 0 if taxer == null else 5 + mini(15, taxer.skill("stewardship", w.today))
 	var bond := unity(w, chief)
-	return [(5 + roundi(bond * 0.10) + tax) / 100.0, (10 + roundi(bond * 0.30)) / 100.0]
+	var result := [(5 + roundi(bond * 0.10) + tax) / 100.0, (10 + roundi(bond * 0.30)) / 100.0]
+	memo[chief] = result
+	return result
 
 
 static func basis(w: World, p: Person) -> String:

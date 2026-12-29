@@ -127,7 +127,7 @@ func age(day: int) -> int:
 
 
 func adult(day: int) -> bool:
-	return age(day) >= ADULT
+	return (day if alive else mini(day, death_day)) - birth_day >= ADULT * GameDate.YEAR_DAYS
 
 
 func own_rite() -> String:
@@ -240,16 +240,18 @@ func fear_of(ruler: Person) -> int:
 
 func _of_kind(kind: String) -> Array:
 	var list := []
+	var matching := Traits.by_kind(kind)
 	for t in traits:
-		if Traits.get_trait(t).get("kind", "") == kind:
+		if matching.has(t):
 			list.append(t)
 	return list
 
 
 ## 小时候的性格 (3 岁到 16 岁才有), 没有就是空的
 func childhood() -> String:
+	var matching := Traits.by_kind("childhood")
 	for t in traits:
-		if Traits.get_trait(t).get("kind", "") == "childhood":
+		if matching.has(t):
 			return t
 	return ""
 
@@ -294,10 +296,21 @@ const SAVE_FIELDS := ["id", "name", "female", "birth_day", "birth_estimated", "c
 	"way", "way_day", "xp", "points", "perks", "perks_reset", "life_begun", "friends", "rivals", "best_friend", "nemesis", "origins", "past", "celibate", "doom", "dark", "tongues", "learning"]
 
 
+# 旧版和新版都用新人物的初值补缺项。保留身份和生死字段，空关系表等默认值不重复写入。
+# 若将来更改字段初值，记得给旧档补上这里省略的旧值。
+static var _save_defaults := {}
+
+
 func to_save() -> Dictionary:
-	var d := {}
+	if _save_defaults.is_empty():
+		var blank := Person.new()
+		for f in SAVE_FIELDS:
+			_save_defaults[f] = blank.get(f)
+	var d := {"id": id, "name": name, "female": female, "birth_day": birth_day, "culture": culture, "alive": alive}
 	for f in SAVE_FIELDS:
-		d[f] = get(f)
+		var value: Variant = get(f)
+		if value != _save_defaults[f]:
+			d[f] = value
 	return d
 
 
@@ -337,6 +350,8 @@ func bond(id_of_other: String) -> String:
 
 ## 过了几天: 压力慢慢降 (冷静的人两倍; 每个排解压力的毛病快 20%)
 func pass_days(days: int) -> void:
+	if stress == 0.0 and days >= 0:
+		return
 	var decay := STRESS_DECAY * stress_decay()
 	add_stress(-decay * days / float(GameDate.YEAR_DAYS))
 
@@ -352,45 +367,66 @@ func stress_decay() -> float:
 ## labels = false 时不拼说明文字 (只要总数的时候用, 快一些)
 func skill_parts(skill: String, day: int, with_spouse := true, labels := true) -> Array:
 	var parts := []
-	var a := age(day)
-	var base := int(base_skills.get(skill, 0))
-	if a < ADULT:
-		base = floori(base * clampf(a / float(ADULT), 0.25, 1.0))
-	parts.append(["底子", base])
-	if not education.is_empty() and education.skill == skill and int(education.level) > 0:
-		parts.append([Traits.education_name(education) if labels else "", Traits.education_bonus(int(education.level))])
-	for t in traits:
-		var info := Traits.get_trait(t)
-		var sk: Dictionary = info.get("skills", {})
-		var v := int(sk.get(skill, 0)) + (int(sk.get("all", 0)))
-		if v != 0:
-			parts.append([info.name, v])
-	if life_skills.has(skill):
-		parts.append_array(life_skills[skill])
-	if skill == "prowess" and a > 40 and not mods.has("grow_old"):
-		parts.append([("年纪 (%d 岁)" % a) if labels else "", -((a - 40) / 5)])
-	elif skill != "prowess" and a > 65:
-		parts.append([("年纪 (%d 岁)" % a) if labels else "", -((a - 65) / 5)])
-	if stress_level() > 0:
-		parts.append([("压力 %d 档" % stress_level()) if labels else "", -stress_level()])
-		if mods.has("chaos") and skill in ["martial", "intrigue", "prowess"]:
-			parts.append(["越乱越狠", stress_level() * (6 if skill == "prowess" else 4)])
-	var partner := living_spouse()
-	if with_spouse and realm != "" and partner != null and skill != "prowess":
-		var help := partner.skill(skill, day, false) / SPOUSE_SHARE
-		if help != 0:
-			parts.append([("%s%s帮忙" % ["妻子" if partner.female else "丈夫", partner.name]) if labels else "", help])
-	var kept := []
-	for x in parts:
-		if x[1] != 0 or x[0] == "底子":
-			kept.append(x)
-	return kept
+	_skill_value(skill, day, with_spouse, parts, labels, true)
+	return parts
 
 
 func skill(skill_id: String, day: int, with_spouse := true) -> int:
-	var total := 0
-	for p in skill_parts(skill_id, day, with_spouse, false):
-		total += int(p[1])
+	return _skill_value(skill_id, day, with_spouse, [], false, false)
+
+
+## 本事的数值和明细共用计算。议会、军队、求婚等只需要数值，跳过逐项分配。
+func _skill_value(key: String, day: int, with_spouse: bool, parts: Array, labels: bool, detail: bool) -> int:
+	var a := age(day)
+	var total := int(base_skills.get(key, 0))
+	if a < ADULT:
+		total = floori(total * clampf(a / float(ADULT), 0.25, 1.0))
+	if detail:
+		parts.append(["底子", total])
+	if not education.is_empty() and education.skill == key and int(education.level) > 0:
+		var bonus := Traits.education_bonus(int(education.level))
+		total += bonus
+		if detail and bonus != 0:
+			parts.append([Traits.education_name(education) if labels else "", bonus])
+	for t in traits:
+		var info := Traits.get_trait(t)
+		if not info.has("skills"):
+			continue
+		var sk: Dictionary = info.skills
+		var v := int(sk.get(key, 0)) + int(sk.get("all", 0))
+		total += v
+		if detail and v != 0:
+			parts.append([info.name, v])
+	if life_skills.has(key):
+		for part in life_skills[key]:
+			total += int(part[1])
+			if detail and part[1] != 0:
+				parts.append(part)
+	var penalty := 0
+	if key == "prowess" and a > 40 and not mods.has("grow_old"):
+		penalty = (a - 40) / 5
+	elif key != "prowess" and a > 65:
+		penalty = (a - 65) / 5
+	total -= penalty
+	if detail and penalty != 0:
+		parts.append([("年纪 (%d 岁)" % a) if labels else "", -penalty])
+	var level := stress_level()
+	if level > 0:
+		total -= level
+		if detail:
+			parts.append([("压力 %d 档" % level) if labels else "", -level])
+		if mods.has("chaos") and key in ["martial", "intrigue", "prowess"]:
+			var chaos := level * (6 if key == "prowess" else 4)
+			total += chaos
+			if detail:
+				parts.append(["越乱越狠", chaos])
+	if with_spouse and realm != "" and key != "prowess":
+		var partner := living_spouse()
+		if partner != null:
+			var help := partner.skill(key, day, false) / SPOUSE_SHARE
+			total += help
+			if detail and help != 0:
+				parts.append([("%s%s帮忙" % ["妻子" if partner.female else "丈夫", partner.name]) if labels else "", help])
 	return maxi(0, total)
 
 
@@ -398,37 +434,64 @@ func skill(skill_id: String, day: int, with_spouse := true) -> int:
 
 func health_parts(day: int, labels := true) -> Array:
 	var parts := [["普通人", 5.0]]
-	var a := age(day)
-	if a < 1:
-		parts.append(["婴儿", float(child_health[0])])
-	elif a < ADULT:
-		var band := 1 if a < 5 else (2 if a < 10 else 3)
-		if float(child_health[band]) != 0.0:
-			parts.append([("小孩 (%d 岁)" % a) if labels else "", float(child_health[band])])
-	if a > 40 + int(mod("long_life")):
-		parts.append([("年纪 (%d 岁)" % a) if labels else "", -pow(a - 40 - int(mod("long_life")), 2) / 400.0])
-	for t in traits:
-		var info := Traits.get_trait(t)
-		if info.has("health"):
-			parts.append([info.name, float(info.health)])
-	if stress_level() >= 2:
-		parts.append([("压力 %d 档" % stress_level()) if labels else "", -1.0 if stress_level() == 2 else -2.0])  # 照三代: 第 2 档 -1、第 3 档 -2
-	for c in conditions:
-		parts.append([c.text if labels else "", float(c.health)])
-	if mods.has("health"):
-		parts.append(["技能、文化和传承", mod("health")])
-	if care > 0.0:
-		parts.append(["有人照顾", care])
-	if prisoner_of != "" and dungeon:
-		parts.append(["关在地牢里", DUNGEON_HEALTH])
+	_health(day, parts, labels)
 	return parts
 
 
-func health(day: int) -> float:
-	var total := 0.0
-	for p in health_parts(day, false):
-		total += float(p[1])
+## 每月检查所有在世人物。只求总数时不构造界面用的逐项说明。
+func _health(day: int, parts: Array, labels: bool) -> float:
+	var detail := not parts.is_empty()
+	var total := 5.0
+	var a := age(day)
+	if a < 1:
+		total += float(child_health[0])
+		if detail:
+			parts.append(["婴儿", float(child_health[0])])
+	elif a < ADULT:
+		var band := 1 if a < 5 else (2 if a < 10 else 3)
+		total += float(child_health[band])
+		if detail and float(child_health[band]) != 0.0:
+			parts.append([("小孩 (%d 岁)" % a) if labels else "", float(child_health[band])])
+	var threshold := 40 + int(mod("long_life"))
+	if a > threshold:
+		var age_loss := -pow(a - threshold, 2) / 400.0
+		total += age_loss
+		if detail:
+			parts.append([("年纪 (%d 岁)" % a) if labels else "", age_loss])
+	var effects := Traits.health_traits()
+	for t in traits:
+		if effects.has(t):
+			var info: Dictionary = effects[t]
+			total += float(info.health)
+			if detail:
+				parts.append([info.name, float(info.health)])
+	var level := stress_level()
+	if level >= 2:
+		var loss := -1.0 if level == 2 else -2.0
+		total += loss
+		if detail:
+			parts.append([("压力 %d 档" % level) if labels else "", loss])
+	for c in conditions:
+		total += float(c.health)
+		if detail:
+			parts.append([c.text if labels else "", float(c.health)])
+	if mods.has("health"):
+		total += mod("health")
+		if detail:
+			parts.append(["技能、文化和传承", mod("health")])
+	if care > 0.0:
+		total += care
+		if detail:
+			parts.append(["有人照顾", care])
+	if prisoner_of != "" and dungeon:
+		total += DUNGEON_HEALTH
+		if detail:
+			parts.append(["关在地牢里", DUNGEON_HEALTH])
 	return total
+
+
+func health(day: int) -> float:
+	return _health(day, [], false)
 
 
 func health_text(day: int) -> String:

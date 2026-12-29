@@ -141,13 +141,21 @@ static func ai_monthly(w: World, day: int, events: Array) -> void:
 		if k.id == w.player:
 			continue
 		if w.rng.randf() < 1.0 / 6.0:
+			# 没有一块本国领地的头衔一定达不到控制比例。仍按原顺序决定。
+			var reachable := {"duchy": {}, "kingdom": {}, "empire": {"britannia": true}}
+			for c in w.counties_of(rid):
+				reachable.duchy[c.duchy] = true
+				reachable.kingdom[w.duchies[c.duchy].kingdom] = true
+			var friends := w.allies(k.realm)
 			for kind in ["empire", "kingdom", "duchy"]:
 				if k.gold < World.title_cost(k, kind) + 30:
 					continue
 				var done := false
 				for id in _title_ids(w, kind):
+					if not reachable[kind].has(id):
+						continue
 					var holder := w.title_holder(kind, id)
-					if holder != "" and w.allies(k.realm).has(holder):
+					if holder != "" and friends.has(holder):
 						continue  # 电脑不篡夺盟友的头衔
 					if w.create_problem(k, kind, id) == "":
 						w.create_title(k, kind, id, day, events)

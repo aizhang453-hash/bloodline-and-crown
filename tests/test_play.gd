@@ -3520,3 +3520,36 @@ func test_regional_book() -> void:
 	var who:String=hud.window.rows[0].person.id
 	hud._choose_row(0)
 	eq(hud.person_id,who)
+
+
+func test_chronicle_pending_on_load() -> void:
+	main.new_game({"wars":"on"}, 68)
+	main.play_as("wessex")
+	world = main.world
+	hud = main.hud
+	var day: int = World.Chronicle.by_id.norman.at
+	world.today = day
+	main.clock.day = day
+	hud.me().gold = 35
+	var events := []
+	world.chronicle.on_day(world, day, events)
+	main.handle_events(events)
+	eq(hud.popup.story.id, "chronicle_norman")
+	var file: String = main.save_game("等候海岸决定")
+	main.load_game(file)
+	hud = main.hud
+	eq(main.clock.day, day)
+	eq(hud.popup.story.id, "chronicle_norman")
+	eq(hud.me().gold, 35.0)
+	check(click_hud(hud.story_option_rect(0, 2).get_center()))
+	eq(hud.me().gold, 25.0)
+	var after: String = main.save_game("已增援")
+	main.load_game(after)
+	check(main.hud.popup.is_empty())
+	eq(main.hud.me().gold,25.0)
+	main.load_game(file)
+	main.world.by_id.lewes.occupier = main.world.ruler("mercia").id
+	main.hud._pick_story(0)
+	check(main.hud.popup.is_empty())
+	check(not main.world.chronicle.entries[-1].has("pending"))
+	eq(main.hud.me().gold, 35.0)

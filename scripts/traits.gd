@@ -9,6 +9,8 @@ const SKILLS := ["diplomacy", "martial", "stewardship", "intrigue", "learning", 
 
 static var _data: Dictionary
 static var _by_id := {}
+static var _by_kind := {}
+static var _health := {}
 
 
 static func data() -> Dictionary:
@@ -41,13 +43,33 @@ static func data() -> Dictionary:
 		for t in _data.get("physical", []):
 			t.kind = "physical"  # 受伤、瞎了、被阉 (对犯人的处置)
 			_by_id[t.id] = t
+		for t in _by_id.values():
+			if not _by_kind.has(t.kind):
+				_by_kind[t.kind] = {}
+			_by_kind[t.kind][t.id] = t
+			if t.has("health"):
+				_health[t.id] = t
 	return _data
+
+
+## 按配置建一次索引。具体人物仍按 traits 的顺序取值，增减特点后立即生效。
+static func by_kind(kind: String) -> Dictionary:
+	if _by_id.is_empty():
+		data()
+	return _by_kind[kind] if _by_kind.has(kind) else {}
+
+
+static func health_traits() -> Dictionary:
+	if _by_id.is_empty():
+		data()
+	return _health
 
 
 ## 一个特点 (性格或者天生的)
 static func get_trait(id: String) -> Dictionary:
-	data()
-	return _by_id.get(id, {})
+	if _by_id.is_empty():
+		data()
+	return _by_id[id] if _by_id.has(id) else {}
 
 
 static func skill_info(id: String) -> Dictionary:

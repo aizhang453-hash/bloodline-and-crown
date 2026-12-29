@@ -85,10 +85,18 @@ static func title(p: Person, pos: String) -> String:
 
 
 func holders(owner: Person, pos: String) -> Array:
-	return courts.get(w.council.key_of(owner), {}).get(pos, []).filter(func(id: String) -> bool: return w.people.has(id)).map(func(id: String) -> Person: return w.people[id])
+	var out := []
+	var key := w.council.key_of(owner)
+	if courts.has(key) and courts[key].has(pos):
+		for id in courts[key][pos]:
+			if w.people.has(id):
+				out.append(w.people[id])
+	return out
 
 
 func job_of(owner: Person, q: Person) -> String:
+	if courts.is_empty():
+		return ""
 	var c: Dictionary = courts.get(w.council.key_of(owner), {})
 	for pos in c:
 		if c[pos].has(q.id):
@@ -215,10 +223,12 @@ func candidates(owner: Person, pos: String) -> Array:
 		if q.court != "" and q.court == key:
 			pool.append(q)
 	var out := []
+	var scores := {}
 	for q in pool:
-		if not out.has(q) and problem(owner, pos, q) == "" and job_of(owner, q) == "":
+		if not scores.has(q) and problem(owner, pos, q) == "" and job_of(owner, q) == "":
 			out.append(q)
-	out.sort_custom(func(a: Person, b: Person) -> bool: return fit(owner, pos, a).total > fit(owner, pos, b).total)
+			scores[q] = fit(owner, pos, q).total
+	out.sort_custom(func(a: Person, b: Person) -> bool: return scores[a] > scores[b])
 	return out
 
 
@@ -240,6 +250,13 @@ func stranger(owner: Person, pos: String, better: bool, r: RandomNumberGenerator
 # ---- 任命、撤掉 ----
 
 func appoint(owner: Person, pos: String, q: Person, day: int, cost := 0.0) -> Dictionary:
+	var result := _appoint(owner, pos, q, cost)
+	if result.ok:
+		refresh()
+	return result
+
+
+func _appoint(owner: Person, pos: String, q: Person, cost: float) -> Dictionary:
 	var key: String = w.council.key_of(owner)
 	if key == "":
 		return {"ok": false, "text": "没有领地, 没有宫廷"}
@@ -261,7 +278,6 @@ func appoint(owner: Person, pos: String, q: Person, day: int, cost := 0.0) -> Di
 	if not courts[key].has(pos):
 		courts[key][pos] = []
 	courts[key][pos].append(q.id)
-	refresh()
 	return {"ok": true, "text": "%s当了你的%s" % [q.name, title(owner, pos)]}
 
 
@@ -283,6 +299,11 @@ func _vacate(id: String) -> void:
 
 ## 重算各个职位几档、宫廷里的人的好感
 func refresh() -> void:
+	_refresh_levels()
+	w.council.refresh_opinions()
+
+
+func _refresh_levels() -> void:
 	_levels = {}
 	for key in courts:
 		var owner: Person = w.council.owner_of(key)
@@ -291,15 +312,18 @@ func refresh() -> void:
 		var c: Dictionary = courts[key]
 		_levels[key] = {}
 		for pos in ["seneschal"] + c.keys():  # 总管先算, 别人的要看他
+			if _levels[key].has(pos):
+				continue
 			var sum := 0
 			for q in holders(owner, pos):
 				sum += rank(fit(owner, pos, q).total)
 			_levels[key][pos] = sum
-	w.council.refresh_opinions()
 
 
 ## 宫廷里的人 (职位上的、住在这里的): 总管让他们喜欢你。Councils.refresh_opinions 最后调
 func court_opinions() -> void:
+	var residents := {}
+	var indexed := false
 	for key in courts:
 		var owner: Person = w.council.owner_of(key)
 		if owner == null:
@@ -308,7 +332,18 @@ func court_opinions() -> void:
 		var more := int(owner.mod("court_liked"))
 		if like == 0 and more == 0:
 			continue
-		for q in at_court(owner):
+		if not indexed:
+			for p: Person in w.living.values():
+				if p.court != "":
+					if not residents.has(p.court):
+						residents[p.court] = []
+					residents[p.court].append(p)
+			indexed = true
+		var list := _officials(owner)
+		for p in residents.get(w.council.key_of(owner), []):
+			if not list.has(p):
+				list.append(p)
+		for q in list:
 			if not q.council_opinion.has(owner.id):
 				q.council_opinion[owner.id] = []
 			if like > 0:
@@ -320,14 +355,20 @@ func court_opinions() -> void:
 ## 住在这里的人: 职位上的、请来的、客人、人质
 func at_court(owner: Person) -> Array:
 	var key: String = w.council.key_of(owner)
+	var out := _officials(owner)
+	if key != "":
+		for q: Person in w.living.values():
+			if q.court == key and not out.has(q):
+				out.append(q)
+	return out
+
+
+func _officials(owner: Person) -> Array:
 	var out := []
-	for pos in courts.get(key, {}):
+	for pos in courts.get(w.council.key_of(owner), {}):
 		for q in holders(owner, pos):
 			if not out.has(q):
 				out.append(q)
-	for q in w.living.values():
-		if key != "" and q.court == key and not out.has(q):
-			out.append(q)
 	return out
 
 
@@ -357,10 +398,15 @@ func tutor_for(child: Person) -> Person:
 
 ## 医生、奶妈、勇士的好处记到人身上 (Person.care、awe, 不存档, 每月重算)
 func _look_after() -> void:
-	for p in w.living.values():
+	_care_for(_hostage_groups())
+
+
+func _care_for(hosted: Dictionary) -> void:
+	var living := w.living.values()
+	for p in living:
 		p.care = 0.0
 		p.awe = 0.0
-	for p in w.living.values():
+	for p in living:
 		if p.mods.has("house_care"):  # 技能「勤洗手」
 			for q in [p] + w.wives_of(p) + w.children_of(p):
 				if q.alive:
@@ -379,8 +425,8 @@ func _look_after() -> void:
 		for q in [owner] + w.wives_of(owner) + w.children_of(owner):
 			if q.alive and q.hostage_of == "" and (q == owner or not w.is_landed(q)):
 				q.care += doc + (nurse if q.age(w.today) < 10 else 0.0)
-		if owner.realm != "":
-			for guest in hostages(owner):
+		if hosted.has(owner.realm):
+			for guest in hosted[owner.realm]:
 				guest.care += doc + (nurse if guest.age(w.today) < 10 else 0.0)
 
 
@@ -483,7 +529,20 @@ func hostage_between(att: Person, def: Person) -> Person:
 
 
 func hostages(owner: Person) -> Array:
-	return w.living.values().filter(func(q: Person) -> bool: return owner.realm != "" and q.hostage_of == owner.realm)
+	if owner.realm == "":
+		return []
+	return w.living.values().filter(func(q: Person) -> bool: return q.hostage_of == owner.realm)
+
+
+## 满龄返乡后，在本月内按接收国归组，供威望和医护共用。读档时重新构建。
+func _hostage_groups() -> Dictionary:
+	var hosted := {}
+	for q: Person in w.living.values():
+		if q.hostage_of != "":
+			if not hosted.has(q.hostage_of):
+				hosted[q.hostage_of] = []
+			hosted[q.hostage_of].append(q)
+	return hosted
 
 
 func send_home(owner: Person, q: Person, day: int, events: Array, kind := false) -> Dictionary:
@@ -524,9 +583,14 @@ func monthly(day: int, events: Array) -> void:
 					c[pos].erase(id)  # 发不出工资
 					if owner.id == w.player:
 						events.append({"type": "court_left", "person": q.id, "job": title(owner, pos), "why": "没发工资", "day": day})
+	# 电脑只任命医生、护卫、诗人。选人只读总管的等级，首次任命后同步即可。
+	# 全部选完再结算各职位和议会好感，避免每聘用一人就遍历世界。
+	var filled := false
 	for rid in w.realm_order:
 		if w.realms.has(rid) and w.ruler(rid).id != w.player:
-			_ai_fill(w.ruler(rid), day)
+			if _ai_fill(w.ruler(rid)) and not filled:
+				_refresh_levels()
+				filled = true
 	refresh()
 	for key in courts:
 		var owner: Person = w.council.owner_of(key)
@@ -534,11 +598,12 @@ func monthly(day: int, events: Array) -> void:
 			continue
 		owner.prestige += FAME * level(owner, "poet") + CHAMPION * level(owner, "champion")
 		owner.add_stress(-CALM * level(owner, "poet"))
-	for rid in w.realm_order:
+	var hosted := _hostage_groups()
+	for rid in hosted:
 		if w.realms.has(rid):
-			w.ruler(rid).prestige += HOSTAGE_PRESTIGE * hostages(w.ruler(rid)).size()
+			w.ruler(rid).prestige += HOSTAGE_PRESTIGE * hosted[rid].size()
 	_people_come_and_go(day, events)
-	_look_after()
+	_care_for(hosted)
 
 
 func _people_come_and_go(day: int, events: Array) -> void:
@@ -572,18 +637,17 @@ func _check_hostages(day: int, events: Array) -> void:
 
 
 ## 电脑的国王: 有闲钱就请医生、护卫、诗人 (先用宫廷里的人)
-func _ai_fill(k: Person, day: int) -> void:
+func _ai_fill(k: Person) -> bool:
 	if k.gold < 60.0 or rng.randf() >= 1.0 / 12.0:
-		return
+		return false
 	for pos in ["physician", "guard", "poet"]:
 		if not holders(k, pos).is_empty():
 			continue
 		var list := candidates(k, pos).filter(func(q: Person) -> bool: return not w.is_landed(q) and rank(fit(k, pos, q).total) >= 3)
 		if not list.is_empty():
-			appoint(k, pos, list[0], day)
-		else:
-			appoint(k, pos, stranger(k, pos, false, rng), day, HIRE[0])
-		return
+			return _appoint(k, pos, list[0], 0.0).ok
+		return _appoint(k, pos, stranger(k, pos, false, rng), HIRE[0]).ok
+	return false
 
 
 func on_death(p: Person) -> void:

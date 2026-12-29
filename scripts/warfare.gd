@@ -17,7 +17,9 @@ var next_id := 1
 var _graph := {}          # 领地 id -> [[去哪, 几天, 坐不坐船], ...]
 var _rebels := {}         # 正在造反的封臣 (打独立战争的、参加内战的)
 var _pools := {}          # 内战里带头的人 -> 参加的人 (兵合成一支, 他带着)
+var _hops := {}  # 每条边的 [起点, 边] 共用一份，所有最短路只读它。
 var _paths := {}  # 路网随各局的聚落和道路变化，不能跨存档共用
+var _near_paths := {}  # 来宾等限时行程只查附近，完整路线算出后替换它
 
 
 func _init(p_world: World) -> void:
@@ -60,7 +62,14 @@ func build_graph() -> void:
 		if _graph.has(a) and _graph.has(b):
 			_graph[a].append([b,float(link[2]),link[3]])
 			_graph[b].append([a,float(link[2]),link[3]])
+	_hops = {}
+	for start in _graph:
+		var list := []
+		for e in _graph[start]:
+			list.append([start, e])
+		_hops[start] = list
 	_paths = {}
+	_near_paths = {}
 
 
 ## 路变好了, 路线重算
@@ -75,41 +84,65 @@ func _km(a: Dictionary, b: Dictionary) -> float:
 
 
 ## 从 from 出发到每块地最少几天: [天数, 上一步] (算过的存起来, 地图不会变)
-func _dijkstra(from: String, land_only := false) -> Array:
+func _dijkstra(from: String, land_only := false, limit := INF) -> Array:
 	var key := "land:" + from if land_only else from
 	if _paths.has(key):
 		return _paths[key]
+	if _near_paths.has(key) and _near_paths[key].limit == limit:
+		return _near_paths[key].paths
 	var dist := {from: 0.0}
 	var prev := {}
 	var open := [from]
-	var done := {}
+	var costs := PackedFloat64Array([0.0])
+	var order := {from:0}
+	# 负距离升序，尾端最短。等长路线仍按首次发现顺序出队，保留旧版选路。
 	while not open.is_empty():
-		var best := 0
-		for i in open.size():
-			if dist[open[i]] < dist[open[best]]:
-				best = i
-		var cur: String = open[best]
-		open.remove_at(best)
-		if done.has(cur):
-			continue
-		done[cur] = true
-		for e in _graph[cur]:
+		var cur: String = open.pop_back()
+		costs.resize(open.size())
+		var base: float = dist[cur]
+		for hop in _hops[cur]:
+			var e: Array = hop[1]
 			if land_only and e[2]:
 				continue
-			var nd: float = dist[cur] + e[1]
-			if not dist.has(e[0]) or nd < dist[e[0]]:
-				dist[e[0]] = nd
-				prev[e[0]] = [cur, e]
-				open.append(e[0])
-	_paths[key] = [dist, prev]
-	return _paths[key]
+			var dest: String = e[0]
+			var nd: float = base + e[1]
+			if nd > limit:  # 每一段都是正数，绕行到限时之外不会再有更近的路
+				continue
+			var old: float = dist.get(dest, INF)
+			if nd >= old:
+				continue
+			if old == INF:
+				order[dest] = order.size()
+			else:
+				# 边权为正，能缩短的结点一定还在队列。
+				var at := costs.bsearch(-old)
+				while open[at] != dest:
+					at += 1
+				costs.remove_at(at)
+				open.remove_at(at)
+			dist[dest] = nd
+			prev[dest] = hop
+			var pos := costs.bsearch(-nd)
+			if old != INF:
+				while pos < open.size() and costs[pos] == -nd and order[open[pos]] > order[dest]:
+					pos += 1
+			costs.insert(pos, -nd)
+			open.insert(pos, dest)
+	var paths := [dist, prev]
+	if limit == INF:
+		_near_paths.erase(key)
+		_paths[key] = paths
+	else:
+		_near_paths[key] = {"limit": limit, "paths": paths}
+	return paths
 
 
 ## 从 from 到 to 的路: [[领地 id, 天数, 坐不坐船], ...] (不含起点); 走不到是空的
 func route(from: String, to: String, land_only := false) -> Array:
 	if from == to:
 		return []
-	var prev: Dictionary = _dijkstra(from, land_only)[1]
+	var nearby: Array = _near_paths[from].paths if not land_only and _near_paths.has(from) else []
+	var prev: Dictionary = nearby[1] if not nearby.is_empty() and nearby[1].has(to) else _dijkstra(from, land_only)[1]
 	if not prev.has(to):
 		return []
 	var path := []
@@ -121,9 +154,17 @@ func route(from: String, to: String, land_only := false) -> Array:
 	return path
 
 
-func days_between(from: String, to: String) -> float:
-	var dist: Dictionary = _dijkstra(from)[0]
-	return dist.get(to, INF)
+func days_between(from: String, to: String, limit := INF) -> float:
+	if from == to:
+		return 0.0
+	if _near_paths.has(from):
+		var near: Dictionary = _near_paths[from]
+		if near.paths[0].has(to) or near.limit >= limit:
+			var days: float = near.paths[0].get(to, INF)
+			return days if days <= limit else INF
+	var dist: Dictionary = _dijkstra(from, false, limit)[0]
+	var days: float = dist.get(to, INF)
+	return days if days <= limit else INF
 
 
 # ---- 谁跟谁是一方 ----
@@ -256,13 +297,15 @@ func fort(c: Dictionary) -> int:
 	return lv + int(c.out.get("fort", 0))  # 城墙、堡寨 (第 15 块)
 
 
-func max_garrison(c: Dictionary) -> float:
+func max_garrison(c: Dictionary, by_realm: Dictionary = {}) -> float:
 	var base := float(fort(c) * War.GARRISON_PER_FORT) + float(c.out.get("garrison", 0.0))
 	var lord: Person = w.people.get(c.get("lord", ""))
 	if lord != null:
 		base *= 1.0 + lord.mod("garrison")
 	if w.council != null and w.realms.has(c.holder) and w.realms[c.holder].has("ruler_id"):
-		base *= 1.0 + Councils.ORGANIZE_GARRISON * w.council.task_skill(w.ruler(c.holder), "organize")
+		if not by_realm.has(c.holder):
+			by_realm[c.holder] = 1.0 + Councils.ORGANIZE_GARRISON * w.council.task_skill(w.ruler(c.holder), "organize")
+		base *= float(by_realm[c.holder])
 	return base
 
 
@@ -546,9 +589,15 @@ func daily(day: int, events: Array) -> void:
 			_move_day(armies[id], day, events)
 			if armies.has(id) and armies[id].has("raid"):
 				raids.arrive(armies[id], day, events)
-	for id in armies.keys():
-		if armies.has(id) and int(armies[id].battle) == -1 and int(armies[id].retreat) == 0:
-			_check_battle(armies[id], day, events)
+	# 行军全部结束后按地点分组，交战仍按原有队伍顺序触发。
+	var at := {}
+	for a in armies.values():
+		if not at.has(a.loc):
+			at[a.loc] = []
+		at[a.loc].append(a)
+	for a in armies.values():
+		if int(a.battle) == -1 and int(a.retreat) == 0 and (at[a.loc].size() > 1 or not battles.is_empty()):
+			_check_battle(a, day, events, at[a.loc])
 	for a in armies.values():
 		if a.has("raid"):
 			raids.progress(a, day, events)
@@ -612,7 +661,9 @@ func _lose(a: Dictionary, n: float) -> void:
 
 # ---- 打仗 ----
 
-func _check_battle(a: Dictionary, day: int, events: Array) -> void:
+func _check_battle(a: Dictionary, day: int, events: Array, nearby: Array = []) -> void:
+	if nearby.is_empty():
+		nearby = armies_at(a.loc)
 	for b in battles.values():
 		if b.loc == a.loc:
 			var war := war_by_id(int(b.war))
@@ -626,13 +677,13 @@ func _check_battle(a: Dictionary, day: int, events: Array) -> void:
 				a.path = []
 			return
 	var foe := {}
-	for o in armies.values():
-		if o.loc == a.loc and int(o.retreat) == 0 and hostile(a.owner, o.owner):
+	for o in nearby:
+		if int(o.retreat) == 0 and hostile(a.owner, o.owner):
 			foe = o
 			break
 	if foe.is_empty():
-		for o in armies.values():
-			if o == a or o.loc != a.loc or int(o.retreat) != 0 or int(o.battle) != -1:
+		for o in nearby:
+			if o == a or int(o.retreat) != 0 or int(o.battle) != -1:
 				continue
 			if raids.enemies(a, o):
 				_begin_battle(-1, a.loc, [a.id], [o.id], 1, day)
@@ -645,8 +696,8 @@ func _check_battle(a: Dictionary, day: int, events: Array) -> void:
 	var s_a := side(war, a.owner)
 	var side_a := []
 	var side_b := []
-	for o in armies.values():
-		if o.loc != a.loc or int(o.retreat) > 0:
+	for o in nearby:
+		if int(o.retreat) > 0:
 			continue
 		var s := side(war, o.owner)
 		if s == s_a:
@@ -897,6 +948,8 @@ func _end_battle(b: Dictionary, a_won: bool, day: int, events: Array) -> void:
 			"wiped": wiped and not L.is_empty(), "dead": dead, "captured": captured, "knights": knights, "day": day,
 			"winners": W.map(func(x: Dictionary) -> String: return x.owner), "losers": L.map(func(x: Dictionary) -> String: return x.owner),
 			"winner_commanders": W.map(func(x: Dictionary) -> String: return x.commander)}
+	if w.rules.timeline == "historical":
+		w.chronicle.battle(w, ev)
 	for a in L:
 		var land_only: bool = a.has("raid") and not a.raid.sea
 		if a.has("raid"):
@@ -1019,7 +1072,12 @@ func _occupy(c: Dictionary, by: String, day: int, events: Array) -> void:
 	var liberated := friendly(by, real)
 	c.occupier = "" if liberated else by
 	if not liberated:
-		w.land.sacked(c, day)  # 打仗把地方打穷 (第 15 块)
+		var war := war_between(by, real)
+		var sheltered_here := w.chronicle.sheltered(war, c.id)
+		var before: float = c.prosper
+		w.land.sacked(c, day, sheltered_here)
+		if w.rules.timeline == "historical":
+			w.chronicle.siege(w, war, c, by, was, day, before - c.prosper, sheltered_here)
 	c.garrison = max_garrison(c) * 0.25
 	var ev := {"type": "siege", "county": c.id, "by": by, "from": was, "liberated": liberated, "captured": [], "day": day}
 	if not liberated:
@@ -1062,14 +1120,13 @@ func score(war: Dictionary) -> Dictionary:
 	var occ_n := {1: 0, -1: 0}
 	for c in w.counties:
 		var sp := side(war, party(c))
-		if sp != 0:
-			count[sp] += 1
-	for c in w.counties:
+		if sp == 0:
+			continue
+		count[sp] += 1
 		if c.occupier == "":
 			continue
-		var sp := side(war, party(c))
 		var so := side(war, c.occupier)
-		if sp != 0 and so == -sp:
+		if so == -sp:
 			occ[so] += 2.0 if war.targets.has(c.id) else 1.0
 			occ_n[so] += 1
 	for s in [1, -1]:
@@ -1132,7 +1189,7 @@ func _has_claims(q: Person) -> bool:
 
 
 ## 能对 def 宣战的理由: [{cb, target, targets, claimant, cost, label, ok, why}]
-func cb_options(att: Person, def: Person) -> Array:
+func cb_options(att: Person, def: Person, context: Dictionary = {}) -> Array:
 	var out := []
 	if att == def or not att.alive or not def.alive:
 		return out
@@ -1142,11 +1199,23 @@ func cb_options(att: Person, def: Person) -> Array:
 		out.append(_opt(att, def, "independence", "", [w.realms[dr].capital], "", War.COST_INDEPENDENCE, "不再听%s的" % def.name))
 	if ar == "" or dr == "" or not w.realms.has(ar) or not w.realms.has(dr):
 		return out
-	var mine := w.counties_of(ar)
 	var theirs := w.counties_of(dr)
 	if theirs.is_empty():
 		return out
-	for pair in claimants(att):
+	# 同一位君主在一次宣战评估中查看多国，边境、宣称和公国头衔只需找一次。
+	if context.is_empty():
+		context.mine = w.counties_of(ar)
+		context.claims = claimants(att)
+		context.titles = w.realm_duchies(ar)
+		context.border = {}
+		context.land = {}
+		for c in context.mine:
+			for edge in _graph[c.id]:
+				context.border[edge[0]] = true
+				if not edge[2]:
+					context.land[edge[0]] = true
+	var mine: Array = context.mine
+	for pair in context.claims:
 		var q: Person = pair[0]
 		var mult: float = pair[1]
 		for claim in q.claims + q.weak_claims:
@@ -1158,7 +1227,7 @@ func cb_options(att: Person, def: Person) -> Array:
 				if w.by_id.has(cid) and w.by_id[cid].holder == dr:
 					out.append(_opt(att, def, "claim", claim, [cid], q.id, War.COST_CLAIM_COUNTY * mult,
 							"%s要%s" % ["你" if q == att else q.name, w.by_id[cid].name]))
-	for t in w.realm_duchies(ar):
+	for t in context.titles:
 		var cs := theirs.filter(func(c: Dictionary) -> bool: return c.duchy == t)
 		if not cs.is_empty():
 			out.append(_opt(att, def, "de_jure", "duchy:" + t, cs.map(func(c: Dictionary) -> String: return c.id), "",
@@ -1168,7 +1237,8 @@ func cb_options(att: Person, def: Person) -> Array:
 		# 维京人坐船也能打; 基督徒只打挨着自己的地 (9 世纪英格兰、爱尔兰、威尔士几乎没有水军, 阿尔弗雷德 875 年才造船)
 		var kind := "conquest" if conquer else "holy"
 		var holy_rate := 0.8 if Church.holds(att, "armed") else 1.0
-		var near := theirs.filter(func(c: Dictionary) -> bool: return _reachable(mine, c, kind == "conquest"))
+		var reachable: Dictionary = context.border if conquer else context.land
+		var near := theirs.filter(func(c: Dictionary) -> bool: return reachable.has(c.id))
 		var by_duchy := {}
 		for c in near:
 			var cost := War.COST_CONQUEST + War.COST_CONQUEST_PER_OWN * mine.size() if kind == "conquest" else War.COST_HOLY * holy_rate
@@ -1186,29 +1256,20 @@ func cb_options(att: Person, def: Person) -> Array:
 		# 技能「理直气壮」: 不用理由打一整个公国
 		var seen := {}
 		for c in theirs:
-			if seen.has(c.duchy) or not _reachable(mine, c, false):
+			if seen.has(c.duchy) or not context.land.has(c.id):
 				continue
 			seen[c.duchy] = true
 			var cs := theirs.filter(func(x: Dictionary) -> bool: return x.duchy == c.duchy)
 			out.append(_opt(att, def, "conquest", "duchy:" + c.duchy, cs.map(func(x: Dictionary) -> String: return x.id), "",
 					War.COST_CONQUEST_DUCHY + War.COST_CONQUEST_DUCHY_PER_OWN * mine.size(), "抢他在%s公国的 %d 块地" % [w.duchies[c.duchy].name, cs.size()]))
 	if att.mod("vassalize") != 0.0 and theirs.size() <= War.VASSALIZE_MAX and theirs.size() * 2 <= mine.size() and not Rites.apart(att.own_rite(), def.own_rite()) \
-			and theirs.any(func(c: Dictionary) -> bool: return _reachable(mine, c, false)):
+			and theirs.any(func(c: Dictionary) -> bool: return context.land.has(c.id)):
 		out.append(_opt(att, def, "vassalize", "realm:" + dr, [w.realms[dr].capital], "", War.COST_VASSALIZE + War.COST_VASSALIZE_PER * theirs.size(), "逼%s当你的封臣" % def.name))
 	if att.mod("rescue") != 0.0:
 		var kept := w.living.values().filter(func(q: Person) -> bool: return q.prisoner_of == def.id and q.house == att.house and q.house != "")
 		if not kept.is_empty():
 			out.append(_opt(att, def, "rescue", "", [w.realms[dr].capital], "", War.COST_RESCUE, "救出%s" % "、".join(kept.map(func(q: Person) -> String: return q.name))))
 	return out
-
-
-## 这块地够得着吗 (挨着自己的地; by_sea: 坐船够得着也算)
-func _reachable(mine: Array, c: Dictionary, by_sea: bool) -> bool:
-	for m in mine:
-		for e in _graph[m.id]:
-			if e[0] == c.id and (by_sea or not e[2]):
-				return true
-	return false
 
 
 func _opt(att: Person, def: Person, cb: String, target: String, targets: Array, claimant: String, cost: float, label: String) -> Dictionary:
@@ -1346,14 +1407,25 @@ func call_ally(war: Dictionary, me: Person, q: Person) -> Dictionary:
 
 # ---- 谈和 ----
 
+## 替人争郡期间，他可能继承了别国的封地或王位。不能通过改效忠让他失去原有封地。
+func _county_claim_conflicts(war: Dictionary, att: Person) -> bool:
+	if war.cb != "claim" or not war.target.begins_with("county:") or war.claimant == war.attacker:
+		return false
+	var q: Person = w.living.get(war.claimant)
+	return q == null or att == null or (w.is_landed(q) and w.realm_of_person(q) != w.realm_of_person(att))
+
+
 ## 结束一场仗。result: attacker 进攻方赢 / defender 防守方赢 / white 平局 / bought 花钱求和 / invalid 打不下去了
 func end_war(war: Dictionary, result: String, day: int, events: Array, price := 0) -> void:
 	if not wars.has(war):
 		return
+	var att: Person = w.people.get(war.attacker)
+	# 谈和可能发生在下次月结之前。
+	if result != "invalid" and _county_claim_conflicts(war, att):
+		result = "invalid"
 	w.chronicle.conclude(int(war.id), result)
 	wars.erase(war)
 	_rebuild_rebels()
-	var att: Person = w.people.get(war.attacker)
 	var def: Person = w.people.get(war.defender)
 	var ra := w.realm_of_person(att) if att != null else ""
 	var rd := w.realm_of_person(def) if def != null else ""
@@ -1579,9 +1651,11 @@ func monthly(day: int, events: Array) -> void:
 	for p in w.living.values():
 		if p.levy_ratio < 1.0 and army_of(p.id).is_empty():
 			p.levy_ratio = minf(1.0, p.levy_ratio + War.LEVY_REFILL * (1.0 + Councils.ORGANIZE_REFILL * w.council.task_skill(p, "organize") + p.mod("refill") + w.land.total(p, "refill")))
+	var organizers := {}
 	for c in w.counties:
 		if not sieges.has(c.id):
-			c.garrison = minf(max_garrison(c), c.garrison + max_garrison(c) * War.GARRISON_REFILL)
+			var cap := max_garrison(c, organizers)
+			c.garrison = minf(cap, c.garrison + cap * War.GARRISON_REFILL)
 	for war in wars.duplicate():
 		if wars.has(war):
 			_war_month(war, day, events)
@@ -1643,6 +1717,9 @@ func _war_month(war: Dictionary, day: int, events: Array) -> void:
 	var att: Person = w.people.get(war.attacker)
 	var def: Person = w.people.get(war.defender)
 	if att == null or def == null or not att.alive or not def.alive or att == def or (war.cb not in ["peasants", "landing"] and not w.is_landed(att)) or not w.is_landed(def):
+		end_war(war, "invalid", day, events)
+		return
+	if _county_claim_conflicts(war, att):
 		end_war(war, "invalid", day, events)
 		return
 	if war.cb == "independence" and w.liege_of(att) == null and att.realm != "":
@@ -1751,6 +1828,8 @@ func _history_reinforcements(day: int, events: Array) -> void:
 ## 电脑宣战: 平均四年想一次 (维京人一年半一次), 找个自己打得过 (加上盟友; 基督徒要强一半, 维京人差不多就敢) 又有理由的;
 ## 封臣对国王很不满又兵多就造反
 func _ai_declare(day: int, events: Array) -> void:
+	# 同一轮多个君主会反复评估同一个对手及其盟友。宣战后兵力可能改变。
+	var strengths := {}
 	for rid in w.realm_order.duplicate():
 		if not w.realms.has(rid):
 			continue
@@ -1767,22 +1846,24 @@ func _ai_declare(day: int, events: Array) -> void:
 			chance *= 0.6
 		if w.rng.randf() >= chance:
 			continue
-		var mine := strength(k)
+		var mine := _assess(k, strengths)
+		var friends := w.allies(rid)
+		var context := {}
 		var best := {}
 		var best_v := 0.0
 		for other in w.realm_order:
-			if other == rid or not w.realms.has(other) or w.allies(rid).has(other) or truce_until(rid, other) > day:
+			if other == rid or not w.realms.has(other) or friends.has(other) or truce_until(rid, other) > day:
 				continue
 			var d := w.ruler(other)
-			var theirs := strength(d)
+			var theirs := _assess(d, strengths)
 			for ally in w.allies(other):
 				if w.realms.has(ally):
-					theirs += strength(w.ruler(ally)) * 0.5
+					theirs += _assess(w.ruler(ally), strengths) * 0.5
 			var ratio := mine / maxf(1.0, theirs)
 			var tie := w.dynasties.tie_level(k.house, d.house)
 			if ratio < (1.0 if norse else 1.5):
 				continue
-			for o in cb_options(k, d):
+			for o in cb_options(k, d, context):
 				if not o.ok or o.truce or o.cb == "independence":
 					continue
 				var v: float = ratio * (1.0 + o.targets.size() * 0.2) / (1.0 + (o.cost + o.piety) / 100.0) * (1.5 if tie <= -2 else (0.5 if tie >= 2 else 1.0))
@@ -1791,6 +1872,7 @@ func _ai_declare(day: int, events: Array) -> void:
 					best = o
 		if not best.is_empty():
 			declare(k, best, day, events)
+			strengths.clear()
 	for rid in w.realm_order.duplicate():
 		if not w.realms.has(rid):
 			continue
@@ -1801,12 +1883,19 @@ func _ai_declare(day: int, events: Array) -> void:
 			if v.opinion_of(k).total > -30 or not w.factions.faction_of(v.id).is_empty():
 				continue
 			var inc := w.income(v)
-			if inc.own_levy + inc.from_levy < 0.5 * strength(k):
+			if inc.own_levy + inc.from_levy < 0.5 * _assess(k, strengths):
 				continue
 			for o in cb_options(v, k):
 				if o.cb == "independence" and o.ok:
 					declare(v, o, day, events)
+					strengths.clear()
 					break
+
+
+func _assess(p: Person, strengths: Dictionary) -> float:
+	if not strengths.has(p.id):
+		strengths[p.id] = strength(p)
+	return strengths[p.id]
 
 
 ## 打得过打不过: 能征的兵 (补到几成的) + 不用养的兵 (军队征着就看军队)
@@ -1841,8 +1930,10 @@ func _ai_prisoners(day: int) -> void:
 
 func _ai_armies(day: int, events: Array) -> void:
 	for war in wars:
+		if day % 7 != 0 and day - int(war.start) >= 2:
+			continue
 		for pid in war.attackers + war.defenders:
-			if pid != w.player and w.people.has(pid) and army_of(pid).is_empty() and (day % 7 == 0 or day - int(war.start) < 2):
+			if pid != w.player and w.people.has(pid) and army_of(pid).is_empty():
 				var p: Person = w.people[pid]
 				# 电脑等兵补回一半再征 (不然十几个人的小军队一出来就被吃掉)
 				if can_raise(p) == "" and (p.levy_ratio >= 0.5 or levy_of(p).special > 0.0):
@@ -1876,10 +1967,22 @@ func _ai_order(a: Dictionary) -> void:
 	var chase := {}
 	var chase_d := INF
 	var threat := false
+	var opponents := {}
+	var targets := {}
+	for war in wars:
+		var team := side(war, a.owner)
+		if team == 1:
+			for cid in war.targets:
+				targets[cid] = true
+		if team != 0:
+			for pid in (war.defenders if team == 1 else war.attackers):
+				opponents[pid] = true
 	for o in armies.values():
-		if not hostile(a.owner, o.owner) or int(o.retreat) > 0:
+		if not opponents.has(o.owner) or int(o.retreat) > 0:
 			continue
 		var d: float = dist.get(o.loc, INF)
+		if d > 25.0:
+			continue
 		var them := might(o)
 		if them > me * 1.3 and d <= 8.0:
 			threat = true
@@ -1904,14 +2007,11 @@ func _ai_order(a: Dictionary) -> void:
 	var best := ""
 	var best_v := INF
 	var men := soldiers(a)
-	var targets := {}
-	for war in wars_of(a.owner):
-		if side(war, a.owner) == 1:
-			for cid in war.targets:
-				targets[cid] = true
 	for c in w.counties:
+		if c.garrison >= men:
+			continue
 		var ctl := controller(c)
-		if not hostile(a.owner, ctl) or c.garrison >= men:
+		if not opponents.has(ctl):
 			continue
 		var d: float = dist.get(c.id, INF)
 		if d == INF:

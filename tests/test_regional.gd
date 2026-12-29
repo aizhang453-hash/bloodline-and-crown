@@ -35,7 +35,13 @@ func test_regional_chronology_and_guests() -> void:
 		w.chronicle.on_day(w, item.at, [])
 		eq(w.chronicle.entries.size(), count)
 	eq(Book.by_id.size(), Book.timeline.size())
-	eq(w.chronicle.entries.size(), Book.timeline.size())
+	eq(w.chronicle.entries.size() + w.chronicle.reports.size(), Book.timeline.size())
+	for id in w.chronicle.reports:
+		check(Book.EPISODES.has(id) and not w.chronicle.reports[id].is_empty(), id)
+	for e in w.chronicle.entries:
+		check(not w.chronicle.reports.has(e.id), e.id)
+	check(w.chronicle.reports.has("rh_1177_west_lake"))
+	check(not w.people.has("guest_1181_west_lake"))
 	eq(here.size(), 4)
 	check(total >= 190 and actors.size() >= 80)
 	for year in here.values():
@@ -54,6 +60,7 @@ func test_regional_chronology_and_guests() -> void:
 	eq(w.steppe.s.winner, "")
 	var again := World.from_save(JSON.parse_string(JSON.stringify(w.to_save(), "", false, true)))
 	eq(again.chronicle.entries.size(), w.chronicle.entries.size())
+	eq(again.chronicle.reports, w.chronicle.reports)
 	again.chronicle.on_day(again, Book.END, [])
 	eq(again.chronicle.entries.size(), w.chronicle.entries.size())
 	eq(again.people.guest_1443_hanju_t.name, "李祹")
@@ -204,12 +211,12 @@ func test_regional_wars_choices_and_ending() -> void:
 	eq(local.size(),1)
 	var story := Book.story(w,local[0])
 	w.me().gold = 60
-	check(Book.respond(story.ctx,"减征") != "")
+	check(Book.respond(story.ctx,"remit") != "")
 	var after := w.me().gold
-	eq(Book.respond(story.ctx,"减征"),"")
+	eq(Book.respond(story.ctx,"remit"),"")
 	eq(w.me().gold,after)
 	var restored := World.from_save(JSON.parse_string(JSON.stringify(w.to_save(),"",false,true)))
-	has_text(restored.chronicle.entries[-1].choice,"减征")
+	has_text(restored.chronicle.entries[-1].choice,"减免盐户杂税")
 	restored.today = GameDate.to_day(1453,1,1)
 	restored.chronicle.on_day(restored,restored.today,[])
 	restored.today = GameDate.to_day(1453,7,17)

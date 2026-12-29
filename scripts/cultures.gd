@@ -201,6 +201,8 @@ var accept := {}                     # "甲|乙" -> 0 到 100
 var _give := {}                      # id -> {mods, skills: [[本事, 说明, 加几]], land, coast, hill, makes} (现算的)
 var _touch := {}                     # id -> {挨着的文化: 几处} (现算的)
 var _lands := {}                     # id -> 几块地
+var _candidates := {}               # 同一文化谱系与祖源的候选技艺不随月份变化
+var _head_votes := {}               # 只在当月研究期间使用，领地或人物变化前即丢弃
 var _rich := {}                      # id -> 平均繁荣 (每月算一次)
 
 
@@ -310,11 +312,19 @@ func max_level(c: Dictionary, district: String) -> int:
 
 
 ## 差哪样发明才能再升一级 (空 = 没有了)
+static var _unlocks := {}
+
+
 static func unlocks(district: String, lv: int) -> String:
-	for i in INVENTIONS:
-		if INVENTIONS[i].era == lv - 2 and INVENTIONS[i].get("unlock", []).has(district):
-			return i
-	return ""
+	if _unlocks.is_empty():
+		for i in INVENTIONS:
+			var info: Dictionary = INVENTIONS[i]
+			for d in info.get("unlock", []):
+				if not _unlocks.has(d):
+					_unlocks[d] = {}
+				if not _unlocks[d].has(info.era + 2):
+					_unlocks[d][info.era + 2] = i
+	return _unlocks.get(district, {}).get(lv, "")
 
 
 func land_count(id: String) -> int:
@@ -322,20 +332,36 @@ func land_count(id: String) -> int:
 
 
 ## 文化首领 (照三代: 这种文化的地最多的成年人): 国王算全国的, 封臣算自己的
+func _votes(only := "") -> Dictionary:
+	var counts := {}
+	for c in w.counties:
+		if only != "" and c.folk != only:
+			continue
+		if not counts.has(c.folk):
+			counts[c.folk] = {}
+		var mine: Dictionary = counts[c.folk]
+		mine[c.lord] = int(mine.get(c.lord, 0)) + 1
+		if w.realms.has(c.holder):
+			var k: String = w.realms[c.holder].ruler_id
+			if k != c.lord:
+				mine[k] = int(mine.get(k, 0)) + 1
+	for rid in w.realm_order:
+		if w.realms.has(rid):
+			var ruler := w.ruler(rid)
+			if only != "" and ruler.culture != only:
+				continue
+			if not counts.has(ruler.culture):
+				counts[ruler.culture] = {}
+			if not counts[ruler.culture].has(ruler.id):
+				counts[ruler.culture][ruler.id] = 0
+	return counts
+
+
 func head_of(id: String) -> Person:
 	var best: Person = null
 	var most := -1.0
-	var mine := {}
-	for c in w.counties:
-		if c.folk == id:
-			mine[c.lord] = int(mine.get(c.lord, 0)) + 1
-			if w.realms.has(c.holder):
-				var k: String = w.realms[c.holder].ruler_id
-				if k != c.lord:
-					mine[k] = int(mine.get(k, 0)) + 1
-	for rid in w.realm_order:
-		if w.realms.has(rid) and w.ruler(rid).culture == id and not mine.has(w.ruler(rid).id):
-			mine[w.ruler(rid).id] = 0
+	var votes := _votes(id) if _head_votes.is_empty() else _head_votes
+	var mine: Dictionary = votes.get(id, {})
 	for pid in mine:
 		var p: Person = w.people.get(pid)
 		if p == null or not p.alive or p.culture != id or not p.adult(w.today):
@@ -428,11 +454,11 @@ func touching(a: String, b: String) -> int:
 
 
 ## 照三代: 同祖源 +20、同语言 +10、同精神又挨着 +10、多数信一样的教 +10
-func base_accept(a: String, b: String) -> float:
-	return _add(accept_parts(a, b))
+func base_accept(a: String, b: String, beliefs := {}) -> float:
+	return _add(accept_parts(a, b, beliefs))
 
 
-func accept_parts(a: String, b: String) -> Array:
+func accept_parts(a: String, b: String, beliefs := {}) -> Array:
 	var x: Dictionary = all[a]
 	var y: Dictionary = all[b]
 	var parts := []
@@ -442,7 +468,10 @@ func accept_parts(a: String, b: String) -> Array:
 		parts.append(["说一样的话", 10])
 	if x.ethos == y.ethos and touching(a, b) > 0:
 		parts.append(["精神一样, 又挨着", 10])
-	if _faith(a) == _faith(b):
+	for id in [a, b]:
+		if not beliefs.has(id):
+			beliefs[id] = _faith(id)
+	if beliefs[a] == beliefs[b]:
 		parts.append(["多数人信一样的教", 10])
 	return parts
 
@@ -475,6 +504,7 @@ func bump(a: String, b: String, v: float) -> void:
 
 ## 每年一次 (照三代): 挨着、同在一国、封臣和国王不同文化就涨, 高过基准的慢慢退回去
 func _yearly_accept() -> void:
+	var beliefs := {}
 	var share := {}   # 国家 -> {文化: 几块}
 	for c in w.counties:
 		if not share.has(c.holder):
@@ -494,7 +524,9 @@ func _yearly_accept() -> void:
 				continue
 			var gain := minf(1.0, 0.05 * touching(a, b))
 			for rid in share:
-				gain += 0.5 * (share[rid].get(a, 0) / float(maxi(1, land_count(a)))) * (share[rid].get(b, 0) / float(maxi(1, land_count(b))))
+				var parts: Dictionary = share[rid]
+				if parts.has(a) and parts.has(b):
+					gain += 0.5 * (parts[a] / float(maxi(1, land_count(a)))) * (parts[b] / float(maxi(1, land_count(b))))
 			if serve.has(key(a, b)):
 				gain += 0.5
 			if home.has(key(a, b)):
@@ -502,7 +534,7 @@ func _yearly_accept() -> void:
 			if has_tradition(a, "open") or has_tradition(b, "open"):
 				gain *= 1.5
 			var v := accepted(a, b)
-			var base := base_accept(a, b)
+			var base := base_accept(a, b, beliefs)
 			gain *= 1.0 - v / 200.0
 			if gain <= 0.0 and all[a].heritage != all[b].heritage:
 				gain = -0.5
@@ -536,7 +568,21 @@ func local_match(id:String,info:Dictionary) -> bool:
 func learnable(id: String) -> Array:
 	var year: int = GameDate.from_day(w.today)[0]
 	var x: Dictionary = all[id]
-	return INVENTIONS.keys().filter(func(i: String) -> bool: return INVENTIONS[i].era <= int(x.era) and year >= int(INVENTIONS[i].get("year", 0)) and local_match(id,INVENTIONS[i]) and not x.known.has(i) and _allowed(INVENTIONS[i], x.heritage))
+	var line: String = x.get("line",id)
+	# 没有本地路线的分支文化共用通用候选表。保留原发明顺序以免打乱研究选择。
+	var group: String = (line if LocalLore.LINES.has(line) else "") + "|" + x.heritage
+	if not _candidates.has(group):
+		var pool := []
+		for i in INVENTIONS:
+			if local_match(id,INVENTIONS[i]) and _allowed(INVENTIONS[i],x.heritage):
+				pool.append(i)
+		_candidates[group] = pool
+	var result := []
+	for i in _candidates[group]:
+		var info: Dictionary = INVENTIONS[i]
+		if info.era <= int(x.era) and year >= int(info.get("year",0)) and not x.known.has(i):
+			result.append(i)
+	return result
 
 
 ## 一样发明每月学多少 (%): {total, parts}
@@ -585,7 +631,10 @@ func set_focus(p: Person, id: String, inv: String) -> Dictionary:
 
 
 func _ai_focus(id: String) -> void:
-	var list := learnable(id)
+	_choose_focus(id, learnable(id))
+
+
+func _choose_focus(id: String, list: Array) -> void:
 	if list.is_empty():
 		all[id].focus = ""
 		return
@@ -619,12 +668,13 @@ func _learn(id: String, day: int, events: Array) -> void:
 	var x: Dictionary = all[id]
 	if land_count(id) == 0:
 		return
+	var list := learnable(id)
 	if x.focus == "" or x.known.has(x.focus):
 		var h := head_of(id)
 		if h == null or h.id != w.player:
-			_ai_focus(id)
+			_choose_focus(id, list)
 	var base := LEARN_BASE + LEARN_PROSPER * prosperity(id)
-	for i in learnable(id):
+	for i in list:
 		var v := base * DRIFT
 		if x.focus == i or x.spread.get("inv", "") == i:
 			v = learn_rate(id, i).total
@@ -1045,6 +1095,7 @@ func monthly(day: int, events: Array) -> void:
 			_pick_spread(id)
 	else:
 		_wealth()
+	_head_votes = _votes()
 	for id in all.keys():
 		var x: Dictionary = all[id]
 		if not x.adding.is_empty() and day >= int(x.adding.done):
@@ -1055,6 +1106,7 @@ func monthly(day: int, events: Array) -> void:
 			_refresh(id)
 			events.append({"type": "culture_news", "culture": id, "text": "%s有了新传统「%s」: %s" % [x.name, TRADITIONS[t].name, TRADITIONS[t].desc], "day": day})
 		_learn(id, day, events)
+	_head_votes.clear()
 	for p in w.living.values():
 		if not p.learning.is_empty():
 			_study(p, day, events)

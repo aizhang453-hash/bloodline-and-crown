@@ -617,6 +617,9 @@ func _alert_click(kind: String) -> void:
 
 ## 只有 56 像素宽的缩略图保留静态，避免缩小以后跳动
 func face(p: Person) -> Texture2D:
+	# 临时编号只在一张名单里有效，不把候选人头像留在全局缓存里。
+	if p.id.begins_with(World.PREVIEW_PREFIX):
+		return ImageTexture.create_from_image(Portrait.make(p.looks(clock.day)))
 	var key := [p.id, p.age(clock.day), p.dress_period(clock.day), p.rank, p.culture, p.has_trait("blind"), p.has_trait("beardless_eunuch")]
 	if not _faces.has(key):
 		_faces[key] = ImageTexture.create_from_image(Portrait.make(p.looks(clock.day)))
@@ -1435,9 +1438,10 @@ func _match_rows(p: Person, tab: int) -> Array:
 			continue
 		rows.append({"person": c, "acc": Marriage.acceptance(world, me(), p, c, day), "new": false})
 	var a := p.age(day)
+	var locals := world.noble_preview()
 	for i in 3:
 		var age := clampi(a + (-3 - i * 2 if not p.female else 2 + i * 3), 16, 40) if p.adult(day) else clampi(a + i - 1, 0, 15)
-		var n := world.make_noble(p.culture, not p.female, age, day, p.own_rite())
+		var n := locals.make_noble(p.culture, not p.female, age, day, p.own_rite())
 		n.homeland = p.homeland
 		rows.append({"person": n, "acc": Marriage.acceptance(world, me(), p, n, day), "new": true})
 	for r in rows:
@@ -1458,8 +1462,9 @@ func _concubine_rows(p: Person, tab: int) -> Array:
 	for c in world.living.values():
 		if c.alive and c.female and c.age(clock.day) <= 45 and Marriage.status(world, c) < 2 and world.faith.concubine_problem(p, c) == "":
 			rows.append({"person": c, "acc": world.faith.concubine_acceptance(p, c), "new": false})
+	var locals := world.noble_preview()
 	for i in 3:
-		var n := world.make_noble(p.culture, true, 20 + i * 4, clock.day, p.own_rite())
+		var n := locals.make_noble(p.culture, true, 20 + i * 4, clock.day, p.own_rite())
 		n.homeland = p.homeland
 		rows.append({"person": n, "acc": world.faith.concubine_acceptance(p, n), "new": true})
 	for r in rows:
@@ -2387,8 +2392,9 @@ func _court_pick_rows(m: Person, pos: String) -> Array:
 		people.append([q, 0.0])
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([day, pos, m.id])
+	var locals := Household.new(world.noble_preview())
 	for better in [true, false]:
-		people.append([hh.stranger(m, pos, better, r), Household.HIRE[1 if better else 0]])
+		people.append([locals.stranger(m, pos, better, r), Household.HIRE[1 if better else 0]])
 	for pair in people:
 		var q: Person = pair[0]
 		var cost: float = pair[1]
@@ -4037,8 +4043,9 @@ func _council_pick_rows(m: Person, seat: String) -> Array:
 	# 请来的本地人: 同一年里列的是同一批 (不动游戏的随机数)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash("%s %s %d" % [world.council.key_of(m), seat, GameDate.from_day(clock.day)[0]])
+	var locals := Councils.new(world.noble_preview())
 	for i in Councils.LOCALS:
-		var q := world.council.make_local(m, seat, r)
+		var q := locals.make_local(m, seat, r)
 		var how := ("修士" if q.clergy else "祭司") if seat == "chaplain" else "本地贵族"
 		rows.append({"person": q, "skill": q.skill(sk, clock.day), "powerful": false, "how": how + ", 请来住在你的宫廷", "new": true})
 	return rows
@@ -4605,6 +4612,9 @@ func _pick_story(i: int) -> void:
 		return
 	popup.done = true
 	var said: String = world.story.choose(st, i)
+	if said == "" and String(st.get("id","")).begins_with("chronicle_") and st.ctx.has("entry"):
+		st.ctx.entry.erase("pending")
+		said = "当地情势已变，这次决定未执行。"
 	var ev: Array = st.ctx.events
 	close_popup()
 	if said != "":
@@ -4887,12 +4897,13 @@ func _grant_rows(m: Person, what: Dictionary) -> Array:
 		if p != m and world.grant_problem(m, p, day) == "" and world.realm_of_person(p) in ["", world.realm_of_person(m)]:
 			rows.append({"person": p, "new": false})
 	if what.has("county"):
+		var locals := world.noble_preview()
 		for i in 3:
-			var n := world.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, false, 22 + i * 9, day, m.own_rite())
+			var n := locals.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, false, 22 + i * 9, day, m.own_rite())
 			n.homeland = m.homeland
 			rows.append({"person": n, "new": true})
 		if m.equal_rite():
-			var lady := world.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, true, 28, day, m.own_rite())
+			var lady := locals.make_noble(m.culture if m.realm == "" else world.realms[m.realm].culture, true, 28, day, m.own_rite())
 			lady.homeland = m.homeland
 			rows.append({"person": lady, "new": true})
 	return rows
@@ -7205,11 +7216,11 @@ class Root:
 					var who: Person = hud.world.people.get(entry.who)
 					draw_rect(rr, Color("292524") if hot(rr) and who != null else Color("19191d"))
 					draw_rect(Rect2(rr.position, Vector2(3,rr.size.y)), Look.GOLD_DIM)
-					Look.text(self, rr.position + Vector2(14,25), World.Chronicle.date_text(item) + "  " + item.title, 19, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 425, "sans")
+					Look.text(self, rr.position + Vector2(14,25), World.Chronicle.date_text(item) + "  " + entry.get("title",item.title), 19, Look.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 425, "sans")
 					if who != null:
 						Look.text(self, rr.position + Vector2(445,25), who.name, 17, Look.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 184, "sans")
 					Look.text(self, rr.position + Vector2(14,49), entry.realm + "  " + entry.result + "  " + entry.peace, 16, Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 612, "sans")
-					Look.text(self, rr.position + Vector2(14,72), entry.choice if entry.choice != "" else item.fact, 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 612, "sans")
+					Look.text(self, rr.position + Vector2(14,72), entry.choice if entry.choice != "" else entry.get("battle","史实  " + item.fact), 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 612, "sans")
 				_wide_button(hud._menu_back(), "返回", true)
 				Look.text_center(self, Rect2(r.position.x + 239, r.end.y - 76, 120, 52), "%d / %d" % [pop.page + 1, maxi(1, ceili(entries.size()/float(BOOK_SIZE)))], 18, Look.GOLD)
 				if pop.page > 0:

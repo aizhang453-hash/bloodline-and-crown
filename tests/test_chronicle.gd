@@ -35,10 +35,10 @@ func test_default_events_no_forced_battle() -> void:
 	w.chronicle.on_day(w, when, ev)
 	eq(w.warfare.wars.size(), 1)
 	eq(c.control, before, "没有实际交战，不扣掌控")
-	eq(w.chronicle.entries[-1].war, -1)
-	eq(w.chronicle.entries[-1].who, "hc_william")
+	check(w.chronicle.reports.has("norman"))
+	check(not w.chronicle.entries.any(func(x: Dictionary) -> bool: return x.id == "norman"))
 	check(w.people.hc_william.court != "")
-	check(ev.any(func(e: Dictionary) -> bool: return e.type == "chronicle"))
+	check(not ev.any(func(e: Dictionary) -> bool: return e.type == "chronicle"))
 	check(not ev.any(func(e: Dictionary) -> bool: return e.type == "war"))
 
 
@@ -97,11 +97,14 @@ func test_whole_chronicle() -> void:
 				check(entry.result != "", entry.id)
 		for war in w.warfare.wars.duplicate():
 			w.warfare.end_war(war, "white", item.at, [])
-	eq(w.chronicle.entries.size(), ids.size(), "每一条发生一次")
+	eq(w.chronicle.entries.size() + w.chronicle.reports.size(), ids.size(), "每一条只处理一次")
+	for id in ["hardrada", "norman", "hastings"]:
+		check(w.chronicle.reports.has(id))
 	eq(realms.size(), 29, "27 个开局势力和两个后续聚落")
 	check(people.size() > 50)
 	var saved := World.from_save(JSON.parse_string(JSON.stringify(w.to_save(), "", false, true)))
-	eq(saved.chronicle.entries.size(), ids.size())
+	eq(saved.chronicle.entries.size(), w.chronicle.entries.size())
+	eq(saved.chronicle.reports, w.chronicle.reports)
 	eq(saved.chronicle.entries[-1].id, "castillon")
 	eq(saved.chronicle.entries[0].id, "york")
 

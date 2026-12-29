@@ -15,12 +15,17 @@ const INSPECTIONS := [
 ]  # 掌控、繁荣、民心
 
 var w: World
+var _sites := {}  # 一地可能有多处圣地，是否开放仍按当前年份判断
 var battles := {}  # 地点 -> 首次大战日期
 var welcome := {}  # 地点 -> 沿途施惠到哪天
 
 
 func _init(world: World) -> void:
 	w = world
+	for site in Church.PLACES.values():
+		if not _sites.has(site.county):
+			_sites[site.county] = []
+		_sites[site.county].append(site)
 
 
 func sights(at: String) -> int:
@@ -31,14 +36,23 @@ func sights(at: String) -> int:
 	var flags := 0
 	if r.get("capital", "") == at and (String(r.get("title", "")).ends_with("国王") or not r.get("kingdoms", []).is_empty() or r.get("empire", false)):
 		flags |= CAPITAL
-	for s in Church.PLACES.values():
-		if s.county == at and w.church.site_open(s):
+	for s in _sites.get(at, []):
+		if w.church.site_open(s):
 			flags |= HOLY
+			break
 	if c.terrain == "mountain":
 		flags |= PEAK
 	if battles.has(at):
 		flags |= FIELD
 	return flags
+
+
+## 出发时只复核选中的目的地，不必再给全图名胜排一次序。
+func can_visit(p: Person, at: String) -> bool:
+	if not w.by_id.has(at) or w.by_id[at].occupier != "" or sights(at) == 0:
+		return false
+	var home := w.activities.home(p)
+	return at != home and w.warfare.days_between(home, at) < INF
 
 
 func destinations(p: Person) -> Array:
@@ -111,8 +125,8 @@ func visit(p: Person, at: String, day: int, events: Array) -> void:
 	if fresh & HOLY:
 		count += 1
 		p.piety += HOLY_PIETY
-		for site in Church.PLACES.values():
-			if site.county == at and w.church.site_open(site):
+		for site in _sites.get(at, []):
+			if w.church.site_open(site):
 				place = site.name
 		lines.append("圣地, 虔诚 +%d" % HOLY_PIETY)
 	if fresh & FIELD:

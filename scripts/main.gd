@@ -13,6 +13,7 @@ var allow_quit := true  # 测试里关掉 (乱玩点到「退出游戏」不能�
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	new_game({}, randi())
 
 
@@ -152,7 +153,7 @@ func handle_events(events: Array) -> void:
 					clock.paused = true
 					hud.show_popup({"kind":"story", "story":World.Chronicle.story(world, e)})
 				elif entry.kind != "settlement" and (e.local != "" or not entry.has("region") or entry.region == world.atlas.sheets[hud.map.sheet].id):
-					hud.notify("%s  %s" % [World.Chronicle.date_text(entry), entry.title])
+					hud.notify("%s  %s" % [World.Chronicle.date_text(entry), e.entry.get("title",entry.title)])
 			"settlement":
 				hud.notify("诺斯人在%s建立了聚落，港口是%s" % [world.by_id[e.county].name, e.port])
 				map_changed = true
@@ -946,14 +947,15 @@ func _on_marriage(e: Dictionary) -> void:
 ## 退出: 铁人模式退出前先存
 func _quit() -> void:
 	if world.rules.ironman == "on" and hud.player_id != "":
-		save_game("铁人模式", _ironman_file())
+		if save_game("铁人模式", _ironman_file()) == "":
+			return
 	if allow_quit:
 		get_tree().quit()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and world != null and world.rules.ironman == "on" and hud.player_id != "":
-		save_game("铁人模式", _ironman_file())
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and world != null:
+		_quit()
 
 
 func _ironman_file() -> String:
@@ -964,6 +966,10 @@ func _ironman_file() -> String:
 func save_game(label: String, file := "") -> String:
 	var extra := {"mode": map.mode, "cam_x": map.camera.position.x, "cam_y": map.camera.position.y, "zoom": map.zoom()}
 	var path := SaveGame.write(label, world, clock, extra, file)
+	if path == "":
+		clock.paused = true
+		hud.toast("存档失败，请检查磁盘空间和文件权限")
+		return ""
 	if file != SaveGame.AUTO and not file.begins_with("ironman"):
 		hud.toast("存好了: " + label)
 	return path
@@ -1010,6 +1016,10 @@ func load_game(path: String) -> void:
 		if d.world.counties.size() < w.by_id.faroe.index:
 			pos += w.mainland_offset
 		map.focus(pos, float(ex.get("zoom", 0.5)))
+	var waiting := []
+	w.chronicle.resume_pending(w, waiting)
+	if not waiting.is_empty():
+		handle_events(waiting)
 	for entry in w.wards.pending:
 		_show_ward(entry)
 	for x in w.bonds.letters:

@@ -233,9 +233,10 @@ func renown(d: String) -> float:
 
 static func level_at(v: float) -> int:
 	var lv := 0
-	for i in LEVELS.size():
-		if v >= LEVELS[i]:
-			lv = i
+	for i in range(1, LEVELS.size()):
+		if v < LEVELS[i]:
+			break
+		lv = i
 	return lv
 
 
@@ -272,7 +273,10 @@ func _tier(p: Person) -> String:
 
 ## 这个人的头衔给王朝多少 (上面的国王是同一个王朝的不算)
 func title_gain(p: Person) -> float:
-	var t := _tier(p)
+	return _title_gain(p, _tier(p))
+
+
+func _title_gain(p: Person, t: String) -> float:
 	if t == "":
 		return 0.0
 	if p.realm == "":
@@ -284,13 +288,19 @@ func title_gain(p: Person) -> float:
 
 ## 跟别的王朝的统治者结婚给多少
 func marriage_gain(p: Person) -> float:
+	if p.former_spouses.is_empty() and p.secondary.is_empty():
+		return _spouse_gain(p, w.people.get(p.spouse)) if p.spouse != "" else 0.0
 	var v := 0.0
 	for s in Marriage.all_spouses(w, p):
-		if s != null and s.alive and s.house != "" and not same(s.house, p.house):
-			var t := _tier(s)
-			if t != "":
-				v += GAIN[t] * GAIN_MARRIAGE
+		v += _spouse_gain(p, s)
 	return v
+
+
+func _spouse_gain(p: Person, s: Person) -> float:
+	if s == null or not s.alive or s.house == "" or same(s.house, p.house):
+		return 0.0
+	var t := _tier(s)
+	return GAIN[t] * GAIN_MARRIAGE if t != "" else 0.0
 
 
 ## 每月算一遍: 每个王朝挣多少, 哪些家族有领地
@@ -298,18 +308,20 @@ func _count() -> void:
 	_gain = {}
 	_known = {}
 	var plain := {}
-	for p in w.living.values():
+	for p: Person in w.living.values():
 		if not p.alive or p.house == "" or not w.houses.has(p.house):
 			continue
-		var d := dyn_of(p.house)
-		var t: float = title_gain(p)
-		if p.realm != "" or w.is_landed(p):
+		var d: String = w.houses[p.house].get("dynasty", p.house)
+		var tier := _tier(p)
+		var t := _title_gain(p, tier)
+		if tier != "":
 			_known[p.house] = true
 		else:
 			plain[d] = float(plain.get(d, 0.0)) + GAIN_MEMBER
 		if p.spouse != "" or not p.secondary.is_empty():
 			t += marriage_gain(p)
-		if t > 0.0:
+		# 有领地但不挣名望的同族封臣仍计入在世王朝，保留选家长、学习传承等资格。
+		if t > 0.0 or (tier != "" and all.has(d)):
 			_gain[d] = float(_gain.get(d, 0.0)) + t
 	for d in plain:
 		if _gain.has(d) or all.has(d):
@@ -397,6 +409,11 @@ func _pick_dynasty_head(d: String, day: int, events: Array) -> void:
 		if p != null and (best == null or _might(p) > _might(best)):
 			best = p
 	if best == null:
+		return
+	if best == old:
+		# 兵力计算会确定当月的骑士名单。仍让在位国王排一次，避免重复计算全国兵力。
+		if best.realm != "":
+			_might(best)
 		return
 	if old != null and house_head(old.house) == old and _might(best) <= _might(old) * HEAD_LEAD:
 		return
@@ -1006,16 +1023,20 @@ func monthly(day: int, events: Array) -> void:
 			if house_head(h) == null:
 				_set_house_head(h, _pick_house_head(h), day, events)
 		_cool(day)
-	for d in _sorted(all):
+	# _gain 已包括所有仍有族人的已知王朝。绝嗣的王朝保留原始记录，无须再逐月选举。
+	for d in _sorted(_gain):
+		if not all.has(d):
+			continue
 		if year or dynasty_head(d) == null:
 			_pick_dynasty_head(d, day, events)
 		_ai_learn(d, day, events)
 		if learned(d, "kin") >= STEPS:
 			for p in members(d):
 				_birthday(p, day)
-	for p in w.living.values():
-		if p.mods.is_empty() and gifted(p):
-			w.lifestyle.refresh(p)  # 新进这个王朝的人
+	if not _gift.is_empty():
+		for p: Person in w.living.values():
+			if p.mods.is_empty() and gifted(p):
+				w.lifestyle.refresh(p)  # 新进这个王朝的人
 	if year:
 		_ai_branch(day, events)
 	if not _news.is_empty():

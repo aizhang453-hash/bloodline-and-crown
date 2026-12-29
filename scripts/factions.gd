@@ -80,13 +80,13 @@ func king_of(f: Dictionary) -> Person:
 
 
 ## 这个人自己 (带他下面的人) 有多少兵
-func troops(p: Person) -> float:
-	var inc := w.income(p)
+func troops(p: Person, memo := {}) -> float:
+	var inc := w.income(p, memo)
 	return float(inc.own_levy + inc.from_levy) + w.troops.worth(p)
 
 
 ## 力量 (照三代): 参加的人的兵 ÷ (国王自己的兵 + 没参加的封臣的兵)
-func power(f: Dictionary) -> float:
+func power(f: Dictionary, memo := {}) -> float:
 	var k := king_of(f)
 	if k == null:
 		return 0.0
@@ -97,12 +97,12 @@ func power(f: Dictionary) -> float:
 				rest += 1.0
 		return float(f.counties.size()) / maxf(1.0, rest)  # 农民只数有几块地
 	var mine := 0.0
-	var theirs: float = w.income(k).own_levy + float(w.realms[f.realm].get("special", 0)) + w.troops.worth(k)
+	var theirs: float = w.income(k, memo).own_levy + float(w.realms[f.realm].get("special", 0)) + w.troops.worth(k)
 	for v in w.vassals_of(k):
 		if f.members.has(v.id):
-			mine += troops(v)
+			mine += troops(v, memo)
 		else:
-			theirs += troops(v)
+			theirs += troops(v, memo)
 	return mine / maxf(1.0, theirs)
 
 
@@ -113,8 +113,8 @@ func need(f: Dictionary) -> float:
 
 
 ## 不满每月变多少
-func change(f: Dictionary) -> float:
-	var gap := power(f) - need(f)
+func change(f: Dictionary, memo := {}) -> float:
+	var gap := power(f, memo) - need(f)
 	var v := minf(DISCONTENT_MAX, DISCONTENT_BASE + absf(gap) * DISCONTENT_PER)
 	if f.kind == "peasants":
 		v *= PEASANT_RATE
@@ -151,9 +151,15 @@ func problem(v: Person, k: Person, f := {}) -> String:
 func claimants(realm_id: String) -> Array:
 	var key := "realm:" + realm_id
 	var k := w.ruler(realm_id)
-	return w.living.values().filter(func(q: Person) -> bool:
-		return q != k and q.realm == "" and (not q.female or k.equal_rite()) and q.can_inherit() and q.adult(w.today) \
-				and (q.claims.has(key) or q.weak_claims.has(key)) and w.home_realm(q) == realm_id)
+	var result := []
+	for q in w.living.values():
+		if (q.claims.has(key) or q.weak_claims.has(key)) and _eligible(q, k):
+			result.append(q)
+	return result
+
+
+func _eligible(q: Person, k: Person) -> bool:
+	return q.alive and q != k and q.realm == "" and (not q.female or k.equal_rite()) and q.can_inherit() and q.adult(w.today) and w.home_realm(q) == k.realm
 
 
 # ---- 参加、退出 ----
@@ -286,12 +292,15 @@ func monthly(day: int, events: Array) -> void:
 	if not off and day - w.start_day >= FIRST_YEAR:
 		_ai_vassals(day, events)
 		_peasants(day, events)
+	# 同一轮里的派系共用兵力计算，最后通牒可能改变封地和战争状态。
+	var memo := {}
 	for f in list.duplicate():
 		if not list.has(f):
 			continue
-		f.discontent = clampf(float(f.discontent) + change(f), 0.0, 100.0)
+		f.discontent = clampf(float(f.discontent) + change(f, memo), 0.0, 100.0)
 		if f.discontent >= 100.0 and (f.leader == "" or f.leader != w.player):
 			send(f, day, events)  # 玩家带头的自己决定什么时候送
+			memo.clear()
 	_ai_kings(day)
 	for id in truces.keys():
 		if int(truces[id]) <= day:
@@ -311,7 +320,8 @@ func _check(f: Dictionary, day: int, _events: Array) -> void:
 		return
 	if f.kind == "claimant":
 		var q: Person = w.people.get(f.claimant)
-		if q == null or not claimants(f.realm).has(q):
+		var key: String = "realm:" + f.realm
+		if q == null or not (q.claims.has(key) or q.weak_claims.has(key)) or not _eligible(q, k):
 			list.erase(f)
 			return
 	for id in f.members.duplicate():
@@ -344,27 +354,31 @@ func _ai_vassals(day: int, events: Array) -> void:
 		if not w.realms.has(rid):
 			continue
 		var k := w.ruler(rid)
+		var candidates: Variant = null
 		for v in w.vassals_of(k):
 			if v.id == w.player:
 				continue
 			var s := want(v, k)
 			if s <= 0.0 or rng.randf() >= minf(0.25, s / 250.0) or problem(v, k) != "" or not faction_of(v.id).is_empty():
 				continue
-			var kind := _pick_kind(v, k, rid)
+			if candidates == null:
+				candidates = claimants(rid)
+			var kind := _pick_kind(v, k, rid, candidates)
 			if kind[0] != "":
 				create(v, kind[0], kind[1], day, events)
 
 
 ## 挑哪一种: 有更喜欢的人能拥立就拥立; 文化不同、或者地不在国王那个王国里的想独立; 不然争取少交。已经有派系的多半跟着去
-func _pick_kind(v: Person, k: Person, rid: String) -> Array:
+func _pick_kind(v: Person, k: Person, rid: String, candidates: Array) -> Array:
 	var odds := []   # [[种类, 拥立谁], 分数]
 	if v.contract > 0 and w.government(v) == "feudal":
 		odds.append([["liberty", ""], 2.0 + v.contract])
 	var ls := w.lands_of(v)
 	var away: bool = not ls.is_empty() and w.kingdom_of(ls[0]).id != w.realm_kingdom(rid)
 	odds.append([["independence", ""], (1.0 + (3.0 if v.culture != k.culture else 0.0) + (2.0 if away else 0.0)) * (0.3 if k.mod("loyal") != 0.0 else 1.0)])
-	for q in claimants(rid):
-		var more: int = (100 if q == v else v.opinion_of(q).total) - v.opinion_of(k).total
+	var opinion: int = v.opinion_of(k).total if not candidates.is_empty() else 0
+	for q in candidates:
+		var more: int = (100 if q == v else v.opinion_of(q).total) - opinion
 		if more > 20:
 			odds.append([["claimant", q.id], 1.0 + more / 40.0])
 	for f in against(rid):

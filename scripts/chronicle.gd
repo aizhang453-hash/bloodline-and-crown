@@ -1,5 +1,5 @@
 extends RefCounted
-## 定年事件。年表只读，存档只保存已经发生的条目和当局结果。
+## 年表原文只读。存档分开记录本局见闻、没有发生的原因、各地战报与待答事项。
 ## 没有确切月日的记事在相应年、月的第一天结算，界面只显示资料所给的精度。
 const END := 1454 * GameDate.YEAR_DAYS - 1
 const FILE := "res://data/chronicle.json"
@@ -30,6 +30,139 @@ static var by_id := {}
 static var timeline: Array = []
 var entries: Array = []
 var cursor := 0
+# 史料在 timeline，未发生的原因单独存放。只有发生的事才计入编年史。
+const STORIES := {
+	"england": preload("res://scripts/history_england.gd"),
+	"orient": preload("res://scripts/history_orient.gd"),
+	"steppe": preload("res://scripts/history_steppe.gd"),
+	"silk": preload("res://scripts/history_silk.gd"),
+}
+const EPISODES := {
+	"vacancy":"england", "hardrada":"england", "norman":"england", "hastings":"england",
+	"rh_875_changan":"orient", "rh_881_changan":"orient", "rh_1177_west_lake":"orient", "rh_1181_west_lake":"orient",
+	"rh_1178_deluun":"steppe", "rh_1203_tuul":"steppe", "rh_1206_deluun":"steppe", "rh_1211_kerulen":"steppe",
+	"rh_1219_shash":"silk", "rh_1219_otrar":"silk", "rh_1220_bukhara":"silk", "rh_1221_herat":"silk",
+}
+var reports := {}
+var traces := {}
+var threads := {}
+var _fronts := {}
+var _pending: Array = []
+
+
+func history_save() -> Dictionary:
+	return {"reports":reports, "traces":traces, "threads":threads}
+
+
+func _index_record(e: Dictionary) -> void:
+	if e.id in ["hardrada","norman"] and int(e.war) >= 0 and e.peace == "":
+		_fronts[int(e.war)] = e
+
+
+func _eligible(w: World, e: Dictionary, p: Person) -> bool:
+	if p == null or not p.alive or not w.by_id.has(e.county):
+		return false
+	var c: Dictionary = w.by_id[e.county]
+	return w.realms.has(c.holder) and (w.ruler(c.holder) == p or (not e.get("ruler_only", false) and c.lord == p.id))
+
+
+func _dispatch(w: World, e: Dictionary, day: int, events: Array) -> void:
+	var local := ""
+	if not e.get("options", []).is_empty() and e.choice == "":
+		if _eligible(w, e, w.me()):
+			local = e.county
+			e.pending = true
+		else:
+			var k := w.ruler(w.by_id[e.county].holder)
+			var ctx := {"entry":e, "w":w, "county":e.county, "day":day, "me":k, "events":events}
+			var preferred: String = e.get("ai", "")
+			if preferred != "":
+				respond(ctx, preferred)
+			if e.choice == "":
+				for o in e.options:
+					if o.key != preferred and not respond(ctx, o.key).is_empty():
+						break
+			e.erase("pending")
+	events.append({"type":"chronicle", "entry":e, "local":local, "day":day})
+
+
+func _episode(w: World, item: Dictionary, day: int, events: Array) -> void:
+	var group: String = EPISODES[item.id]
+	if not threads.has(group):
+		threads[group] = {}
+	var e: Dictionary = STORIES[group].evaluate(w, item, day, events, threads[group])
+	var c: Dictionary = w.by_id[e.get("county", item.places[0])]
+	e.merge({"id":item.id, "who":"", "county":c.id, "realm":w.realm_name(c.holder), "choice":"", "war":-1, "peace":"",
+		"day":day, "title":item.title, "scene":"", "options":[]})
+	if not e.active:
+		reports[item.id] = e.result
+		return
+	entries.append(e)
+	_index_record(e)
+	_dispatch(w, e, day, events)
+
+
+func _decide(ctx: Dictionary, key: String) -> String:
+	var e: Dictionary = ctx.entry
+	var p: Person = ctx.me
+	var w: World = ctx.w
+	if not _eligible(w, e, p) or (e.get("pending", false) and w.me() != p):
+		return ""
+	for opt in e.options:
+		if opt.key != key or (float(opt.get("gold",0)) > 0.0 and p.gold < float(opt.gold)):
+			continue
+		var group: String = EPISODES[e.id]
+		var result: String = STORIES[group].choose(w,e,key,p,ctx.day,ctx.events,threads[group])
+		if result != "":
+			e.choice = result if result.begins_with(p.name) else p.name + "决定" + result
+			e.erase("pending")
+		return result
+	return ""
+
+
+static func _describe(_ctx: Dictionary, tip: String) -> String:
+	return tip
+
+
+static func _episode_story(w: World, e: Dictionary) -> Dictionary:
+	var r: Dictionary = e.entry
+	var options := []
+	for o in r.options:
+		options.append({"label":o.label, "gold":int(o.get("gold",0)), "tip":_describe.bind(o.tip), "do":respond.bind(o.key)})
+	var face: String = r.who if w.living.has(r.who) else w.by_id[r.county].lord
+	var item: Dictionary = by_id[r.id]
+	var lines := [date_text(item) + "，" + w.by_id[r.county].name + "。"]
+	var status: String = r.result
+	if not status.ends_with("。") and not status.ends_with("？"):
+		status += "。"
+	lines.append(status)
+	if r.scene != "":
+		lines.append(r.scene)
+	return {"id":"chronicle_" + item.id, "title":r.title, "text":"\n".join(lines), "history":item.fact, "face":face,
+		"options":options, "ctx":{"w":w, "me":w.me(), "day":e.day, "entry":r, "county":r.county, "events":[]}}
+
+
+## 仅在打完仗或攻下城时留下一笔，不做每日全图扫描。
+func battle(w: World, ev: Dictionary) -> void:
+	traces[ev.loc] = {"kind":"battle", "day":ev.day, "winner":ev.winner, "loser":ev.loser}
+	var r: Dictionary = _fronts.get(int(ev.war), {})
+	if r.is_empty() or not w.people.has(ev.winner):
+		return
+	r.field = ev.loc
+	r.battle = "%s在%s获胜，双方损失 %d 人。" % [w.people[ev.winner].name, w.by_id[ev.loc].name, ev.lost_w + ev.lost_l]
+
+
+func sheltered(war: Dictionary, county: String) -> bool:
+	var r: Dictionary = _fronts.get(int(war.get("id",-1)), {})
+	return r.get("shelter",false) and r.county == county
+
+
+func siege(w: World, war: Dictionary, c: Dictionary, by: String, previous: String, day: int, lost: float, sheltered_here: bool) -> void:
+	traces[c.id] = {"kind":"siege", "day":day, "winner":by, "loser":previous}
+	var r: Dictionary = _fronts.get(int(war.get("id",-1)), {})
+	if not r.is_empty():
+		var note := "疏散使聚落损失减半。" if sheltered_here else ""
+		r.siege = "%s攻下%s，繁荣下降 %.1f。%s" % [w.people[by].name, c.name, lost, note]
 
 
 func _init() -> void:
@@ -58,17 +191,49 @@ static func date_text(item: Dictionary) -> String:
 	return ("约 " if item.get("approximate", false) else "") + text
 
 
-func restore(saved: Array, day: int) -> void:
+func restore(saved: Array, day: int, history := {}) -> void:
 	entries = saved.filter(func(e: Dictionary) -> bool: return by_id.has(e.id))
+	reports = history.get("reports", {})
+	traces = history.get("traces", {})
+	threads = history.get("threads", {})
+	_fronts.clear()
+	_pending.clear()
+	for e in entries:
+		_index_record(e)
+		if e.get("pending", false) and e.choice == "":
+			_pending.append(e)
 	cursor = 0
 	while cursor < timeline.size() and timeline[cursor].at <= day:
 		cursor += 1
+
+
+## 只在读档时重建待答事项。沿用出题时的条目，不重算影响，也不替玩家补选。
+func resume_pending(w: World, events: Array) -> void:
+	if _pending.is_empty() or w.rules.timeline != "historical":
+		return
+	var p := w.me()
+	for r in _pending:
+		if not r.get("pending",false) or r.choice != "":
+			continue
+		var valid := p != null and p.alive and w.by_id.has(r.county)
+		if valid:
+			if r.has("active"):
+				valid = _eligible(w, r, p)
+			else:
+				valid = w.by_id[r.county].holder == w.realm_of_person(p)
+		if not valid:
+			r.erase("pending")
+			continue
+		events.append({"type":"chronicle", "entry":r, "local":r.county, "day":int(r.day)})
+	_pending.clear()
 
 
 ## 各地进度取决于当天实际掌权者。旧档、调试跳年和同日重复调用都不会补发过去的事。
 func on_day(w: World, day: int, events: Array) -> void:
 	if w.rules.timeline != "historical" and w.rules.wars != "on":
 		return
+	if not _pending.is_empty():
+		resume_pending(w, events)
 	while cursor < timeline.size() and timeline[cursor].at <= day:
 		var item: Dictionary = timeline[cursor]
 		cursor += 1
@@ -79,7 +244,10 @@ func on_day(w: World, day: int, events: Array) -> void:
 		if not item.places.all(func(id: String) -> bool: return w.by_id.has(id)):
 			continue
 		if w.rules.timeline == "historical":
-			_fire(w, item, day, events)
+			if EPISODES.has(item.id):
+				_episode(w, item, day, events)
+			else:
+				_fire(w, item, day, events)
 		elif item.kind in ["landing", "march"]:
 			# 单独开历史战争时，不开启其他史实、地方影响或剧情选择。
 			var leader := _actor(w, item, w.by_id[item.places[0]], day) if item.kind == "landing" else null
@@ -167,6 +335,10 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 	elif w.rules.wars == "on":
 		_conflict(w, item, actor, day, record, events)
 	if item.kind != "opening":
+		if not mine.is_empty() and item.kind not in QUIET:
+			record.pending = true
+			record.day = day
+			record.county = mine.id
 		events.append({"type":"chronicle", "day":day, "entry":record, "local":mine.get("id","")})
 
 
@@ -206,7 +378,7 @@ static func _effect_text(kind: String, gain: Array) -> String:
 func _conflict(w: World, item: Dictionary, actor: Person, day: int, record: Dictionary, events: Array) -> void:
 	var target: Dictionary = w.by_id[item.places[0]]
 	var defender := w.ruler(target.holder)
-	if item.kind == "landing" and actor != null and not w.is_landed(actor) and actor.prisoner_of == "":
+	if item.kind == "landing" and actor != null and actor.id != w.player and not w.is_landed(actor) and actor.prisoner_of == "" and not w.warfare.is_at_war(actor.id):
 		var host := {"realm":target.holder, "counties":[target.id], "leader":actor.id, "kind":"landing",
 				"members":[], "label":item.title}
 		record.war = w.warfare.next_id
@@ -234,10 +406,11 @@ func _conflict(w: World, item: Dictionary, actor: Person, day: int, record: Dict
 
 
 func conclude(war_id: int, result: String) -> void:
+	_fronts.erase(war_id)
 	for e in entries:
 		if int(e.war) == war_id:
 			e.peace = {"attacker":"进攻方获胜","defender":"守方获胜","white":"双方讲和","bought":"赎金换和"}.get(result, "战事终止")
-			return
+			e.erase("pending")
 
 # 小事只写进编年史。大事在相关地区给玩家选择，史实放在书页里，正文只写当局处境。
 const RESPONSES := {
@@ -273,12 +446,17 @@ static func _tip(_ctx: Dictionary, key: String) -> String:
 static func respond(ctx: Dictionary, key: String) -> String:
 	if ctx.entry.choice != "":
 		return ""
+	if ctx.entry.has("active"):
+		return ctx.w.chronicle._decide(ctx, key)
 	var v: Array = RESPONSES[key]
 	var m: Person = ctx.me
 	if not m.alive or (v[0] > 0 and m.gold < v[0]):
 		return ""
 	var w: World = ctx.w
 	var c: Dictionary = w.by_id[ctx.county]
+	if c.holder != w.realm_of_person(m) or w.me() != m:
+		return ""
+	ctx.entry.erase("pending")
 	m.gold -= v[0]
 	m.prestige += v[4]
 	w.chronicle._apply(w, c, v.slice(1))
@@ -289,6 +467,8 @@ static func respond(ctx: Dictionary, key: String) -> String:
 
 
 static func story(w: World, e: Dictionary) -> Dictionary:
+	if e.entry.has("active"):
+		return _episode_story(w, e)
 	var item: Dictionary = by_id[e.entry.id]
 	var options := []
 	var pair: Array = CHOICES[_group(item.kind)]

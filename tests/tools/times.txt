@@ -1,7 +1,7 @@
 268125 family 11
 179590 marriage 32
 176828 vassals 23
-269000 play 158
+279000 play 159
 261837 war 22
 89053 schemes 13
 80000 love 22
@@ -9,7 +9,7 @@
 76000 factions 29
 60696 prisoners 15
 51571 world 12
-36503 save 4
+38900 save 8
 35003 monkey 1
 17974 decisions 12
 14755 council 13
@@ -50,3 +50,10 @@
 16000 merchants 5
 25000 detail_map 3
 47000 regional 6
+8000 economy_cache 2
+24500 long_game 13
+11000 noble_preview 5
+20500 history_england 9
+30000 history_orient 8
+8000 history_silk 4
+13500 history_steppe 7

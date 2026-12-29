@@ -200,8 +200,9 @@ func free_problem(p: Person, kind := "") -> String:
 		return "正在履行委托"
 	if not p.journey.is_empty():
 		return "在路上"
-	if not current(p).is_empty():
-		return "正在「%s」" % KINDS[current(p).kind].name
+	var attending := current(p)
+	if not attending.is_empty():
+		return "正在「%s」" % KINDS[attending.kind].name
 	if w.warfare.is_at_war(p.id):
 		return "正在打仗"
 	for a in w.warfare.armies.values():
@@ -249,7 +250,8 @@ func places(p: Person, kind: String) -> Array:
 		"sights":
 			return roam.destinations(p)
 		"peers":
-			return [home(p)] if home(p) != "" else []
+			var at := home(p)
+			return [at] if at != "" else []
 		"pilgrim":
 			return Church.PLACES.keys().filter(func(id: String) -> bool: return Church.PLACES[id].faith == p.faith() and w.church.site_open(Church.PLACES[id]))
 		"fair":
@@ -310,12 +312,13 @@ func invitees(p: Person, kind: String) -> Array:
 	if not has_guests(p, kind):
 		return out
 	if kind == "peers" or kind == "inspect":
+		var base := home(p)
 		var pool := w.children_of(p) if kind == "inspect" else w.living.values()
 		for q in pool:
-			if q == p or not q.alive or not Roaming.peer(q, w.today):
+			if q == p or not q.alive or q.prisoner_of != "" or q.hostage_of != "" or not Roaming.peer(q, w.today):
 				continue
 			var at := home(q)
-			if at != "" and w.warfare.days_between(home(p), at) <= FAR and q.prisoner_of == "" and q.hostage_of == "":
+			if at != "" and w.warfare.days_between(base, at, FAR) <= FAR:
 				out.append(q)
 		return out
 	if kind == "fair":
@@ -359,7 +362,7 @@ func guest_problem(p: Person, q: Person, kind: String) -> String:
 
 
 ## 肯不肯来: {total, parts}; 0 以上肯
-func willing(p: Person, q: Person, kind: String, place: String) -> Dictionary:
+func willing(p: Person, q: Person, kind: String, place: String, limit := INF) -> Dictionary:
 	if kind == "inspect":
 		return {"total": 100, "parts": [["跟着父母", 100]], "why": guest_problem(p, q, kind), "days": w.warfare.days_between(home(q), place)}
 	var parts := [["对你的好感", int(q.opinion_of(p).total)], ["本来", 5]]
@@ -374,7 +377,7 @@ func willing(p: Person, q: Person, kind: String, place: String) -> Dictionary:
 	for t in {"gregarious": 10, "shy": -15, "reclusive": -20, "paranoid": -10, "lazy": -5}:
 		if q.has_trait(t):
 			parts.append([Traits.get_trait(t).name, {"gregarious": 10, "shy": -15, "reclusive": -20, "paranoid": -10, "lazy": -5}[t]])
-	var days := w.warfare.days_between(home(q), place) if w.by_id.has(place) else INF
+	var days := w.warfare.days_between(home(q), place, limit) if w.by_id.has(place) else INF
 	if days < INF:
 		parts.append(["路上 %d 天" % ceili(days), -roundi(days * 0.6)])
 	var total := 0
@@ -388,12 +391,16 @@ func willing(p: Person, q: Person, kind: String, place: String) -> Dictionary:
 
 ## 默认请谁: 肯来的里面有领地的在前, 再按肯不肯
 func pick_guests(p: Person, kind: String, place: String, style: int) -> Array:
-	var ok := invitees(p, kind).map(func(q: Person) -> Array: return [q, willing(p, q, kind, place)]).filter(func(x: Array) -> bool: return x[1].why == "" and x[1].total >= 0)
-	ok.sort_custom(func(a: Array, b: Array) -> bool:
-		var x: int = a[1].total + (100 if w.is_landed(a[0]) else 0)
-		var y: int = b[1].total + (100 if w.is_landed(b[0]) else 0)
-		return x > y if x != y else a[0].id < b[0].id)
-	return ok.slice(0, int(STYLES[kind][style][4])).map(func(x: Array) -> String: return x[0].id)
+	var ok := []
+	for q in invitees(p, kind):
+		if guest_problem(p, q, kind) != "":
+			continue
+		# 超过时限就不在默认名单里。手选宾客时仍显示实际天数。
+		var result := willing(p, q, kind, place, FAR)
+		if result.why == "" and result.total >= 0:
+			ok.append([q.id, result.total + (100 if w.is_landed(q) else 0)])
+	ok.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1] if a[1] != b[1] else a[0] < b[0])
+	return ok.slice(0, int(STYLES[kind][style][4])).map(func(x: Array) -> String: return x[0])
 
 
 ## 办一个: site 是圣地 (朝圣), 不然 place 是领地
@@ -404,7 +411,9 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 	var why := problem(p, kind, site)
 	if why != "":
 		return {"ok": false, "text": why}
-	if kind in ["inspect", "sights", "peers"] and not places(p, kind).has(place):
+	if kind == "sights" and not roam.can_visit(p, place):
+		return {"ok": false, "text": "不能去那里"}
+	if kind in ["inspect", "peers"] and not places(p, kind).has(place):
 		return {"ok": false, "text": "不能去那里"}
 	if kind == "peers" and not guests.any(func(id: String) -> bool:
 			return w.people.has(id) and guest_problem(p, w.people[id], kind) == "" and willing(p, w.people[id], kind, place).days <= FAR):
@@ -413,7 +422,8 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 	if p.gold < gold:
 		return {"ok": false, "text": "钱不够 (有 %d, 要 %d)" % [int(p.gold), gold]}
 	var at: String = place if site == "" else (Church.PLACES[site].county if Church.PLACES[site].county != "" else site)
-	if at != "rome" and home(p) != at and w.warfare.route(home(p), at).is_empty():
+	var origin := home(p)
+	if at != "rome" and origin != at and w.warfare.route(origin, at).is_empty():
 		return {"ok": false, "text": "走不到那里"}
 	p.gold -= gold
 	p.decision_used["trip:" + site if site != "" else kind] = day
@@ -996,7 +1006,7 @@ func monthly(day: int, events: Array) -> void:
 	if off:
 		return
 	var d := GameDate.from_day(day)
-	var top := fair_host()
+	var top := fair_host() if int(d[1]) in [1, 6] else null
 	if top != null and int(d[1]) == 1:
 		if fair_year == 0:
 			fair_year = int(d[0]) - 1  # 开局那年不算
@@ -1054,7 +1064,7 @@ func _ai_host(p: Person, kind: String, day: int, events: Array) -> void:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"journals": roam.journals, "battles": roam.battles, "welcome": roam.welcome, "list": list, "next_id": next_id, "fair_year": fair_year, "seed": str(rng.seed), "state": str(rng.state)}
+	return {"roads": roads.keys(), "journals": roam.journals, "battles": roam.battles, "welcome": roam.welcome, "list": list, "next_id": next_id, "fair_year": fair_year, "seed": str(rng.seed), "state": str(rng.state)}
 
 
 func from_save(d: Dictionary) -> void:
@@ -1070,7 +1080,12 @@ func from_save(d: Dictionary) -> void:
 	if d.has("seed"):
 		rng.seed = int(d.seed)
 		rng.state = int(d.state)
+	# 同一天过路的人按出发顺序依次掷骰。若按出生顺序重建，遇险的人就会变。
 	roads = {}
+	for id in d.get("roads", []):
+		if w.living.has(id) and w.living[id].journey.has("act"):
+			roads[id] = true
+	# 旧档没有出发顺序，沿用旧版按人物登记先后补回的做法。
 	for p in w.living.values():
 		if p.journey.has("act"):
 			p.journey.act = int(p.journey.act)

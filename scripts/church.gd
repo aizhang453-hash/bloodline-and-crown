@@ -351,9 +351,16 @@ func site_open(place:Dictionary) -> bool:
 
 
 func sites_of(p: Person) -> Array:
-	return PLACES.keys().filter(func(id: String) -> bool:
+	var found := []
+	var faith := p.faith()
+	for id in PLACES:
 		var pl: Dictionary = PLACES[id]
-		return pl.county != "" and pl.faith == p.faith() and site_open(pl) and w.by_id.has(pl.county) and (w.by_id[pl.county].lord == p.id or (p.realm != "" and w.by_id[pl.county].holder == p.realm)))
+		if pl.faith != faith or pl.county == "" or not w.by_id.has(pl.county):
+			continue
+		var c: Dictionary = w.by_id[pl.county]
+		if (c.lord == p.id or (p.realm != "" and c.holder == p.realm)) and site_open(pl):
+			found.append(id)
+	return found
 
 
 static func trip(place: String) -> Dictionary:

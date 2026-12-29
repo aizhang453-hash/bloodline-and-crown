@@ -87,6 +87,95 @@ func test_list_and_autosave_name() -> void:
 	eq(SaveGame.list().size(), 2, "自动存档每次盖掉上一次")
 
 
+func test_save_header_utf8_and_truncation() -> void:
+	var label := "长安\n「新档」\\第 \"一\" 年"
+	var path := SaveGame.write(label, w, Clock.new(w.start_day), {"place": "七河"})
+	var head := SaveGame._summary(path)
+	eq(head.get("label"), label)
+	check(not head.has("world") and not head.has("extra"), "新档列表只读表头")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	eq(data.extra.place, "七河", "整个文件仍能按普通 JSON 读取")
+	eq(data.world.name_seed, w.name_seed)
+	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	# 删去最外层右花括号后，末字节仍是 extra 的右花括号，靠字节数才能看出截断。
+	eq(f.resize(f.get_length() - 1), OK)
+	f.close()
+	check(SaveGame.list().is_empty(), "列表排除截断的档")
+	check(SaveGame.read(path).is_empty(), "读档失败返回空字典")
+
+
+func test_save_legacy_layout_and_bad_json() -> void:
+	DirAccess.make_dir_recursive_absolute(SaveGame.dir)
+	var path := SaveGame.dir.path_join("legacy.json")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "day": w.start_day, "label": "旧档", "speed": 2,
+			"world": w.to_save(), "extra": {"mode": 3}}, "", false, true))
+	f.close()
+	f = FileAccess.open(SaveGame.dir.path_join("broken.json"), FileAccess.WRITE)
+	f.store_string('{"label":')
+	f.close()
+	f = FileAccess.open(SaveGame.dir.path_join("empty.json"), FileAccess.WRITE)
+	f.close()
+	f = FileAccess.open(SaveGame.dir.path_join("wrong.json"), FileAccess.WRITE)
+	f.store_string('{"day":0,"body_bytes":"损坏","world":\n{}}')
+	f.close()
+	var saves := SaveGame.list()
+	eq(saves.size(), 1, "略过损坏文件")
+	eq(saves[0].label, "旧档")
+	var data := SaveGame.read(saves[0].path)
+	eq(data.extra.mode, 3)
+	eq(World.from_save(data.world).people.size(), w.people.size(), "原版单行 JSON 可继续游戏")
+
+
+func test_save_interrupted_replacement() -> void:
+	var clock := Clock.new(w.start_day)
+	var path := SaveGame.write("旧进度", w, clock, {}, SaveGame.AUTO)
+	var previous := path + SaveGame.PREVIOUS
+	eq(DirAccess.rename_absolute(path, previous), OK, "模拟移走原档后程序中断")
+	var f := FileAccess.open(path + SaveGame.WRITING, FileAccess.WRITE)
+	f.store_string('{"label":')
+	f.close()
+	var saves := SaveGame.list()
+	eq(saves.size(), 1)
+	check(saves[0].auto and saves[0].path == path)
+	eq(SaveGame.read(path).label, "旧进度")
+	eq(SaveGame.write("新进度", w, clock, {}, SaveGame.AUTO), path)
+	check(not FileAccess.file_exists(previous), "覆盖成功后没有残留备份")
+	eq(DirAccess.make_dir_absolute(previous), OK, "模拟无法移走原档")
+	eq(SaveGame.write("未存成", w, clock, {}, SaveGame.AUTO), "")
+	eq(DirAccess.remove_absolute(previous), OK)
+	eq(SaveGame.read(path).label, "新进度", "覆盖失败不损坏已有存档")
+	check(not FileAccess.file_exists(path + SaveGame.WRITING), "失败时清理临时文件")
+	SaveGame.remove(path)
+	check(SaveGame.list().is_empty())
+
+
+func test_truncated_primary_recovers_previous() -> void:
+	var path := SaveGame.write("上一年", w, Clock.new(w.start_day), {"place": "长安"}, SaveGame.AUTO)
+	var previous := path + SaveGame.PREVIOUS
+	eq(DirAccess.rename_absolute(path, previous), OK)
+	var fresh := SaveGame.write("新一年", w, Clock.new(w.start_day + 365), {"place": "约克"}, "fresh")
+	eq(DirAccess.rename_absolute(fresh, path), OK)
+	eq(SaveGame.list().size(), 1)
+	eq(SaveGame.read(path).label, "新一年", "主档完整时优先读取主档")
+	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	eq(f.resize(f.get_length() - 1), OK, "主档表头完整，正文少了最后一个字节")
+	f.close()
+	var saves := SaveGame.list()
+	eq(saves.size(), 1, "同一进度只显示一次")
+	check(saves[0].auto and saves[0].path == path)
+	eq(saves[0].label, "上一年")
+	eq(saves[0].day, w.start_day)
+	check(not SaveGame._summary(path).has("world"), "副本也只读表头")
+	var data := SaveGame.read(saves[0].path)
+	eq(data.label, saves[0].label)
+	eq(data.extra.place, "长安")
+	eq(data.world.name_seed, w.name_seed)
+	check(FileAccess.file_exists(previous), "列出和读取时保留副本")
+	check(not SaveGame._replace(path + SaveGame.WRITING, path), "模拟下一次写入时临时档丢失")
+	eq(SaveGame.read(path).label, "上一年", "再次覆盖失败后仍能恢复")
+
+
 func _war_digest(world: World) -> String:
 	var parts := []
 	for a in world.warfare.armies.values():

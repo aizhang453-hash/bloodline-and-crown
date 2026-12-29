@@ -84,12 +84,22 @@ var _next_index := 1     # 新国家的编号 (地图上色用, 只增不减)
 var _next_id := 1        # 新人、新家族的编号
 var _kin := {}           # 国王的近亲 -> [哪几个国家的国王的近亲] (结婚、生孩子、死人以后重算)
 var _kin_dirty := true
+var _kin_by_realm := {}
+var _by_realm := {}
+var _indexing_holders := false
+var _by_duchy := {}
+var _by_kingdom := {}
+var _county_count := -1
 var _by_house := {}      # 家族 -> [活着的人] (有人出生、去世就重算)
 var _lands := {}         # 人的 id -> [他管的领地] (领地换主人就重算)
 var _vice := {}          # 副王的 id -> [国家, 公国]
 var _vassals := {}       # 人的 id -> [他直接的封臣]
 var _feudal_dirty := true
 var _house_dirty := true
+# 只在本月人物结算中使用，导师同分时仍由最先登记的人胜出。
+var _school_roll := {}
+var _school_houses := {}
+var _school_load := {}
 
 ## 当地人的文化 (民心要看; 第 11 块): 一般跟开局的国王一样; 维京人刚占下的两个地方不一样: 约克是英格兰人, 都柏林是爱尔兰人
 const LOCAL_FOLK := {"great_army": "anglo_saxon", "dublin": "gaelic"}
@@ -115,7 +125,9 @@ static func load_867(name_seed: int = 867, p_rules: Dictionary = {}, restoring :
 	var names_data := _read_json(NAMES_FILE)
 	var version: int = int(regions == RegionAtlas.CURRENT) if atlas_version < 0 else atlas_version
 	w.atlas.prepare(data,geo,names_data,regions,version)
+	w._indexing_holders = true
 	w._load(data,geo,names_data,name_seed)
+	w._indexing_holders = false
 	if not restoring:
 		# 读档时按存档恢复战事，不能把开局的宣战再计入旧档局势。
 		w.frontier.setup(w.start_day)
@@ -447,7 +459,7 @@ func to_save() -> Dictionary:
 	var cs := []
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
-	return {"steppe":steppe.s, "crowning":crowning.s, "orient":orient.s, "synod":synod.s, "merchants":merchants.s, "service":service.s, "memory":memory.s, "east":east.s, "regions":atlas.ids, "atlas_version":atlas.revision, "chronicle": chronicle.entries, "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
+	return {"steppe":steppe.s, "crowning":crowning.s, "orient":orient.s, "synod":synod.s, "merchants":merchants.s, "service":service.s, "memory":memory.s, "east":east.s, "regions":atlas.ids, "atlas_version":atlas.revision, "chronicle": chronicle.entries, "history_state":chronicle.history_save(), "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
 			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "frontier": frontier.to_save(), "grand": grand.to_save(), "regency": regency.to_save(), "wards": wards.to_save(), "letters": bonds.letters, "vows": bonds.vows, "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
@@ -466,7 +478,7 @@ static func from_save(s: Dictionary) -> World:
 	if int(s.today) > Chronicle.END:
 		saved_rules.end_date = "none"
 	var w := World.load_867(int(s.name_seed), saved_rules, true, s.get("regions",[]), int(s.get("atlas_version",0)))
-	w.chronicle.restore(s.get("chronicle", []), int(s.today))
+	w.chronicle.restore(s.get("chronicle", []), int(s.today), s.get("history_state", {}))
 	while w.counties.size() < s.counties.size() and not w.islands.is_empty():
 		w._add_island_land()
 	w.warfare.rebuild_graph()
@@ -476,7 +488,9 @@ static func from_save(s: Dictionary) -> World:
 	w.ancestor_cache = {}
 	for d in s.people:  # 照存的先后放回去 (每个月一个个看人的先后一样, 读档以后接着走跟没存过一样)
 		w._register(Person.from_save(d))
-	w._link_spouses()
+	# 史料可能只在一人身上写配偶，存档则完整记录每个人的婚史。
+	# 读档只恢复引用，否则已故配偶和次妻会覆盖现在的正配。
+	w._restore_spouse_refs()
 	w.realms = {}
 	for rid in s.realms:
 		var r: Dictionary = s.realms[rid]
@@ -495,6 +509,7 @@ static func from_save(s: Dictionary) -> World:
 	for i in w.counties.size():
 		var cs: Array = s.counties[i]
 		w.counties[i].holder = cs[0]
+		w._by_realm.clear()
 		w.counties[i].lord = cs[1]
 		w.counties[i].occupier = cs[2] if cs.size() > 2 else ""
 		w.counties[i].garrison = float(cs[3]) if cs.size() > 3 else w.warfare.max_garrison(w.counties[i])
@@ -509,6 +524,7 @@ static func from_save(s: Dictionary) -> World:
 			w.land.load_into(w.counties[i], cs[9])
 		if cs.size() > 10:
 			w.counties[i].folk = cs[10]
+	w._repair_land_links()
 	w.today = int(s.today)
 	w.player = s.player
 	w.generated_by = {}
@@ -626,6 +642,10 @@ func _link_spouses() -> void:
 	for p in people.values():
 		if p.spouse != "" and people.has(p.spouse):
 			people[p.spouse].spouse = p.id
+	_restore_spouse_refs()
+
+
+func _restore_spouse_refs() -> void:
 	for p in people.values():
 		if p.spouse != "" and people.has(p.spouse):
 			p.spouse_ref = weakref(people[p.spouse])
@@ -710,11 +730,19 @@ func _generate_families(setup: RandomNumberGenerator, only: Person = null) -> vo
 
 
 func _register(p: Person) -> void:
+	# 名单打开后可能已经有人出生，确认时才分配正式编号。议会邀请的人已由 _bring_in 建家。
+	if p.id.begins_with(PREVIEW_PREFIX):
+		ancestor_cache.erase(p.id)
+		p.id = _new_person_id()
+		if p.house.begins_with(PREVIEW_PREFIX):
+			p.house = _new_house(p, "本地的贵族家族")
 	people[p.id] = p
 	if p.rite == "":
 		p.rite = Rites.default_rite(p.culture)
 	if p.alive:
 		living[p.id] = p
+		if not _school_roll.is_empty():
+			_index_student(p)
 	_house_dirty = true
 	for pid in [p.father, p.mother]:
 		if pid != "":
@@ -783,12 +811,35 @@ func realm_of(c: Dictionary) -> Dictionary:
 	return realms[c.holder]
 
 
+## 分组保持地图顺序。返回浅拷贝，调用方可以单独排序，不复制领地本身。
+func _index_counties() -> void:
+	if _county_count != counties.size():
+		_by_realm.clear()
+		_by_duchy.clear()
+		_by_kingdom.clear()
+		_county_count = counties.size()
+	if _indexing_holders and _by_realm.is_empty():
+		for c in counties:
+			_by_realm.get_or_add(c.holder, []).append(c)
+	if _by_duchy.is_empty():
+		for c in counties:
+			_by_duchy.get_or_add(c.duchy, []).append(c)
+	if _by_kingdom.is_empty():
+		for c in counties:
+			_by_kingdom.get_or_add(duchies[c.duchy].kingdom, []).append(c)
+
+
 func counties_of(realm_id: String) -> Array:
-	return counties.filter(func(c: Dictionary) -> bool: return c.holder == realm_id)
+	# 地图脚本在两次推进之间可直接调整归属。只在开局和本次结算内部复用索引。
+	if not _indexing_holders:
+		return counties.filter(func(c: Dictionary) -> bool: return c.holder == realm_id)
+	_index_counties()
+	return _by_realm.get(realm_id, []).duplicate()
 
 
 func counties_in_duchy(duchy_id: String) -> Array:
-	return counties.filter(func(c: Dictionary) -> bool: return c.duchy == duchy_id)
+	_index_counties()
+	return _by_duchy.get(duchy_id, []).duplicate()
 
 
 ## 这个国家的统治者
@@ -920,6 +971,8 @@ func advance(days: int, now: int) -> Array:
 		if days <= 0:
 			return []
 	var events := []
+	_by_realm.clear()
+	_indexing_holders = true
 	Cultures.now = cultures
 	Dynasties.now = dynasties
 	for p in living.values():
@@ -949,6 +1002,7 @@ func advance(days: int, now: int) -> Array:
 			east.daily(events)
 	today = now
 	story.watch(events)
+	_indexing_holders = false
 	if milestone:
 		events.append({"type":"end_of_era", "day":Chronicle.END})
 	return events
@@ -963,6 +1017,8 @@ func _monthly(month: int, events: Array) -> void:
 	var day := GameDate.to_day(month / 12, month % 12 + 1, 1)
 	today = day
 	_settle_islands(day, events)
+	for p in living.values():
+		_index_student(p)
 	for p in living.values():
 		if not p.alive:
 			continue
@@ -1012,6 +1068,9 @@ func _monthly(month: int, events: Array) -> void:
 				kill(p, day, events)
 		if p.alive and p.female and p.pregnant.is_empty():
 			_try_conceive(p, day)
+	_school_roll.clear()
+	_school_houses.clear()
+	_school_load.clear()
 	grand.check_promises(events)
 	_betrothals_due(day, events)
 	_history_marriages(day, events)
@@ -1091,6 +1150,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	p.alive = false
 	p.death_day = day
 	living.erase(p.id)
+	_release_teacher(p.guardian)
 	_house_dirty = true
 	p.pregnant = {}
 	if p.betrothed != "" and people.has(p.betrothed) and people[p.betrothed].betrothed == p.id:
@@ -1108,6 +1168,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 		p.prisoner_of = ""
 	events.append({"type": "death", "person": p.id, "day": day, "was_ruler": p.realm != "", "cause": cause})
 	var was_realm := p.realm
+	var succession_start := events.size()
 	var lands := lands_of(p)
 	if p.realm != "":
 		_succeed(p.realm, p, day, events)
@@ -1161,6 +1222,18 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	warfare.on_death(p, heir, day, events)
 	factions.on_death(p, heir)
 	intrigue.on_death(p)
+	# 界面会在整次推进结束后处理交接。先认出接手的玩家，避免当天电脑替他出兵或选择。
+	if p.id == player:
+		for i in range(succession_start, events.size()):
+			var e: Dictionary = events[i]
+			if e.type not in ["succession","vassal_succession","office_heir","camp_heir"] or e.dead != p.id:
+				continue
+			if e.type in ["succession", "vassal_succession"]:
+				player = e.heir
+				break
+			if e.type in ["office_heir", "camp_heir"] and e.person != "":
+				player = e.person
+				break
 
 
 const GRIEF_CHILD := 40.0   # 孩子死了, 父母压力涨多少 (第 8 块; 三代也有亲人去世涨压力, 数字是我们定的)
@@ -1211,6 +1284,7 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array) -> void:
 		for c in counties:
 			if c.holder == realm_id:
 				c.holder = target
+				_by_realm.clear()
 		for p in living.values():
 			if p.liege_realm == realm_id:
 				p.liege_realm = target
@@ -1279,6 +1353,7 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 	for county in counties:
 		if county.holder == realm_id and county.duchy == title:
 			county.holder = id
+			_by_realm.clear()
 			if county.lord == parent.ruler_id:
 				county.lord = son.id  # 分出去的王国里, 国王直辖的领地归儿子
 	_feudal_dirty = true
@@ -1290,6 +1365,7 @@ func _split_realm(realm_id: String, title: String, son: Person) -> String:
 	parent.title = "和".join(parent.titles.map(func(t: String) -> String: return duchies[t].name)) + "国王"
 	_take_throne(id, son, today, [])
 	_set_ruler(id, son)
+	_repair_land_links()
 	var mine := counties.filter(func(cc: Dictionary) -> bool: return cc.holder == id)
 	realm.capital = mine[0].id
 	if not by_id.has(parent.capital) or by_id[parent.capital].holder != realm_id:
@@ -1342,12 +1418,17 @@ func _grow(p: Person, day: int, events: Array) -> void:
 		p.focus = Traits.pick_focus(rng, p.childhood())
 	# 照三代 (也是第 4 块清单写的「你家孩子你挑, 电脑家的自动挑」): 学什么自动选, 玩家家里孩子的老师要玩家自己请 (有提醒)
 	var mine := is_player_court(p) if p.hostage_of == "" else (me() != null and me().realm == p.hostage_of)
+	var previous := p.guardian
 	if p.guardian != "" and not people[p.guardian].alive:
 		var old := p.guardian
 		p.guardian = "" if mine else pick_guardian(p, day)
 		events.append({"type": "guardian", "child": p.id, "old": old, "new": p.guardian, "day": day})
 	elif p.guardian == "" and not mine and (p.edu_years == 0 or rng.randf() < 1.0 / 12.0):
 		p.guardian = pick_guardian(p, day)
+	if previous != p.guardian and not _school_roll.is_empty():
+		_release_teacher(previous)
+		if p.guardian != "":
+			_school_load[p.guardian] = int(_school_load.get(p.guardian, 0)) + 1
 	while p.edu_years < mini(a - 5, STUDY_YEARS):
 		p.edu_points += _study_per_year(p, day)
 		p.edu_years += 1
@@ -1374,6 +1455,32 @@ func teacher_skill(p: Person, day: int) -> int:
 	return people[p.guardian].skill(p.focus, day) + int(people[p.guardian].mod("teach"))
 
 
+func _index_student(p: Person) -> void:
+	_school_roll[p.id] = _school_roll.size()
+	if p.house != "":
+		_school_houses.get_or_add(p.house, []).append(p)
+	if p.guardian != "":
+		_school_load[p.guardian] = int(_school_load.get(p.guardian, 0)) + 1
+
+
+func _release_teacher(id: String) -> void:
+	if id != "" and _school_load.has(id):
+		_school_load[id] -= 1
+
+
+func _teacher_pool(houses_ok: Dictionary, extra: Array) -> Array:
+	if _school_roll.is_empty():
+		return living.values()
+	var pool := []
+	for house in houses_ok:
+		pool.append_array(_school_houses.get(house, []))
+	for id in extra:
+		if living.has(id) and not pool.has(living[id]):
+			pool.append(living[id])
+	pool.sort_custom(func(a: Person, b: Person) -> bool: return _school_roll[a.id] < _school_roll[b.id])
+	return pool
+
+
 ## 能给这个孩子当老师的人: 家族里、母亲家族里的大人, 父母, 他家国王; 每个老师最多带 3 个孩子
 func teacher_candidates(child: Person, day: int) -> Array:
 	var houses_ok := {}
@@ -1385,12 +1492,12 @@ func teacher_candidates(child: Person, day: int) -> Array:
 	var r := kin_realm(child)
 	if r != "":
 		extra.append(realms[r].ruler_id)
-	var wards := _ward_counts()
+	var wards := _ward_counts() if _school_roll.is_empty() else _school_load
 	var list := []
-	for p in living.values():
-		if not p.alive or p == child or not p.adult(day):
-			continue
+	for p in _teacher_pool(houses_ok, extra):
 		if not (houses_ok.has(p.house) or extra.has(p.id)):
+			continue
+		if not p.alive or p == child or not p.adult(day):
 			continue
 		if p.id != child.guardian and int(wards.get(p.id, 0)) >= MAX_WARDS:
 			continue
@@ -1436,6 +1543,7 @@ func _come_of_age(p: Person, day: int, events: Array) -> void:
 		p.education = Traits.random_education(rng, "king" if p.rank != "" else "")
 	p.traits = Traits.grown_personality(rng, ch, p.taught) + p.traits
 	var teacher: Person = people.get(p.guardian)
+	_release_teacher(p.guardian)
 	p.guardian = ""
 	for id in [p.father, p.mother]:
 		if people.has(id) and people[id].alive and people[id].mod("kids_skill") != 0.0:
@@ -1526,7 +1634,7 @@ func _new_child(father: Person, mother: Person, day: int, force_female := -1, bl
 func _new_person_id() -> String:
 	var id := "person_%d" % _next_id
 	_next_id += 1
-	return id
+	return PREVIEW_PREFIX + id if _preview else id
 
 
 ## 史料里这对父母的孩子 (这个性别下一个还没出生的); 先找写了母亲的, 再找只写了父亲的。没有就是空的
@@ -1701,6 +1809,21 @@ func propose(mine: Person, theirs: Person, day: int, events: Array, matri := fal
 	return {"ok": true, "text": "%s和%s结婚了%s" % [mine.name, theirs.name, " (随母婚: 孩子算%s家的)" % house_name(mine.house) if matri else ""]}
 
 
+const PREVIEW_PREFIX := "preview:"
+var _preview := false
+
+
+## 临时名单只用姓名表、日期和随机数副本。复用原来的生成方法，不读地图，也不改正式家族表。
+func noble_preview() -> World:
+	var draft := World.new()
+	draft._preview = true
+	draft.names = names
+	draft.today = today
+	draft.rng.seed = rng.seed
+	draft.rng.state = rng.state
+	return draft
+
+
 ## 本地贵族家的人 (随机生成的, 还没放进世界; 说亲选上了才放进去)
 func make_noble(culture: String, female: bool, age: int, day: int, rite := "") -> Person:
 	var p := Person.new()
@@ -1721,6 +1844,8 @@ func make_noble(culture: String, female: bool, age: int, day: int, rite := "") -
 		p.traits.append(Traits.random_childhood(rng))
 	_random_skills(rng, p)
 	p.house = _new_house(p, "本地的贵族家族")
+	if _preview:
+		p.house = PREVIEW_PREFIX + p.house
 	p.note = ""
 	return p
 
@@ -1851,6 +1976,10 @@ func _kin_map() -> Dictionary:
 					_kin[p.id] = []
 				if not _kin[p.id].has(rid):
 					_kin[p.id].append(rid)
+	_kin_by_realm.clear()
+	for id in _kin:
+		for rid in _kin[id]:
+			_kin_by_realm.get_or_add(rid, []).append(id)
 	_kin_dirty = false
 	return _kin
 
@@ -1897,9 +2026,7 @@ func head_of(p: Person) -> Person:
 func allies(realm_id: String) -> Array:
 	var kin := _kin_map()
 	var found := []
-	for id in kin:
-		if not kin[id].has(realm_id):
-			continue
+	for id in _kin_by_realm.get(realm_id, []):
 		for partner in wives_of(people[id]):
 			for other in kin.get(partner.id, []):
 				if other != realm_id and not found.has(other):
@@ -2124,7 +2251,7 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 	var limit := Feudal.domain_limit(p, today, rank_bonus(p))
 	var land_gold := 0.0
 	var land_levy := 0
-	var used := land.active(p)  # 被敌人占领的、超过上限的不出钱不出兵; 答应过农民少交钱的地出一半 (第 11、15 块)
+	var used := land.active(p, limit)  # 被敌人占领的、超过上限的不出钱不出兵; 答应过农民少交钱的地出一半 (第 11、15 块)
 	for c in used:
 		land_gold += c.out.gold * (0.5 if int(c.relief_until) > today else 1.0)
 		land_levy += int(c.out.levy)
@@ -2136,6 +2263,7 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 	var own_levy := int(land_levy * ((1.1 if Church.holds(p, "unrelenting") else 1.0) + p.mod("levy")))
 	var from_gold := 0.0
 	var from_levy := 0
+	var powerful: Variant = null
 	for v in vassals_of(p):
 		var iv := income(v, memo)
 		var tax := 1.0 + p.mod("vassal_tax") + more
@@ -2145,15 +2273,18 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 		if p.mods.has("fear_tax"):
 			tax += p.mod("fear_tax") * v.fear_of(p)
 			men += p.mod("fear_tax") * v.fear_of(p)
-		if p.mods.has("seat_tax") and council.seat_of(p, v) != "" and council.powerful_vassals(p).has(v):
-			tax += p.mod("seat_tax")
-			men += p.mod("seat_levy")
+		if p.mods.has("seat_tax") and council.seat_of(p, v) != "":
+			if powerful == null:
+				powerful = council.powerful_vassals(p, memo)
+			if powerful.has(v):
+				tax += p.mod("seat_tax")
+				men += p.mod("seat_levy")
 		from_gold += iv.paid_gold * tax
 		from_levy += roundi(iv.paid_levy * men)
 	var paid_gold := 0.0
 	var paid_levy := 0
 	if p.realm == "" and liege_of(p) != null and (warfare == null or not warfare.is_rebel(p.id)):  # 造反的不交钱不出兵
-		var rate := Feudal.rates(self, p)
+		var rate := Feudal.rates(self, p, memo)
 		paid_gold = (own_gold + from_gold) * rate[0]
 		paid_levy = roundi((own_levy + from_levy) * rate[1])
 	var boons := 0.0  # 一阵子多收 (少收) 的钱: 集市、金匠、强盗…… (第 8 块的事件)
@@ -2167,6 +2298,39 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 			"gold": own_gold + from_gold - paid_gold + boons - wages - guard - splendor, "levy": own_levy + from_levy - paid_levy}
 	memo[p.id] = result
 	return result
+
+
+## 一个领主只能效忠一国。分国后按原有效封地确定归属，另一边的地由当地君主接管。
+## 旧档可能已经失去效忠关系，仍有领地的活人优先保留自己的地。
+func _repair_land_links() -> void:
+	var first := {}
+	var home := {}
+	for c in counties:
+		if not realms.has(c.holder) or not living.has(c.lord):
+			continue
+		if not first.has(c.lord):
+			first[c.lord] = c.holder
+		var lord: Person = living[c.lord]
+		if lord.realm != "" or lord.liege_realm == c.holder:
+			home[lord.id] = realm_of_person(lord)
+	# 副王效忠任职国。分国前他可能还在别处受封，不能由郡的排列顺序决定任职国。
+	for rid in realm_order:
+		for id in realms[rid].get("viceroys", {}).values():
+			var vice: Person = living.get(id)
+			if vice == null or vice.realm != "":
+				continue
+			home[id] = rid
+			if vice.liege_realm != rid:
+				vice.liege_realm = rid
+				_feudal_dirty = true
+	for id in first:
+		if not home.has(id):
+			living[id].liege_realm = first[id]
+			home[id] = first[id]
+			_feudal_dirty = true
+	for c in counties:
+		if realms.has(c.holder) and home.get(c.lord, "") != c.holder:
+			_set_lord(c, ruler(c.holder))
 
 
 func _set_lord(c: Dictionary, p: Person) -> void:
@@ -2204,19 +2368,25 @@ func _take_throne(realm_id: String, heir: Person, day: int, events: Array) -> vo
 
 ## 封臣去世 (或者当了别国的国王): 领地照他家的继承法传; 家里没人就归上面
 func _hand_down(p: Person, day: int, events: Array) -> void:
-	var rid := p.liege_realm
-	var liege := liege_of(p)
 	var lands := lands_of(p)
+	var rid := p.liege_realm
+	if not lands.is_empty() and not realms.has(rid):
+		rid = lands[0].holder
+		p.liege_realm = rid
+		_feudal_dirty = true
+	var liege := liege_of(p)
 	var vice := viceroy_duchy(p)
 	var law := Succession.law_of(p.culture)
 	var heirs: Array = Succession.candidates_for(self, p, law, day, gender_law(rid)).filter(func(h: Person) -> bool:
-		return h.alive and h.realm == "" and h.prisoner_of == "" and (h.liege_realm == "" or h.liege_realm == rid or lands_of(h).is_empty()))
+		return h.alive and h.realm == "" and h.prisoner_of == "" and (h.liege_realm == "" or h.liege_realm == rid or not is_landed(h)))
 	_move_prisoners(p, heirs[0] if not heirs.is_empty() else liege)
 	if heirs.is_empty():
-		var to := liege if liege != null else (ruler(rid) if realms.has(rid) else null)
-		if to != null:
-			for c in lands:
+		var to := liege if liege != null and liege.alive and liege != p else (ruler(rid) if realms.has(rid) else null)
+		for c in lands:
+			if c.holder == rid and to != null:
 				_set_lord(c, to)
+			elif realms.has(c.holder):
+				_set_lord(c, ruler(c.holder))
 		if vice != "" and realms.has(rid):
 			realms[rid].viceroys.erase(vice)
 			realms[rid].titles.append(vice)
@@ -2277,7 +2447,7 @@ func _ai_grants(day: int, events: Array) -> void:
 ## 把直辖的一块领地封给别人 (都城不能封)
 func grant_county(liege: Person, c: Dictionary, target: Person, day: int, events: Array) -> Dictionary:
 	var rid := realm_of_person(liege)
-	if c.lord != liege.id:
+	if c.lord != liege.id or c.holder != rid or not realms.has(rid):
 		return {"ok": false, "text": "这块领地不是你直辖的"}
 	if realms.has(rid) and c.id == realms[rid].capital:
 		return {"ok": false, "text": "都城不能封出去"}
@@ -2309,7 +2479,7 @@ func grant_problem(liege: Person, target: Person, day: int) -> String:
 		return "%s是别国的国王" % target.name
 	if target.prisoner_of != "":
 		return "%s关在大牢里" % target.name
-	if target.liege_realm != "" and target.liege_realm != realm_of_person(liege) and not lands_of(target).is_empty():
+	if target.liege_realm != "" and target.liege_realm != realm_of_person(liege) and is_landed(target):
 		return "%s在别的国家有领地" % target.name
 	return ""
 
@@ -2326,7 +2496,7 @@ func grant_viceroy(king: Person, duchy: String, target: Person, day: int, events
 		return {"ok": false, "text": "副王只封给自己家族的人"}
 	target.liege_realm = rid
 	for c in counties:
-		if c.lord == king.id and c.duchy == duchy and c.id != realms[rid].capital:
+		if c.holder == rid and c.lord == king.id and c.duchy == duchy and c.id != realms[rid].capital:
 			c.lord = target.id
 	realms[rid].titles.erase(duchy)
 	realms[rid].viceroys[duchy] = target.id
@@ -2569,7 +2739,8 @@ func title_counties(kind: String, id: String) -> Array:
 		"duchy":
 			return counties_in_duchy(id)
 		"kingdom":
-			return counties.filter(func(c: Dictionary) -> bool: return duchies[c.duchy].kingdom == id)
+			_index_counties()
+			return _by_kingdom.get(id, []).duplicate()
 	return counties.filter(func(c: Dictionary) -> bool: return c.get("sheet",0)==0 and not c.has("routes"))
 
 
@@ -2722,6 +2893,7 @@ func _merge_high_titles(target: String, from: Dictionary) -> void:
 ## 一个公国改归哪个王国 (特别决议用)
 func _set_dejure(duchy: String, kingdom: String) -> void:
 	duchies[duchy].kingdom = kingdom
+	_by_kingdom.clear()
 	dejure_changes[duchy] = kingdom
 
 
@@ -2926,6 +3098,7 @@ func transfer_county(c: Dictionary, to_realm: String, to_lord: Person, day: int,
 	var from_realm: String = c.holder
 	var old: Person = people[c.lord]
 	c.holder = to_realm
+	_by_realm.clear()
 	c.lord = to_lord.id
 	c.occupier = ""
 	if from_realm != to_realm:
@@ -2963,6 +3136,7 @@ func _destroy_realm(rid: String, day: int, events: Array) -> void:
 		if p.liege_realm == rid:
 			p.liege_realm = ""
 	_remove_realm(rid)
+	_repair_land_links()
 	_feudal_dirty = true
 	_kin_dirty = true
 	events.append({"type": "realm_gone", "at": place, "realm": rid, "name": name, "ruler": k.id, "day": day})
@@ -3005,11 +3179,13 @@ func make_independent(p: Person, day: int, events: Array) -> String:
 	realm_order.append(id)
 	for c in mine:
 		c.holder = id
+		_by_realm.clear()
 	_feudal_dirty = true
 	for q in living.values():
 		if q != p and q.liege_realm == old_rid and not lands_of(q).is_empty() and lands_of(q)[0].holder == id:
 			q.liege_realm = id
 	_set_ruler(id, p)
+	_repair_land_links()
 	p.fresh = 0.0  # 跟着他独立的人本来就认他
 	var own := mine.filter(func(c: Dictionary) -> bool: return c.lord == p.id)
 	realm.capital = (own[0] if not own.is_empty() else mine[0]).id
@@ -3032,6 +3208,7 @@ func crown_claimant(rid: String, q: Person, att: Person, day: int, events: Array
 		for c in counties:
 			if c.holder == rid:
 				c.holder = target
+				_by_realm.clear()
 				if c.lord == old.id:
 					c.lord = q.id
 		for p in living.values():
@@ -3069,6 +3246,7 @@ func subjugate(p: Person, king: Person, day: int, events: Array) -> void:
 	for c in counties:
 		if c.holder == rid:
 			c.holder = target
+			_by_realm.clear()
 	for q in living.values():
 		if q.liege_realm == rid:
 			q.liege_realm = target

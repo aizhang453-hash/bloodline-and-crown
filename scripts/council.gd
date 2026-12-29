@@ -148,9 +148,8 @@ func protector(t: Person) -> Person:
 
 
 ## 有实力的封臣: 直属封臣里兵最多的几个 (国王有王国头衔 5 个, 小国王 4 个, 封臣 3 个; 照三代 王 5、公 4、伯 3)
-func powerful_vassals(owner: Person) -> Array:
+func powerful_vassals(owner: Person, memo := {}) -> Array:
 	var vs: Array = w.vassals_of(owner).filter(func(v: Person) -> bool: return v.alive and (not v.female or owner.equal_rite()) and v.adult(w.today))
-	var memo := {}
 	vs.sort_custom(func(a: Person, b: Person) -> bool:
 		var la: int = w.income(a, memo).levy
 		var lb: int = w.income(b, memo).levy
@@ -210,18 +209,24 @@ func problem(owner: Person, seat: String, q: Person) -> String:
 
 ## 能当这个位子的人 (已经在议会别的位子上的不算)
 func candidates(owner: Person, seat: String) -> Array:
-	var out := []
+	return _candidate_pool(owner, {}).filter(func(q: Person) -> bool: return problem(owner, seat, q) == "" and seat_of(owner, q) == "")
+
+
+## 同一轮补缺按宫廷分组一次。新请的本地人一来就任职，不能再占别的位子。
+func _candidate_pool(owner: Person, courts: Dictionary) -> Array:
+	if courts.is_empty():
+		courts[""] = []  # 没有宫廷来客也标记为已分组
+		for q in w.living.values():
+			if q.court != "":
+				if not courts.has(q.court):
+					courts[q.court] = []
+				courts[q.court].append(q)
+	var family: Array = w.house_members(owner.house) if owner.house != "" else []
 	var seen := {}
-	var pool: Array = w.house_members(owner.house) if owner.house != "" else []
-	pool = pool + w.vassals_of(owner)
-	for q in w.living.values():
-		if q.court != "" and q.court == key_of(owner):
-			pool.append(q)
-	for q in pool:
-		if seen.has(q.id):
-			continue
-		seen[q.id] = true
-		if problem(owner, seat, q) == "" and seat_of(owner, q) == "":
+	var out := []
+	for q in family + w.vassals_of(owner) + courts.get(key_of(owner), []):
+		if not seen.has(q.id):
+			seen[q.id] = true
 			out.append(q)
 	return out
 
@@ -436,15 +441,20 @@ func best_target(owner: Person, task: String) -> String:
 		return pick
 	if task != "fabricate":
 		return opts[0]
-	var mine_duchies := w.realm_duchies(w.realm_of_person(owner))
+	var rid := w.realm_of_person(owner)
+	var mine_duchies := w.realm_duchies(rid)
+	var allies := w.allies(rid)
+	var strength := {}
 	var best := ""
 	var best_v := INF
 	for id in opts:
 		var c: Dictionary = w.by_id[id]
-		var v: float = w.warfare.strength(w.ruler(c.holder))
+		if not strength.has(c.holder):
+			strength[c.holder] = w.warfare.strength(w.ruler(c.holder))
+		var v: float = strength[c.holder]
 		if mine_duchies.has(c.duchy):
 			v += 100000.0  # 法理上能要的不用编
-		if w.allies(w.realm_of_person(owner)).has(c.holder):
+		if allies.has(c.holder):
 			v += 50000.0
 		if v < best_v:
 			best_v = v
@@ -472,6 +482,7 @@ func monthly(day: int, events: Array) -> void:
 	if off:
 		return
 	_sync()
+	var courts := {}
 	for key in councils.keys():
 		var owner := owner_of(key)
 		if owner == null or not owner.alive or (key.begins_with("p:") and key_of(owner) != key):
@@ -490,7 +501,7 @@ func monthly(day: int, events: Array) -> void:
 				if mine and q != null:
 					events.append({"type": "council_left", "person": q.id, "seat": seat_name(owner, seat), "why": why, "day": day})
 		if not mine:
-			_ai_fill(owner, day)
+			_ai_fill(owner, day, null, courts)
 			_ai_tasks(owner)
 		_work(owner, c, day, events)
 	refresh_opinions()
@@ -599,22 +610,30 @@ func _find_secret(owner: Person, day: int, events: Array) -> void:
 # ---- 电脑 ----
 
 ## 电脑填空位子: 本事最好的, 有实力的封臣优先 (不然他们不高兴); 一个人都没有就请一个本地人
-func _ai_fill(owner: Person, day: int, r: RandomNumberGenerator = null) -> void:
+func _ai_fill(owner: Person, day: int, r: RandomNumberGenerator = null, courts: Dictionary = {}) -> void:
 	var key := key_of(owner)
 	if key == "":
 		return
 	if not councils.has(key):
 		councils[key] = {}
 	var c: Dictionary = councils[key]
-	var powerful := powerful_vassals(owner)
+	var powerful := []
+	var pool := []
+	var ready := false
 	for seat in SEATS:
 		if not c.has(seat):
 			c[seat] = {"who": "", "task": DEFAULT_TASK[seat], "progress": 0.0, "target": ""}
 		if c[seat].who != "":
 			continue
+		if not ready:
+			powerful = powerful_vassals(owner)
+			pool = _candidate_pool(owner, courts)
+			ready = true
 		var best: Person = null
 		var best_v := -INF
-		for q in candidates(owner, seat):
+		for q in pool:
+			if problem(owner, seat, q) != "" or seat_of(owner, q) != "":
+				continue
 			var v := float(q.skill(SEAT_INFO[seat].skill, day)) + (8.0 if powerful.has(q) else 0.0)
 			if v > best_v:
 				best_v = v
@@ -640,16 +659,18 @@ func _ai_tasks(owner: Person) -> void:
 		var want := "support" if Schemes.HOSTILE.any(func(k: String) -> bool: return not w.intrigue.scheme_of(owner.id, k).is_empty()) else "disrupt"
 		if sp.task != want:
 			set_task(owner, "spymaster", want)
+	# 派活只需判断有没有合适的地。先看直辖和掌控值，再为可能达标的地算掌控上限。
+	var lands := w.counties_of(owner.realm) if owner.realm != "" else w.lands_of(owner)
 	var st: Dictionary = c.get("steward", {})
 	if not st.is_empty():
 		var want := "taxes" if owner.gold < 60.0 or absi(hash(owner.id)) % 3 == 0 else "prosper"  # 缺钱先收税 (第 15 块)
-		if owner.gold >= 20.0 and absi(hash(owner.id)) % 3 != 0 and target_options(owner, "promote").any(func(id: String) -> bool: return w.by_id[id].lord == owner.id and w.cultures.accepted(owner.culture, w.by_id[id].folk) < 50.0):
+		if owner.gold >= 20.0 and absi(hash(owner.id)) % 3 != 0 and lands.any(func(land: Dictionary) -> bool: return land.lord == owner.id and land.folk != owner.culture and w.cultures.accepted(owner.culture, land.folk) < 50.0):
 			want = "promote"  # 自己直辖的地是处不来的文化, 先推广 (第 14 块)
 		if st.task != want:
 			set_task(owner, "steward", want)
 	var ma: Dictionary = c.get("marshal", {})
 	if not ma.is_empty():
-		var low := target_options(owner, "order").any(func(id: String) -> bool: return w.by_id[id].lord == owner.id and w.by_id[id].control < 30.0)
+		var low := lands.any(func(land: Dictionary) -> bool: return land.lord == owner.id and land.control < 30.0 and land.control < w.land.control_base(land).total - 0.5)
 		var want := "order" if low and not w.warfare.is_at_war(owner.id) else "organize"
 		if ma.task != want:
 			set_task(owner, "marshal", want)
@@ -657,7 +678,7 @@ func _ai_tasks(owner: Person) -> void:
 	if not cp.is_empty():
 		# 基督徒国王先给信旧神的地传教; 手里有没用上的宣称就办宗教关系, 不然编造宣称
 		var want := "fabricate"
-		if owner.faith() == "christian" and target_options(owner, "convert").any(func(id: String) -> bool: return Rites.apart(owner.own_rite(), w.by_id[id].rite)):
+		if owner.faith() == "christian" and lands.any(func(land: Dictionary) -> bool: return land.rite != owner.own_rite() and Rites.apart(owner.own_rite(), land.rite)):
 			want = "convert"
 		elif ai_has_spare_claim(owner) and (cp.task != "fabricate" or float(cp.progress) <= 0.0):
 			want = "relations"  # 编了一半的先留着
@@ -679,10 +700,11 @@ func ai_has_spare_claim(owner: Person) -> bool:
 ## 开局: 每个国家的议会照电脑的办法填好 (玩家选了人以后可以换)。r: 开局专用的随机数 (不动 World.rng)
 func setup(r: RandomNumberGenerator) -> void:
 	_sync()
+	var courts := {}
 	for key in councils:
 		var owner := owner_of(key)
 		if owner != null:
-			_ai_fill(owner, w.today, r)
+			_ai_fill(owner, w.today, r, courts)
 			_ai_tasks(owner)
 	refresh_opinions()
 

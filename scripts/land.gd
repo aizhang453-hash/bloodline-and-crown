@@ -138,6 +138,7 @@ var w: World
 var rng := RandomNumberGenerator.new()   # 自己的随机数, 不打乱别处的
 var _jobs := {}                      # 每月算的时候先记下: "领地:活" -> 大臣的本事 (不用每块地都去翻议会)
 var _counting := false
+var _profiles := {}                  # 每郡只保留最新一套建筑，派生数据不进存档
 
 
 func _init(p_world: World) -> void:
@@ -231,11 +232,34 @@ static func _sum(m: Dictionary, add: Dictionary, times: int) -> void:
 		m[k] = float(m.get(k, 0.0)) + float(add[k]) * times
 
 
+## 分区和建筑通常数年才变。按实际内容复核，也能发现读档、拆建和聚落降级。
+## 对外只供只读访问。征服、领主属性和消费量仍按当月重新结算。
+func profile(c: Dictionary) -> Dictionary:
+	var previous: Dictionary = _profiles.get(c.id, {})
+	if not previous.is_empty() and previous.levels.size() == c.places.size():
+		var same := true
+		for i in c.places.size():
+			var p: Dictionary = c.places[i]
+			if previous.levels[i] != level(p) or previous.kinds[i] != p.kind or previous.districts[i] != p.districts:
+				same = false
+				break
+		if same:
+			return previous
+	var result := {"levels": [], "kinds": [], "districts": [], "mods": []}
+	for p in c.places:
+		result.levels.append(level(p))
+		result.kinds.append(p.kind)
+		result.districts.append(p.districts.duplicate(true))
+		result.mods.append(place_mods(p))
+	_profiles[c.id] = result
+	return result
+
+
 func _mods(c: Dictionary) -> Dictionary:
 	var m := {}
-	w.cultures.give_land(c, m)  # 当地文化的精神、传统、发明 (第 14 块)
-	for p in c.places:
-		_sum(m, place_mods(p), 1)
+	w.cultures.give_land(c, m)
+	for mods in profile(c).mods:
+		_sum(m, mods, 1)
 	return m
 
 
@@ -279,7 +303,10 @@ static func mood_rate(v: float) -> float:
 
 ## 重算这块地出多少钱、多少兵、城墙守军这些
 func refresh(c: Dictionary) -> void:
-	var m := _mods(c)
+	_refresh(c, _mods(c))
+
+
+func _refresh(c: Dictionary, m: Dictionary) -> void:
 	var parts := [["%s的收成" % terrain(c).name, float(terrain(c).gold)]]
 	var urban := 0.0
 	var big := 0
@@ -295,7 +322,8 @@ func refresh(c: Dictionary) -> void:
 	var base := 0.0
 	for x in parts:
 		base += float(x[1])
-	var pct: float = 1.0 + c.prosper * PROSPER_TAX + float(m.get("tax", 0.0)) + mood_rate(c.mood)
+	var mood := mood_rate(c.mood)
+	var pct: float = 1.0 + c.prosper * PROSPER_TAX + float(m.get("tax", 0.0)) + mood
 	var lord: Person = w.people.get(c.lord)
 	if lord != null:
 		if not c.lodes.is_empty():
@@ -303,7 +331,7 @@ func refresh(c: Dictionary) -> void:
 		if c.terrain in ["farmland", "plains"]:
 			pct += lord.mod("field_tax")
 	var ctl := control_rate(c.control)
-	var levy: float = (LEVY + 20.0 * big + float(m.get("levy", 0.0))) * (1.0 + mood_rate(c.mood) + maxf(0.0, c.control - 50.0) * 0.005) * ctl
+	var levy: float = (LEVY + 20.0 * big + float(m.get("levy", 0.0))) * (1.0 + mood + maxf(0.0, c.control - 50.0) * 0.005) * ctl
 	c.out = {"gold": (base * pct + float(c.trade.sales) + float(c.trade.toll)) * ctl, "levy": int(levy), "base": base, "parts": parts, "pct": pct, "ctl": ctl, "tax": float(m.get("tax", 0.0)),
 			"fort": int(m.get("fort", 0)), "garrison": float(m.get("garrison", 0.0)), "adv": int(m.get("adv", 0)), "siege": float(m.get("siege", 0.0)),
 			"piety": float(m.get("piety", 0.0)), "prestige": float(m.get("prestige", 0.0)), "damage": float(m.get("damage", 0.0)), "refill": float(m.get("refill", 0.0)),
@@ -313,9 +341,10 @@ func refresh(c: Dictionary) -> void:
 
 
 ## 他直辖的、算数的地: 没被占的, 出钱多的在前, 只算上限以内的
-func active(p: Person) -> Array:
+func active(p: Person, limit := -1) -> Array:
 	var list := w.lands_of(p).filter(func(c: Dictionary) -> bool: return c.occupier == "")
-	var limit := Feudal.domain_limit(p, w.today, w.rank_bonus(p))
+	if limit < 0:
+		limit = Feudal.domain_limit(p, w.today, w.rank_bonus(p))
 	if list.size() <= limit:
 		return list
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.out.gold > b.out.gold if a.out.gold != b.out.gold else a.index < b.index)
@@ -416,22 +445,23 @@ func _worker(c: Dictionary, seat: String, task: String) -> int:
 
 ## 一个聚落能长到多大: {total, parts}
 func size_base(c: Dictionary, i: int) -> Dictionary:
-	var p: Dictionary = c.places[i]
+	var gifts := {}
+	w.cultures.give_land(c, gifts)
+	return _size_base(c, i, gifts, place_mods(c.places[i]), hungry(c))
+
+
+func _size_base(c: Dictionary, i: int, gifts: Dictionary, m: Dictionary, short: float) -> Dictionary:
 	var parts := [["平常", SIZE_BASE], [terrain(c).name, float(terrain(c).size)]]
 	if c.coastal:
 		parts.append(["靠海", SIZE_COAST])
 	if i == 0 and _capital(c):
 		parts.append(["都城", SIZE_CAPITAL])
-	var gifts := {}
-	w.cultures.give_land(c, gifts)
 	if gifts.get("size", 0.0) != 0.0:
 		parts.append(["本地文化与工艺", gifts.size])
-	var m := place_mods(p)
 	if m.get("size", 0.0) != 0.0:
 		parts.append(["首府、区和楼" if i == 0 else "区和楼", m.size])
 	if c.prosper >= 1.0:
 		parts.append(["繁荣", floorf(c.prosper)])
-	var short: float = hungry(c)
 	if short > 0.5:
 		parts.append(["缺粮食", -roundf(short / c.places.size())])
 	return _add_up(parts, 0.0, 1099.0)
@@ -678,11 +708,11 @@ func build_burhs(p: Person, day: int) -> Dictionary:
 # ---- 打仗 ----
 
 ## 被围下来: 繁荣、聚落、掌控都掉, 十年里长得慢
-func sacked(c: Dictionary, day: int) -> void:
+func sacked(c: Dictionary, day: int, sheltered := false) -> void:
 	c.prosper = maxf(0.0, c.prosper - maxf(3.0, c.prosper * SACK_PROSPER))
 	c.control = maxf(0.0, c.control - SACK_CONTROL)
 	for p in c.places:
-		p.size = maxf(10.0, p.size * (1.0 - SACK_SIZE))
+		p.size = maxf(10.0, p.size * (1.0 - SACK_SIZE * (0.5 if sheltered else 1.0)))
 	c.scar_until = day + SCAR_YEARS * GameDate.YEAR_DAYS
 	refresh(c)
 
@@ -744,29 +774,45 @@ func _founded(c: Dictionary, day: int, events: Array) -> void:
 
 ## 聚落、繁荣、掌控每月走一点
 func _grow(c: Dictionary) -> void:
-	c.control = clampf(move_toward(c.control, control_base(c).total, CONTROL_DRIFT + _order(c) + (w.people[c.lord].mod("control") if w.people.has(c.lord) and c.control < control_base(c).total else 0.0)), 0.0, 100.0)
+	var target: float = control_base(c).total
+	var lord: Person = w.people.get(c.lord)
+	var speed := CONTROL_DRIFT
+	if c.control < target:
+		speed += _order(c)
+		speed += lord.mod("control") if lord != null else 0.0
+	c.control = clampf(move_toward(c.control, target, speed), 0.0, 100.0)
 	c.prosper_xp += prosper_gain(c).total
 	while c.prosper_xp >= 100.0:
 		c.prosper_xp -= 100.0
 		c.prosper = minf(100.0, c.prosper + 1.0)
-	var lord: Person = w.people.get(c.lord)
-	for i in c.places.size():
-		var p: Dictionary = c.places[i]
-		var to: float = size_base(c, i).total
-		var step := SIZE_DRIFT
-		if to > p.size:
-			step *= 1.0 + float(place_mods(p).get("grow", 0.0)) + (lord.mod("grow") if lord != null else 0.0)
-			if w.today < int(c.scar_until):
-				step *= 0.5
-		if c.occupier == "":
+	var gifts := {}
+	w.cultures.give_land(c, gifts)
+	var data := profile(c)
+	var mods := gifts.duplicate()
+	for m in data.mods:
+		_sum(mods, m, 1)
+	if c.occupier == "":
+		for i in c.places.size():
+			var p: Dictionary = c.places[i]
+			# 前一聚落长大或衰退会改变全郡口粮和可用分区。
+			var supplies := food(c, mods)
+			var short := maxf(0.0, supplies[1] - supplies[0])
+			var to: float = _size_base(c, i, gifts, data.mods[i], short).total
+			var step := SIZE_DRIFT
+			if to > p.size:
+				step *= 1.0 + float(data.mods[i].get("grow", 0.0)) + (lord.mod("grow") if lord != null else 0.0)
+				if w.today < int(c.scar_until):
+					step *= 0.5
 			p.size = move_toward(p.size, to, step)
-	refresh(c)
+			if level(p) != data.levels[i]:
+				mods = _mods(c)
+	_refresh(c, mods)
 
 
 ## 元帅在这里恢复掌控: 每月多走多少 (只往上帮)
 func _order(c: Dictionary) -> float:
 	var sk := _worker(c, "marshal", "order")
-	return MARSHAL_BASE + MARSHAL_PER * sk if sk > 0 and c.control < control_base(c).total else 0.0
+	return MARSHAL_BASE + MARSHAL_PER * sk if sk > 0 else 0.0
 
 
 # ---- 电脑 ----
