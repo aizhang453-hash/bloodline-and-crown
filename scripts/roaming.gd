@@ -32,7 +32,7 @@ func sights(at: String) -> int:
 	if r.get("capital", "") == at and (String(r.get("title", "")).ends_with("国王") or not r.get("kingdoms", []).is_empty() or r.get("empire", false)):
 		flags |= CAPITAL
 	for s in Church.PLACES.values():
-		if s.county == at:
+		if s.county == at and w.church.site_open(s):
 			flags |= HOLY
 	if c.terrain == "mountain":
 		flags |= PEAK
@@ -112,7 +112,7 @@ func visit(p: Person, at: String, day: int, events: Array) -> void:
 		count += 1
 		p.piety += HOLY_PIETY
 		for site in Church.PLACES.values():
-			if site.county == at:
+			if site.county == at and w.church.site_open(site):
 				place = site.name
 		lines.append("圣地, 虔诚 +%d" % HOLY_PIETY)
 	if fresh & FIELD:

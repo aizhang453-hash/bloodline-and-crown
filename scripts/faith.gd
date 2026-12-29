@@ -128,6 +128,11 @@ func reach(p: Person, rite: String) -> float:
 func _near(p: Person, rite: String) -> float:
 	var mine: Array = w.counties_of(p.realm) if p.realm != "" else w.lands_of(p)
 	var l := w.liege_of(p)
+	if Rites.CENTRES.has(rite):
+		if not w.church.all_rites().has(rite):
+			return -1.0
+		if mine.any(func(c: Dictionary) -> bool: return Rites.CENTRES[rite].has(c.id)):
+			return CONVERT
 	if mine.any(func(c: Dictionary) -> bool: return c.rite == rite) or w.wives_of(p).any(func(s: Person) -> bool: return s.own_rite() == rite) \
 			or (l != null and l.own_rite() == rite):
 		return CONVERT

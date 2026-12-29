@@ -1,5 +1,6 @@
 class_name Troops
 extends RefCounted
+const LocalLore := preload("res://scripts/local_lore.gd")
 ## 军队细节 (第 17 块 v1.12, 用户 2026-12-27 说「按史料」, 别的按推荐): 常备兵和谁克谁、骑士、雇佣兵。
 ## 照三代 (官方百科 Army / Knight / Hired forces, 1.21): 伤害、韧性、追击、掩护、价钱、养兵的钱都是原文的数字, 价钱不缩小。
 ## 我们定的: 好地形坏地形加减多少 (百科没写数字)、骑士比三代少两个、雇佣兵的价钱和人数、只有诺斯人和诺斯-盖尔人的船队 (按史料)。
@@ -8,7 +9,7 @@ extends RefCounted
 static var off := false          # 测试开关: 没有常备兵、骑士和雇佣兵
 
 ## cat 哪一类 (谁克谁按类算); gold 招一队多少钱; idle 平时每月、raised 打仗每月; men 一队几个人; beats 克哪一类 (几倍); good / bad 好坏地形
-const TYPES := {
+static var TYPES := {
 	"light": {"name": "轻步兵", "cat": "light", "icon": "t_light", "gold": 15.0, "idle": 0.20, "raised": 0.50, "men": 100, "dmg": 10.0, "tough": 16.0, "chase": 10.0, "screen": 16.0,
 		"beats": {"heavy": 1.0}, "good": ["forest"], "bad": []},
 	"bow": {"name": "弓箭手", "cat": "bow", "icon": "t_bow", "gold": 20.0, "idle": 0.30, "raised": 0.75, "men": 100, "dmg": 25.0, "tough": 10.0, "chase": 0.0, "screen": 0.0,
@@ -35,7 +36,7 @@ const TYPES := {
 		"beats": {}, "good": [], "bad": [], "siege": 1.2},
 	"engine": {"name": "投石机", "cat": "", "icon": "t_engine", "gold": 22.0, "idle": 0.16, "raised": 0.41, "men": 10, "dmg": 0.0, "tough": 0.0, "chase": 0.0, "screen": 0.0,
 		"beats": {}, "good": [], "bad": [], "siege": 0.3},
-}
+}.merged(LocalLore.units())
 const LEVY := {"name": "农民兵", "cat": "", "icon": "helmet", "dmg": 10.0, "tough": 10.0, "chase": 0.0, "screen": 0.0, "beats": {}, "good": [], "bad": []}
 const CATS := {"light": "轻步兵", "bow": "弓箭手", "spear": "长矛兵", "heavy": "重步兵", "horse": "骑兵"}
 const COUNTER := 0.45            # 一比一时被克的少多少伤害 (照三代)
@@ -160,6 +161,10 @@ static func full(r: Dictionary) -> float:
 
 ## 这种兵他能不能养 (文化、发明、传承): 空 = 能
 func need(p: Person, type: String) -> String:
+	if not TYPES.has(type):
+		return "没有这种兵"
+	if TYPES[type].has("line"):
+		return "" if w.cultures.knows(p.culture,type) else "先学会「%s」"%Cultures.INVENTIONS[type].name
 	match type:
 		"huscarl":
 			return "" if w.cultures.has_tradition(p.culture, "hird") else "你的文化没有「%s」这条传统" % Cultures.TRADITIONS.hird.name
@@ -181,7 +186,7 @@ func need(p: Person, type: String) -> String:
 ## 窗口里列哪几种 (别族才有的不列)
 func shown(p: Person) -> Array:
 	return TYPES.keys().filter(func(t: String) -> bool:
-		return need(p, t) == "" or t in ["lancer", "engine"] or (t in ["crossbow", "trebuchet", "bombards"] and int(w.cultures.all[p.culture].era) >= Cultures.INVENTIONS[t].era))
+		return need(p, t) == "" or (TYPES[t].has("line") and w.cultures.local_match(p.culture,TYPES[t])) or t in ["lancer", "engine"] or (t in ["crossbow", "trebuchet", "bombards"] and int(w.cultures.all[p.culture].era) >= Cultures.INVENTIONS[t].era))
 
 
 func currency(p: Person) -> String:
@@ -889,7 +894,7 @@ func pick_type(p: Person, room := 100.0) -> String:
 	for t in TYPES:
 		if need(p, t) != "" or float(TYPES[t].idle) > room:
 			continue
-		var v: float = {"light": 2.0, "bow": 3.0, "spear": 3.0, "heavy": 4.0, "horse": 2.0, "huscarl": 5.0, "teulu": 5.0, "house_guard": 20.0, "lancer": 4.0, "engine": 0.0, "crossbow": 4.0, "trebuchet": 0.0, "bombards": 0.0}[t]
+		var v: float = {"light": 2.0, "bow": 3.0, "spear": 3.0, "heavy": 4.0, "horse": 2.0, "huscarl": 5.0, "teulu": 5.0, "house_guard": 20.0, "lancer": 4.0, "engine": 0.0, "crossbow": 4.0, "trebuchet": 0.0, "bombards": 0.0}.get(t,5.0)
 		var has := of(p).filter(func(r: Dictionary) -> bool: return r.type == t).size()
 		if TYPES[t].has("siege") and used(p) >= 2 and p.realm != "":
 			if not of(p).any(func(r: Dictionary) -> bool: return TYPES[r.type].has("siege")):

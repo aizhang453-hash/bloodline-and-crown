@@ -27,6 +27,7 @@ const CHOICES := {
 }
 static var data: Dictionary = {}
 static var by_id := {}
+static var timeline: Array = []
 var entries: Array = []
 var cursor := 0
 
@@ -34,10 +35,17 @@ var cursor := 0
 func _init() -> void:
 	if data.is_empty():
 		data = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-		for item in data.events:
+		var regional: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/regional_history.json"))
+		data.sources.merge(regional.sources)
+		data.people.merge(regional.people)
+		timeline = data.events + regional.events
+		# 旧表同日事件依原顺序执行，再处理新增地区。
+		for item in timeline:
+			item.order = by_id.size()
 			var d: Array = item.date
 			item.at = GameDate.to_day(int(d[0]), int(d[1]) if d.size() > 1 else 1, int(d[2]) if d.size() > 2 else 1)
 			by_id[item.id] = item
+		timeline.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at < b.at if a.at != b.at else a.order < b.order)
 
 
 static func date_text(item: Dictionary) -> String:
@@ -47,13 +55,13 @@ static func date_text(item: Dictionary) -> String:
 		text += " %d 月" % int(date[1])
 	if date.size() > 2:
 		text += " %d 日" % int(date[2])
-	return text
+	return ("约 " if item.get("approximate", false) else "") + text
 
 
 func restore(saved: Array, day: int) -> void:
 	entries = saved.filter(func(e: Dictionary) -> bool: return by_id.has(e.id))
 	cursor = 0
-	while cursor < data.events.size() and data.events[cursor].at <= day:
+	while cursor < timeline.size() and timeline[cursor].at <= day:
 		cursor += 1
 
 
@@ -61,10 +69,14 @@ func restore(saved: Array, day: int) -> void:
 func on_day(w: World, day: int, events: Array) -> void:
 	if w.rules.timeline != "historical" and w.rules.wars != "on":
 		return
-	while cursor < data.events.size() and data.events[cursor].at <= day:
-		var item: Dictionary = data.events[cursor]
+	while cursor < timeline.size() and timeline[cursor].at <= day:
+		var item: Dictionary = timeline[cursor]
 		cursor += 1
 		if item.at != day:
+			continue
+		if item.has("region") and item.region == "west" and w.atlas.revision == 0:
+			continue
+		if not item.places.all(func(id: String) -> bool: return w.by_id.has(id)):
 			continue
 		if w.rules.timeline == "historical":
 			_fire(w, item, day, events)
@@ -77,6 +89,8 @@ func on_day(w: World, day: int, events: Array) -> void:
 ## 当事人只创建一次。已在 867 年开局或家谱中出现者优先沿用，去世者不再出场。
 func _actor(w: World, item: Dictionary, local: Dictionary, day: int) -> Person:
 	var id: String = item.get("person", "")
+	if id == "steppe_temujin":
+		return w.living.get(w.steppe.s.temujin)
 	if id.begins_with("@"):
 		return w.ruler(local.holder) if local.holder == id.substr(1) else null
 	if w.people.has(id):
@@ -85,7 +99,9 @@ func _actor(w: World, item: Dictionary, local: Dictionary, day: int) -> Person:
 		return null
 	var a: Dictionary = data.people[id]
 	var age := int(item.date[0]) - int(a.born)
-	var rite := "norse" if id == "hc_eric" else "roman"
+	if not w.cultures.all.has(a.culture):
+		return null
+	var rite: String = a.get("rite", "norse" if id == "hc_eric" else "roman")
 	var p := w.make_noble(a.culture, a.get("female", false), age, day, rite)
 	p.id = id
 	p.name = a.name
@@ -96,6 +112,8 @@ func _actor(w: World, item: Dictionary, local: Dictionary, day: int) -> Person:
 	p.base_skills[a.skill] = 10
 	p.prestige = 100.0
 	p.note = item.fact
+	if item.has("region"):
+		p.note += " 年龄、文化归属与信仰按游戏中的年代和地区近似设定。"
 	p.homeland = w.kingdom_of(local).id
 	w.houses[p.house].name = p.name + "家族"
 	w._register(p)
@@ -141,6 +159,8 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 				lord.conditions.append({"text":item.title, "health":-1.0 if item.kind == "plague" else -0.5, "until":day + 365})
 	var record := {"id":item.id, "who":actor.id if actor != null else "", "realm":w.realm_name(local.holder),
 			"result":_effect_text(item.kind, gain), "choice":"", "war":-1, "peace":""}
+	if item.has("region") and item.kind in ["school","trade","abbey","fort"]:
+		record.result += _workshop(w, local.folk, day, events)
 	entries.append(record)
 	if report_only:
 		record.result = "边地传来军情，守军戒备"
@@ -148,6 +168,25 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 		_conflict(w, item, actor, day, record, events)
 	if item.kind != "opening":
 		events.append({"type":"chronicle", "day":day, "entry":record, "local":mine.get("id","")})
+
+
+## 只有当地已可学的技艺能受益。优先资助选中的项目，其他情况先补早期缺项。
+func _workshop(w: World, folk: String, day: int, events: Array) -> String:
+	var cu := w.cultures
+	if not cu.all.has(folk):
+		return ""
+	var x: Dictionary = cu.all[folk]
+	var eligible := cu.learnable(folk).filter(func(i: String) -> bool: return Cultures.INVENTIONS[i].has("line"))
+	if eligible.is_empty():
+		return ""
+	var inv: String = x.focus if x.focus in eligible else eligible[0]
+	var name: String = Cultures.INVENTIONS[inv].name
+	var latest := float(x.progress.get(inv, 0.0)) + 12.0
+	if latest >= 100.0:
+		cu._know(folk, inv, day, events)
+		return "，%s学会%s" % [x.name, name]
+	x.progress[inv] = latest
+	return "，%s的%s进度 +12" % [x.name, name]
 
 
 static func _effect_text(kind: String, gain: Array) -> String:

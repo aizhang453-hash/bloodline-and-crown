@@ -62,7 +62,7 @@ func test_every_effect_is_used() -> void:
 		if f.ends_with(".gd") and f != "cultures.gd":
 			src += FileAccess.get_file_as_string("res://scripts/" + f)
 	var icons := FileAccess.get_file_as_string("res://scripts/icons.gd")
-	var land := ["garrison", "levy", "prosper", "size", "control", "food", "mood", "adv"]
+	var land := ["garrison", "levy", "prosper", "size", "control", "food", "mood", "adv", "tax", "refill", "sail", "siege"]
 	for t in [Cultures.ETHOS, Cultures.TRADITIONS, Cultures.INVENTIONS]:
 		for id in t:
 			var x: Dictionary = t[id]

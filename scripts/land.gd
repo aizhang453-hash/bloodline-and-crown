@@ -1,5 +1,6 @@
 class_name Land
 extends RefCounted
+const LocalLore := preload("res://scripts/local_lore.gd")
 ## 领地建设 (第 15 块第一版 v1.8, 用户 2026-12-26 说「按你推荐来」): 聚落大小、繁荣、掌控、地形、区和楼、建新聚落。
 ## 照三代 1.21 (官方百科 County / Barony / Districts / Buildings), 价钱和工期照三代, 每样给多少按我们的收入改小。
 ## 一块地开局一个聚落, 最多建到三个 (用户定的; 三代一块伯爵领有一到七个男爵领)。打仗会把地方打穷 (用户选的「按史料」)。
@@ -90,7 +91,7 @@ const DISTRICTS := {
 }
 
 ## 楼: 每一级给多少
-const BUILDS := {
+static var BUILDS := {
 	"pasture": {"name": "牧场", "desc": "每月 +0.05 金币, 粮食 +10", "mods": {"gold": 0.05, "food": 10}},
 	"field": {"name": "麦田", "desc": "粮食 +35", "mods": {"food": 35}},
 	"mill": {"name": "水磨坊", "desc": "税 +5%", "mods": {"tax": 0.05}},
@@ -121,7 +122,7 @@ const BUILDS := {
 	"fish": {"name": "渔棚", "desc": "粮食 +35", "mods": {"food": 35}},
 	"shipyard": {"name": "船坞", "desc": "你的军队坐船快 5%", "mods": {"sail": 0.05}},
 	"quay": {"name": "码头", "desc": "每月 +0.08 金币, 繁荣涨得快", "mods": {"gold": 0.08, "prosper": 1.0}},
-}
+}.merged(LocalLore.buildings())
 ## 信北欧旧神的地方换个叫法
 const NORSE_NAMES := {"church": "神庙", "abbey": "祭祀地", "scriptorium": "祭司的屋子", "bell": "大火塘", "relic": "神像"}
 
@@ -191,6 +192,17 @@ static func rooms(d: Dictionary) -> int:
 
 
 static func called(id: String, c: Dictionary) -> String:
+	var faith_id:=Rites.faith_of(c.rite)
+	if faith_id not in ["christian","norse"] and id in ["church","abbey","scriptorium","bell","relic"]:
+		var names:Dictionary={
+			"islam":["清真寺","经学院","经书室","宣礼塔","净礼泉"],
+			"sky":["祭场","圣山营地","传唱帐","会盟石","祭坛"],
+			"buddhist":["佛寺","禅院","藏经阁","钟楼","舍利塔"],
+			"hindu":["神庙","庙院","碑刻廊","门楼","神龛"],
+			"shrines":["神社","社寺","经藏","鸟居","神宝库"],
+			"mazda":["火祠","祭司院","经卷室","礼门","圣火坛"]}
+		if names.has(faith_id):
+			return names[faith_id][["church","abbey","scriptorium","bell","relic"].find(id)]
 	if NORSE_NAMES.has(id) and Rites.faith_of(c.rite) == "norse":
 		return NORSE_NAMES[id]
 	if DISTRICTS.has(id):
@@ -484,6 +496,11 @@ func district_problem(c: Dictionary, i: int, id: String) -> String:
 
 
 func build_problem(c: Dictionary, i: int, d: Dictionary, id: String) -> String:
+	if BUILDS.has(id) and BUILDS[id].has("line"):
+		if d.id!=BUILDS[id].district:
+			return "不适合这个区"
+		if not w.cultures.knows(c.folk,id):
+			return "当地须学会「%s」"%Cultures.INVENTIONS[id].name
 	if id == "mint" and level(c.places[i]) < 3:
 		return "要长到「镇子」"
 	if not d.builds.has(id) and d.builds.size() >= rooms(d):
@@ -504,7 +521,12 @@ func options(p: Person, c: Dictionary, i: int) -> Array:
 			if up > top:
 				why = "要%s学会「%s」" % [Cultures.culture_name(c.folk), Cultures.INVENTIONS[Cultures.unlocks(d.id, top + 1)].name]
 			out.append(_option(p, c, i, "district", d.id, k, up, why))
-		for b in DISTRICTS[d.id].builds:
+		var choices:Array=DISTRICTS[d.id].builds.duplicate()
+		for b in BUILDS:
+			var info:Dictionary=BUILDS[b]
+			if info.get("district","")==d.id and (w.cultures.local_match(c.folk,info) or w.cultures.knows(c.folk,b) or d.builds.has(b)):
+				choices.append(b)
+		for b in choices:
 			var lv := int(d.builds.get(b, 0)) + 1
 			if lv <= mini(MAX_LEVEL, maxi(2, int(d.lv))):
 				out.append(_option(p, c, i, "build", b, k, lv, build_problem(c, i, d, b) if lv == 1 else ("" if int(d.lv) >= lv else "先把%s升到%s" % [called(d.id, c), LEVEL_NAMES[lv]])))
@@ -528,6 +550,12 @@ func _option(p: Person, c: Dictionary, i: int, what: String, id: String, d: int,
 func begin(p: Person, c: Dictionary, i: int, o: Dictionary, day: int) -> Dictionary:
 	if o.why != "":
 		return {"ok": false, "text": o.why}
+	if o.what=="build" and BUILDS[o.id].has("line"):
+		if o.d<0 or o.d>=c.places[i].districts.size():
+			return {"ok":false,"text":"没有这个区"}
+		var blocked:=build_problem(c,i,c.places[i].districts[o.d],o.id)
+		if blocked!="":
+			return {"ok":false,"text":blocked}
 	p.gold -= o.cost
 	c.places[i].work = {"what": o.what, "id": o.id, "d": o.d, "lv": o.lv, "days": o.days, "done": day + o.days, "payer": p.id, "cost": o.cost}
 	_thank(p, c, day)

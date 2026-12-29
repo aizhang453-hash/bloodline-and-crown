@@ -34,7 +34,11 @@ const TERRAIN := {
 	"mountain": {"stone": 6.0, "wool": 5.0, "wood": 2.0, "iron": 0.6},
 }
 ## 区和楼出什么、用什么 (每级)。food 那几样照 Land 的粮食算, 这里只写是哪一种
-const FOOD_KIND := {"village": "grain", "field": "grain", "barn": "grain", "pasture": "cattle", "cattle": "cattle", "port": "fish", "fish": "fish"}
+const FOOD_KIND := {"village": "grain", "field": "grain", "barn": "grain", "pasture": "cattle", "cattle": "cattle", "port": "fish", "fish": "fish",
+	"local_norse_3":"fish", "local_norse_gael_1":"fish", "local_bohai_3":"fish",
+	"local_gaelic_1":"cattle", "local_cumbric_1":"cattle", "local_oghuz_1":"cattle", "local_shiwei_folk_1":"cattle",
+	"local_anglo_saxon_1":"grain", "local_pictish_1":"grain", "local_tabari_1":"grain", "local_yenisei_1":"grain",
+	"local_han_1":"grain", "local_dali_3":"grain", "local_khmer_1":"grain"}
 const MAKES := {"pasture": {"wool": 2.0, "leather": 0.5}, "manor": {"leather": 1.0, "honey": 0.5}, "bees": {"honey": 4.0}, "loom": {"cloth": 3.0}}
 const USES := {"loom": {"wool": 4.0}, "smith": {"iron": 1.0, "wood": 1.0}, "kiln": {"wood": 2.0}, "mint": {"lead": 0.5}, "walls": {"stone": 1.5}, "church": {"lead": 0.5, "honey": 0.5},
 	"barracks": {"leather": 1.0, "iron": 0.5}, "housing": {"wood": 1.0}, "port": {"wood": 0.5}, "shipyard": {"wood": 2.0}, "inn": {"honey": 1.0}, "market": {"salt": 0.3}, "mill": {"stone": 0.5}, "border": {"wood": 1.0}}

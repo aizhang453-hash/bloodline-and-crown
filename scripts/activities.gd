@@ -221,6 +221,8 @@ func problem(p: Person, kind: String, site := "") -> String:
 	var why := free_problem(p, kind)
 	if why != "":
 		return why
+	if kind=="pilgrim" and site!="" and not places(p,kind).has(site):
+		return "这处圣地暂时不能朝访"
 	var key := "trip:" + site if kind == "pilgrim" else kind
 	var years: int = KINDS[kind].years
 	if (kind != "pilgrim" or site != "") and int(p.decision_used.get(key, -100000)) + years * GameDate.YEAR_DAYS - (60 if kind == "fair" else 0) > w.today:
@@ -249,7 +251,7 @@ func places(p: Person, kind: String) -> Array:
 		"peers":
 			return [home(p)] if home(p) != "" else []
 		"pilgrim":
-			return Church.PLACES.keys().filter(func(id: String) -> bool: return Church.PLACES[id].faith == p.faith())
+			return Church.PLACES.keys().filter(func(id: String) -> bool: return Church.PLACES[id].faith == p.faith() and w.church.site_open(Church.PLACES[id]))
 		"fair":
 			return [FAIR_AT]
 		"hunt":

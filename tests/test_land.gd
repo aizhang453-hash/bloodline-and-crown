@@ -370,6 +370,11 @@ func test_every_mod_is_used() -> void:
 	for id in Land.DISTRICTS:
 		eq(Land.DISTRICTS[id].builds.size(), 3, id)
 		used.append_array(Land.DISTRICTS[id].builds)
+	for b in Land.BUILDS:
+		if Land.BUILDS[b].has("line"):
+			check(Land.DISTRICTS.has(Land.BUILDS[b].district))
+			check(not used.has(b))
+			used.append(b)
 	eq(used.size(), Land.BUILDS.size(), "每座楼都有一个区")
 
 

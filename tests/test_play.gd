@@ -219,7 +219,8 @@ func test_research_shortcuts_era_and_wheel() -> void:
 	check(click_hud(hud._era_rect(4).get_center()))
 	eq(hud.window.era_filter, 3)
 	eq(hud.window.page, 0)
-	eq(hud.window.rows.size(), 13)
+	eq(hud.window.rows.size(), 14)
+	check(hud.window.rows.any(func(r: Dictionary) -> bool: return r.name == "乡射校阅"))
 	for r in hud.window.rows:
 		eq(r.state, "locked")
 		check(r.nav, "未开放的发明只显示说明")
@@ -3472,3 +3473,50 @@ func test_place_finder() -> void:
 	finder._input(cancel)
 	check(not finder.visible)
 	eq(map.selected,world.by_id.baghdad.index)
+
+
+
+
+func test_regional_book() -> void:
+	_ward_game("tang")
+	map.switch_sheet(3)
+	main.close_panel()
+	check(click_hud(Hud.CAMPAIGN_BOOK.get_center()))
+	check(tap("地方志"))
+	eq(hud.window.book,"lore")
+	eq(hud.window.labels.size(),7)
+	for n in 4:
+		map.switch_sheet(n)
+		for i in 7:
+			hud.campaign_panel.open("lore",i)
+			check(hud.window.rows.size()>0)
+			has_text(hud.window.head,world.atlas.sheets[n].label)
+			for row in hud.window.rows:
+				check(row.desc != "" and row.name != "")
+	var before:=world.people.size()
+	hud._choose_row(0)
+	eq(hud.window.detail,"all")
+	has_text(hud.window.rows[1].name,"1453")
+	hud._choose_row(1)
+	has_text(hud.window.summary,"癸酉靖难")
+	eq(world.people.size(),before)
+	eq(world.today,world.start_day)
+	check(click_hud(hud._win_tab_rect(0,7).get_center()))
+	hud._choose_row(0)
+	eq(hud.window.detail,"han")
+	eq(hud.window.tab,1)
+	has_text(hud.window.rows[1].name,"990")
+	world.today=GameDate.to_day(990,1,1)
+	hud.refresh_campaign()
+	hud._choose_row(1)
+	eq(world.cultures.all.han.focus,"local_han_1")
+	world.troops.regs[hud.me().id]=[]
+	hud.campaign_panel.open("lore",3)
+	hud._choose_row(0)
+	eq(world.troops.of(hud.me()).size(),0)
+	hud._choose_row(0)
+	eq(world.troops.of(hud.me())[0].type,"local_han_0")
+	hud.campaign_panel.open("lore",5)
+	var who:String=hud.window.rows[0].person.id
+	hud._choose_row(0)
+	eq(hud.person_id,who)

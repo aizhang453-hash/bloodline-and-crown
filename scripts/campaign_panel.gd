@@ -3,6 +3,7 @@ extends RefCounted
 ## 地区事务与家族纪事。表格统一使用人物页已有的焦点、分页和二次确认。
 const Art := preload("res://scripts/atlas_art.gd")
 const BOOKS := {
+	"lore":["地方志",["风俗","技艺","信仰","兵种","建筑","人物","年表"],"查阅本地风俗和历代人物，研究技艺，招募兵士","book"],
 	"east":["波斯风云",["局势","施政","使者","纪事"],"衡量各地归属，修渠治学，派遣长途使者","banner"],
 	"memory":["亡者传奇",["传记","葬礼","疫年","藏书"],"委托写传、送别家人，赈济疫区","book"],
 	"service":["权力之路",["营地","委托","行省","家业"],"接手委托，在异乡求职，或委任行省官","throne"],
@@ -56,11 +57,14 @@ func rows(p: Person) -> Array:
 	var list: Array = BOOKS.get(key,["王朝纪事",["各地事务"]])
 	win.head=list[0]
 	win.labels=list[1]
-	if not cache.has(key):
-		cache[key]=Art.new().picture(key)
-	win.art=cache[key]
+	var region: String = w.atlas.sheets[ui.map.sheet].id if key == "lore" else ""
+	var painting := "%s_%s_%d" % [key,region,win.tab] if key == "lore" else key
+	if not cache.has(painting):
+		cache[painting]=Art.new().picture(key,region,int(win.tab))
+	win.art=cache[painting]
 	win.summary=""
 	match key:
+		"lore":return preload("res://scripts/regional_book.gd").new().rows(self)
 		"east":return east()
 		"memory":return memories()
 		"service":return offices()
@@ -82,6 +86,20 @@ func rows(p: Person) -> Array:
 		var info: Array=BOOKS[id]
 		result.append(link(info[0],info[3],info[2],id))
 	return result
+
+
+func _recruit_local(_events: Array, code: String) -> Dictionary:
+	return w.troops.recruit(h, code)
+
+
+func _focus_local(_events: Array, id: String, code: String) -> Dictionary:
+	return w.cultures.set_focus(h,id,code)
+
+
+func _show_local(_events: Array,id: String) -> Dictionary:
+	ui.close_window()
+	ui.show_person(id)
+	return {"ok":true,"text":""}
 
 
 func _east(_events: Array,key: String,target: String) -> Dictionary:

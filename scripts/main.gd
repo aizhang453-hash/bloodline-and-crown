@@ -151,7 +151,7 @@ func handle_events(events: Array) -> void:
 				if e.local != "" and entry.kind not in World.Chronicle.QUIET and world.me() != null and world.me().alive:
 					clock.paused = true
 					hud.show_popup({"kind":"story", "story":World.Chronicle.story(world, e)})
-				elif entry.kind != "settlement":
+				elif entry.kind != "settlement" and (e.local != "" or not entry.has("region") or entry.region == world.atlas.sheets[hud.map.sheet].id):
 					hud.notify("%s  %s" % [World.Chronicle.date_text(entry), entry.title])
 			"settlement":
 				hud.notify("诺斯人在%s建立了聚落，港口是%s" % [world.by_id[e.county].name, e.port])

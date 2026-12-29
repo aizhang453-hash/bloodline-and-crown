@@ -1,7 +1,7 @@
 268125 family 11
 179590 marriage 32
 176828 vassals 23
-269000 play 157
+269000 play 158
 261837 war 22
 89053 schemes 13
 80000 love 22
@@ -49,3 +49,4 @@
 10000 synod 5
 16000 merchants 5
 25000 detail_map 3
+47000 regional 6

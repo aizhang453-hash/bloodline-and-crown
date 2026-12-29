@@ -253,7 +253,8 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 		var rect: Array = s.rect
 		var county := {
 			"id": c.id, "name": c.name, "duchy": c.duchy, "holder": c.holder, "index": i + 1,
-			"seat": Vector2(s.seat[0], s.seat[1]), "center": Vector2(s.center[0], s.center[1]),
+			# 图集记录像素下标。取像素中心，避免缩放后落到岸边相邻的水面。
+			"seat": Vector2(floorf(s.seat[0]) + 0.5, floorf(s.seat[1]) + 0.5), "center": Vector2(s.center[0], s.center[1]),
 			"area_km2": int(s.area_km2), "rect": Rect2i(rect[0], rect[1], rect[2], rect[3]),
 			"neighbors": s.neighbors, "coastal": s.coastal,
 			"folk": "", "rite": "", "mood": Factions.MOOD_BASE, "mood_bonus": 0.0, "mood_until": 0, "relief_until": 0,
@@ -280,7 +281,7 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	for c in counties:
 		if c.folk == "":
 			c.folk = LOCAL_FOLK.get(c.holder, realms[c.holder].culture)
-		c.rite = Rites.default_rite(c.folk)
+		c.rite = Rites.LOCAL_RITES.get(c.id,Rites.default_rite(c.folk))
 	today = start_day
 	cultures.setup()
 	_setup_vassals(setup, data.get("vassals", []))

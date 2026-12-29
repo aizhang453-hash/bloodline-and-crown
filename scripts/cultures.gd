@@ -1,5 +1,6 @@
 class_name Cultures
 extends RefCounted
+const LocalLore := preload("res://scripts/local_lore.gd")
 ## 文化 (第 14 块 v1.10, 规矩 2026-12-26 列给用户, 照推荐的做; 阉割用户选「加了传统才能做」)。
 ## 照三代 1.21 (官方百科 Culture / Innovation / Traditions): 每种文化有精神、传统、祖源、语言; 发明按文化算, 不按国家;
 ## 文化首领挑一样专心学, 能花威望加传统; 两种文化有接纳度; 管家推广文化; 能改随都城的文化、合成新文化。
@@ -21,7 +22,7 @@ const ETHOS := {
 }
 
 ## 传统。likes 合哪几种精神 (不合的贵一半); only 只有这几种祖源能有; coast / hill 只给靠海、丘陵高山的地
-const TRADITIONS := {
+static var TRADITIONS := {
 	"witan": {"name": "贤人会议", "icon": "council", "likes": ["bureaucratic", "stoic"], "only": ["west_germanic", "goidelic", "brythonic"],
 		"desc": "议会里每个有实力的封臣, 威望涨得快 4%; 修士好感 +5", "mods": {"council_fame": 0.04, "clergy_liked": 5}},
 	"ting": {"name": "庭会", "icon": "council", "likes": ["bellicose", "bureaucratic"], "only": ["north_germanic"],
@@ -52,12 +53,12 @@ const TRADITIONS := {
 	"open": {"name": "不分族类", "icon": "rings", "likes": ["egalitarian", "communal"], "desc": "别的文化的人好感 +10, 接纳度涨得快一半", "mods": {"culture_liked": 10}},
 	"vendetta": {"name": "有仇必报", "icon": "torch", "likes": ["bellicose", "communal"], "desc": "平常的恐惧 +10, 暗杀、绑架成的机会 +5%", "mods": {"dread_base": 10, "hostile": 5}},
 	"strongholds": {"name": "守堡", "icon": "tower", "likes": ["stoic", "bureaucratic", "ceremonious"], "desc": "直辖领地的守军 +20%", "mods": {"garrison": 0.2}},
-}
+}.merged(LocalLore.traditions())
 
 const ERAS := [["部落时代", 476], ["中世纪早期", 843], ["中世纪盛期", 1050], ["中世纪晚期", 1200]]
 
 ## 发明。era 哪个时代; skill 首领靠哪样本事; unlock 哪几种区 (和里面的楼) 多一级: 早期到三级，盛期到四级，晚期到五级。year 为本作分期开放年份。
-const INVENTIONS := {
+static var INVENTIONS := {
 	"earthwork": {"era": 0, "name": "夯土围子", "skill": "stewardship", "desc": "守军 +15", "land": {"garrison": 15}},
 	"muster": {"era": 0, "name": "点兵", "skill": "martial", "desc": "兵 +5", "land": {"levy": 5}},
 	"pattern": {"era": 0, "name": "花纹钢剑", "skill": "martial", "desc": "兵的伤害 +1%", "mods": {"damage": 0.01}},
@@ -108,7 +109,7 @@ const INVENTIONS := {
 	"deep_mines": {"era": 3, "year": 1325, "name": "深井采矿", "skill": "learning", "desc": "铁、铅产出 +25%", "makes": {"iron": 0.25, "lead": 0.25}},
 	"bombards": {"era": 3, "year": 1370, "name": "火炮铸造", "skill": "learning", "desc": "可造攻城炮，专用于围城"},
 	"plate": {"era": 3, "year": 1400, "name": "全身板甲", "skill": "martial", "desc": "常备兵韧性 +10%", "mods": {"reg_tough": 0.1}},
-}
+}.merged(LocalLore.inventions())
 
 ## 867 年各族的样子 (照三代 867 年, 挑我们有的; 诺斯-盖尔人三代 950 年才有, 史料里 9 世纪就有)。missing 还不会的老本事, known 早期的已经会了, half 学到一半的
 const START := {
@@ -213,6 +214,17 @@ func setup() -> void:
 	for id in START:
 		if not START[id].has("later") and (not START[id].has("region") or START[id].region in w.atlas.ids):
 			all[id] = _fresh(id)
+			if LocalLore.LINES.has(id):
+				all[id].line=id
+				all[id].traditions.append("custom_"+id)
+				all[id].known.append(LocalLore.tech_id(id,0))
+				if START[id].has("region"):
+					var earlier:Dictionary={
+						"han":["coinage","chronicle","mangonel"],"yamato":["coinage","monks"],"sillan":["monks","chronicle"],
+						"bohai":["chronicle","battlement"],"khmer":["stonefort","monks"],"dali":["battlement","monks"],
+						"persian":["coinage","stars","mail"],"arabic":["coinage","stars","chronicle"],"tabari":["mail","battlement"],
+						"oghuz":["household"],"qarluq":["coinage"],"yenisei":["mail"],"kimek_folk":["horseshoe"],"shiwei_folk":["household"]}
+					all[id].known.append_array(earlier[id])
 	for c in w.counties:
 		if PICTS.has(c.id):
 			c.folk = "pictish"
@@ -233,7 +245,7 @@ static func _fresh(id: String) -> Dictionary:
 	var s: Dictionary = START[id]
 	var known := []
 	for i in INVENTIONS:
-		if INVENTIONS[i].era == 0 and not s.get("missing", []).has(i) and _allowed(INVENTIONS[i], s.heritage):
+		if INVENTIONS[i].era == 0 and not INVENTIONS[i].has("line") and not s.get("missing", []).has(i) and _allowed(INVENTIONS[i], s.heritage):
 			known.append(i)
 	known.append_array(s.get("known", []))
 	return {"name": s.name, "color": s.color, "ethos": s.ethos, "heritage": s.heritage, "language": s.language, "traditions": s.traditions.duplicate(), "known": known,
@@ -517,10 +529,14 @@ func era_count(id: String) -> int:
 	return x.known.filter(func(i: String) -> bool: return INVENTIONS[i].era == int(x.era)).size()
 
 
+func local_match(id:String,info:Dictionary) -> bool:
+	return not info.has("line") or all[id].get("line",id)==info.line
+
+
 func learnable(id: String) -> Array:
 	var year: int = GameDate.from_day(w.today)[0]
 	var x: Dictionary = all[id]
-	return INVENTIONS.keys().filter(func(i: String) -> bool: return INVENTIONS[i].era <= int(x.era) and year >= int(INVENTIONS[i].get("year", 0)) and not x.known.has(i) and _allowed(INVENTIONS[i], x.heritage))
+	return INVENTIONS.keys().filter(func(i: String) -> bool: return INVENTIONS[i].era <= int(x.era) and year >= int(INVENTIONS[i].get("year", 0)) and local_match(id,INVENTIONS[i]) and not x.known.has(i) and _allowed(INVENTIONS[i], x.heritage))
 
 
 ## 一样发明每月学多少 (%): {total, parts}
@@ -532,6 +548,9 @@ func learn_rate(id: String, inv: String, preview_focus := false) -> Dictionary:
 		var h := head_of(id)
 		var sk := h.skill(INVENTIONS[inv].skill, w.today) if h != null else 0
 		parts.append(["专心学 (%s%s %d)" % [h.name + "的" if h != null else "", Traits.track_name(INVENTIONS[inv].skill), sk], base * (1.0 + minf(FOCUS_MAX, FOCUS_BASE + 0.01 * sk))])
+		# 晚期的本土刊本和传习使新字表等仍能在游戏结束前完成。
+		if INVENTIONS[inv].has("line") and int(INVENTIONS[inv].year) >= 1400 and base > 0:
+			parts.append(["本地刊授", 0.5])
 	if x.spread.get("inv", "") == inv:
 		parts.append(["从%s传来" % all[x.spread.from].name, base * SPREAD * (1.0 + accepted(id, x.spread.from) / 100.0)])
 	if parts.is_empty():
@@ -546,6 +565,8 @@ func focus_problem(p: Person, id: String, inv: String) -> String:
 		return "要当文化首领 (%s的地最多的人)" % culture_name(id)
 	if not INVENTIONS.has(inv):
 		return "没有这项发明"
+	if not local_match(id,INVENTIONS[inv]):
+		return "这项技艺属于别的文化"
 	if all[id].known.has(inv):
 		return "已经会了"
 	if int(INVENTIONS[inv].get("year", 0)) > GameDate.from_day(w.today)[0]:
@@ -572,6 +593,8 @@ func _ai_focus(id: String) -> void:
 	var most := -1.0
 	for i in list:  # 学了一半的先学完, 不然随便挑
 		var v: float = float(all[id].progress.get(i, 0.0)) / 100.0 + rng.randf()
+		if INVENTIONS[i].has("line"):
+			v += 0.8
 		if v > most:
 			most = v
 			best = i

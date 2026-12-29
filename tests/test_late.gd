@@ -61,7 +61,7 @@ func test_time_gates_and_final_era() -> void:
 	w.today = GameDate.to_day(1500, 1, 1)
 	cu._learn(id, w.today, [])
 	eq(x.era, 3)
-	eq(cu.era_count(id), 13)
+	eq(cu.era_count(id), 14, "十三种通用晚期发明和一种地方技艺")
 
 
 func test_upgrade_and_draw_city() -> void:

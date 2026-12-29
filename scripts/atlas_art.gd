@@ -43,7 +43,9 @@ func skyline() -> void:
 		block(x,78,4,12,"453a2d")
 
 
-func picture(key: String) -> Texture2D:
+func picture(key: String, region := "", tab := 0) -> Texture2D:
+	if region != "":
+		key = {"west":"tour","orient":"orient","steppe":"steppe","persia":"east"}[region]
 	brush.seed=851
 	img.fill(Color("584838"))
 	match key:
@@ -173,4 +175,91 @@ func picture(key: String) -> Texture2D:
 				stroke(325+i*4,84,338+i*5,57,"737852",2)
 				disc(338+i*5,57,3,"a99072")
 		_: skyline()
+	if region != "":
+		_folio(region,tab)
 	return ImageTexture.create_from_image(img)
+
+
+
+
+## 地方志沿用各地的天际线。前景的灯盏、军旗和脚手架按所在页绘制。
+func _folio(region: String, tab: int) -> void:
+	var pigment: String = {"west":"815344", "persia":"42726a", "steppe":"485d7a", "orient":"863e37"}[region]
+	match tab:
+		1, 6:
+			# 卷轴、镇纸与墨线。沿用同一把尺，每开一卷描不同的河道。
+			block(0,55,390,35,"594031")
+			for y in [56,64,78,85]:
+				block(0,y,390,1,"886449")
+			for j in 5:
+				codex(9+j%2*5,83-j*10,pigment if j%2==0 else "735736")
+			for y in 49:
+				var edge := y/5
+				block(108-edge,y+37,167+2*edge,1,"d1b688" if y<45 else "846846")
+				if y > 1 and y < 43:
+					block(111-edge,y+37,161+2*edge,1,"d9c29a")
+			for x in [101,278]:
+				block(x+1,32,10,57,"694a30")
+				block(x,37,11,47,"a07b53")
+				block(x+2,37,7,46,"eddbac")
+				block(x+3,33,5,4,GOLD)
+			for j in 9:
+				for k in 5:
+					block(124+j*9,45+k*6,brush.randi_range(3,7),2,"715643" if k>0 else pigment)
+			for i in 52:
+				var y := 57 + int(5*sin(i*0.13)+6*cos(i*0.2))
+				block(210+i,y,2,2,"587370")
+				if i%15==9:
+					disc(211+i,y+2,3,pigment)
+					disc(211+i,y+2,1,"eed499")
+			quill(311,78)
+			lamp(84,52)
+		2:
+			for x in [45,315]:
+				block(x-16,82,63,7,"40342a")
+				for i in 4:
+					block(x-12+i*2,77-i*4,55-i*4,4,"a28259" if i%2==0 else "695540")
+				for i in 8:
+					block(x+i,56+i,32-2*i,1,"705139" if i%3==1 else "bd955c")
+				disc(x+16,51,7,"d0843b")
+				disc(x+17,53,4,"efd294")
+				for i in 13:
+					block(x+12+i/3,54-i,6-i/3,1,"e9ad4e")
+				for i in 24:
+					block(x+16+roundi(3*sin(i*0.29)),38-i,2,1,"c9bda6")
+		3:
+			for x in [23,315]:
+				for j in 4:
+					var u: int = x + j*13
+					var y: int = 13 + j%2*6
+					stroke(u,y,u+10,89,"382b20",3)
+					stroke(u+1,y,u+11,89,"b59462")
+					for i in 12:
+						block(u-i/4,y-11+i,1+i/2,1,"d2c7a8" if i<8 else "77786e")
+				flag(x+42,13,pigment)
+				for i in 3:
+					var u: int = x + i*19
+					disc(u,71,17,DARK)
+					disc(u,71,15,GOLD)
+					disc(u,71,13,pigment)
+					stroke(u,59,u,82,"d3b588",2)
+					disc(u,71,6,"5c5444")
+					disc(u-1,70,4,"c5b68f")
+					disc(u-2,69,2,"efe2bc")
+		4:
+			for x in [8,291]:
+				for i in 3:
+					var u: int = x+i*30
+					block(u,15,4,75,"583e30")
+					block(u,15,1,74,"b89c73")
+					for y in [25,50,75]:
+						block(u-5,y,39,3,"775b3d")
+						if i < 2:
+							stroke(u+4,y+1,u+30,y-22,"534537",2)
+				for i in 3:
+					block(x+67+i*2,73+5*i,24,4,"b58e5f")
+					disc(x+67+i*2,75+5*i,2,"e2c18b")
+		5:
+			for x in [16,337]:
+				flag(x,11,pigment)
+				steed(x+14,66,"9f704c",pigment)

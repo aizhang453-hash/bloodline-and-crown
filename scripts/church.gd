@@ -19,6 +19,45 @@ const PLACES := {
 	"stdavids": {"county": "dyfed", "name": "圣戴维", "faith": "christian"},
 	"rome": {"county": "", "name": "罗马", "faith": "christian"},
 	"york": {"county": "york", "name": "约克", "faith": "norse"},
+	"christian_lindisfarne":{"county":"lindisfarne","name":"林迪斯法恩修院","faith":"christian","year":867},
+	"christian_clonmacnoise":{"county":"clonmacnoise","name":"克朗马克诺伊斯","faith":"christian","year":867},
+	"christian_kells":{"county":"kells","name":"凯尔斯修院","faith":"christian","year":867},
+	"christian_dunkeld":{"county":"dunkeld","name":"邓凯尔德","faith":"christian","year":867},
+	"norse_iceland":{"county":"iceland","name":"法律岩","faith":"norse","year":930},
+	"islam_kufa":{"county":"kufa","name":"库法大寺","faith":"islam","year":867},
+	"islam_baghdad":{"county":"baghdad","name":"巴格达经学院","faith":"islam","year":1067},
+	"islam_samarra":{"county":"samarra","name":"萨迈拉大寺","faith":"islam","year":867},
+	"islam_tus":{"county":"tus","name":"图斯圣陵","faith":"islam","year":867},
+	"islam_bukhara":{"county":"bukhara","name":"布哈拉学舍","faith":"islam","year":867},
+	"mazda_yazd":{"county":"yazd","name":"亚兹德圣火","faith":"mazda","year":867},
+	"mazda_kerman":{"county":"kerman","name":"克尔曼火祠","faith":"mazda","year":867},
+	"christian_merv":{"county":"merv","name":"木鹿教团","faith":"christian","year":867},
+	"christian_suyab":{"county":"suyab","name":"碎叶教堂","faith":"christian","year":867},
+	"islam_yasi":{"county":"yasi","name":"亚萨维陵","faith":"islam","year":1397},
+	"islam_talas":{"county":"talas","name":"怛罗斯礼拜寺","faith":"islam","year":960},
+	"sky_orkhon":{"county":"orkhon","name":"鄂尔浑河谷","faith":"sky","year":867},
+	"sky_khentii":{"county":"khentii","name":"肯特圣山","faith":"sky","year":867},
+	"sky_yenisei":{"county":"yenisei","name":"叶尼塞河源","faith":"sky","year":867},
+	"sky_syr_bend":{"county":"syr_bend","name":"锡尔河祭场","faith":"sky","year":867},
+	"sky_ili":{"county":"ili","name":"伊犁河谷","faith":"sky","year":867},
+	"buddhist_changan":{"county":"changan","name":"大慈恩寺","faith":"buddhist","year":867},
+	"buddhist_luoyang":{"county":"luoyang","name":"龙门石窟","faith":"buddhist","year":867},
+	"buddhist_shazhou":{"county":"shazhou","name":"莫高窟","faith":"buddhist","year":867},
+	"buddhist_hangzhou":{"county":"hangzhou","name":"灵隐寺","faith":"buddhist","year":867},
+	"buddhist_heian":{"county":"heian","name":"东寺","faith":"buddhist","year":867},
+	"shrines_ise":{"county":"ise","name":"伊势神宫","faith":"shrines","year":867},
+	"shrines_izumo":{"county":"izumo","name":"出云大社","faith":"shrines","year":867},
+	"shrines_heian":{"county":"heian","name":"贺茂社","faith":"shrines","year":867},
+	"buddhist_seorabeol":{"county":"seorabeol","name":"佛国寺","faith":"buddhist","year":867},
+	"buddhist_sangju":{"county":"sangju","name":"山中禅院","faith":"buddhist","year":867},
+	"buddhist_sanggyeong":{"county":"sanggyeong","name":"龙泉佛寺","faith":"buddhist","year":867},
+	"buddhist_taihe":{"county":"taihe","name":"崇圣寺","faith":"buddhist","year":867},
+	"hindu_west_lake":{"county":"west_lake","name":"吴哥窟","faith":"hindu","year":1150},
+	"hindu_phnom_kulen":{"county":"phnom_kulen","name":"荔枝山神庙","faith":"hindu","year":867},
+	"hindu_harihara":{"county":"harihara","name":"罗洛士神庙","faith":"hindu","year":879},
+	"hindu_wat_phu":{"county":"wat_phu","name":"瓦普寺","faith":"hindu","year":1000},
+	"buddhist_harihara":{"county":"harihara","name":"庙城佛寺","faith":"buddhist","year":1181},
+	"buddhist_orkhon":{"county":"orkhon","name":"和林佛寺","faith":"buddhist","year":1254},
 }
 const SITE_PIETY := 1.0          # 占着圣地每月 (我们定的)
 const TRIP_YEARS := 5            # 照三代: 一个圣地五年去一次
@@ -48,7 +87,7 @@ func _init(p_world: World) -> void:
 
 
 func all_rites() -> Array:
-	return Rites.BASE.keys().filter(func(id: String) -> bool: return (Rites.faith_of(id)!="islam" or "persia" in w.atlas.ids) and (not Rites.BASE[id].has("region") or Rites.BASE[id].region in w.atlas.ids)) + list
+	return Rites.BASE.keys().filter(func(id: String) -> bool: return GameDate.from_day(w.today)[0]>=int(Rites.BASE[id].get("year",0)) and (Rites.faith_of(id)!="islam" or "persia" in w.atlas.ids) and (not Rites.BASE[id].has("region") or Rites.BASE[id].region in w.atlas.ids)) + list
 
 
 # ---- 信条、美德罪过 (教派的加上自己的) ----
@@ -307,10 +346,14 @@ func repent(p: Person, day: int, events: Array) -> Dictionary:
 # ---- 圣地、朝圣、大祭 ----
 
 ## 他占着的圣地 (自己的地, 国王算整个国家)
+func site_open(place:Dictionary) -> bool:
+	return (place.county=="" or w.by_id.has(place.county)) and GameDate.from_day(w.today)[0]>=int(place.get("year",0))
+
+
 func sites_of(p: Person) -> Array:
 	return PLACES.keys().filter(func(id: String) -> bool:
 		var pl: Dictionary = PLACES[id]
-		return pl.county != "" and pl.faith == p.faith() and w.by_id.has(pl.county) and (w.by_id[pl.county].lord == p.id or (p.realm != "" and w.by_id[pl.county].holder == p.realm)))
+		return pl.county != "" and pl.faith == p.faith() and site_open(pl) and w.by_id.has(pl.county) and (w.by_id[pl.county].lord == p.id or (p.realm != "" and w.by_id[pl.county].holder == p.realm)))
 
 
 static func trip(place: String) -> Dictionary:

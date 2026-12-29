@@ -3073,7 +3073,7 @@ func _culture_inventions(m: Person) -> Array:
 		rows.append(row)
 	for i in Cultures.INVENTIONS:
 		var tech: Dictionary = Cultures.INVENTIONS[i]
-		if (filter >= 0 and tech.era != filter) or list.has(i) or not Cultures._allowed(tech, x.heritage):
+		if (filter >= 0 and tech.era != filter) or list.has(i) or not cu.local_match(id,tech) or not Cultures._allowed(tech, x.heritage):
 			continue
 		if x.known.has(i):
 			continue

@@ -4,7 +4,10 @@ extends RefCounted
 ## 每个教派属于一个大宗教 (基督教、北欧旧神), 有五条教义、三条主信条。国王可以立新教派 (Faith.found), 改得太多是异端, 改到头是新信仰。
 ## 立出来的教派存在 made 里 (静态的, 因为人和地只记教派的 id); 每个世界自己有哪些在 Faith.list。
 
+const CENTRES := {"vaishnava":["west_lake","phnom_kulen"],"east_syriac":["merv","suyab"],"mazdayasna":["yazd","kerman"],"ismaili":["qazwin","tabas"],"hanafi":["talas","otrar","kulan","yasi"],"seon":["seorabeol","muju"],"vajra":["changan","heian","taihe"],"pure_land":["heian","naniwa","hangzhou"],"theravada":["harihara","sambor"],"chan":["shaozhou","hongzhou"],"zen_j":["heian","sagami","hakata"]}
+const LOCAL_RITES := {"merv":"east_syriac","suyab":"east_syriac","yazd":"mazdayasna","kerman":"mazdayasna","seorabeol":"seon","muju":"seon","changan":"vajra","heian":"vajra","taihe":"vajra","shaozhou":"chan","hongzhou":"chan"}
 const FAITHS := {
+	"mazda":{"name":"琐罗亚斯德教","virtues":["honest","generous","just"],"sins":["deceitful","greedy","arbitrary"],"hostile":-15},
 	"buddhist":{"name":"佛教","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-15},"shrines":{"name":"神祇信仰","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-15},"hindu":{"name":"印度教","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-15},
 	"sky":{"name":"长生天信仰","virtues":["brave","generous","just"],"sins":["craven","greedy","deceitful"],"hostile":-15},
 	"islam":{"name":"伊斯兰教","virtues":["just","generous","temperate"],"sins":["arbitrary","greedy","gluttonous"],"hostile":-25},
@@ -12,6 +15,17 @@ const FAITHS := {
 	"norse": {"name": "北欧旧神", "virtues": ["brave", "vengeful", "wrathful"], "sins": ["craven", "forgiving", "deceitful"], "hostile": -20},
 }
 const BASE := {
+	"vaishnava":{"name":"毗湿奴派","faith":"hindu","region":"orient","year":867,"color":"b79852","tenets":["communal","ancestors","legalism"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"east_syriac":{"name":"东方叙利亚礼","faith":"christian","region":"persia","year":867,"color":"748ba3","tenets":["communion","communal","asceticism"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"cause","bastard":"legit"}},
+	"mazdayasna":{"name":"祆教","faith":"mazda","region":"persia","year":867,"color":"ae8655","tenets":["ancestors","legalism","communal"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"ismaili":{"name":"伊斯玛仪派","faith":"islam","region":"persia","year":909,"color":"467668","tenets":["mendicant","legalism","asceticism"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"never"}},
+	"hanafi":{"name":"哈乃斐传统","faith":"islam","region":"steppe","year":960,"color":"6a9080","tenets":["legalism","mendicant","communal"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"never"}},
+	"seon":{"name":"禅门","faith":"buddhist","region":"orient","year":867,"color":"8c8170","tenets":["asceticism","mendicant","communal"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"vajra":{"name":"密教传承","faith":"buddhist","region":"orient","year":867,"color":"915d56","tenets":["asceticism","legalism","ancestors"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"pure_land":{"name":"净土信仰","faith":"buddhist","region":"orient","year":1053,"color":"8e805a","tenets":["communal","mendicant","pacifism"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"theravada":{"name":"上座部佛教","faith":"buddhist","region":"orient","year":1250,"color":"c89d62","tenets":["asceticism","pacifism","mendicant"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"chan":{"name":"禅宗","faith":"buddhist","region":"orient","year":867,"color":"a78c61","tenets":["asceticism","communal","mendicant"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
+	"zen_j":{"name":"禅院传统","faith":"buddhist","region":"orient","year":1191,"color":"898773","tenets":["asceticism","legalism","communal"],"doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"}},
 	"mahayana":{"name":"汉地大乘","faith":"buddhist","region":"orient","color":"ac8350","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["mendicant","asceticism","communal"]},"kami":{"name":"神佛习合","faith":"shrines","region":"orient","color":"994b49","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["ancestors","communal","isolation"]},"shaiva":{"name":"湿婆派","faith":"hindu","region":"orient","color":"b07240","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["asceticism","ancestors","legalism"]},
 	"tengri":{"name":"敬天礼","faith":"sky","region":"steppe","color":"597f94","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"legit"},"tenets":["ancestors","communal","unrelenting"]},
 	"sunni":{"name":"逊尼派","faith":"islam","color":"578672","doctrines":{"kin":"cousin","gender":"male","marriage":"mono","divorce":"free","bastard":"never"},"tenets":["legalism","communal","mendicant"]},
