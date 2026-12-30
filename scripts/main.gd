@@ -55,7 +55,7 @@ func _build(w: World, c: Clock) -> void:
 
 
 func _process(delta: float) -> void:
-	if hud.finder.visible:
+	if hud.finder.visible or hud.founder!=null:
 		return
 	if world.finished():
 		clock.paused = true
@@ -1257,7 +1257,7 @@ func _on_mode(mode: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if not k.pressed or k.echo or hud.finder.visible:
+	if not k.pressed or k.echo or hud.finder.visible or hud.founder!=null:
 		return
 	if k.keycode == KEY_F and k.ctrl_pressed:
 		hud.find_place()

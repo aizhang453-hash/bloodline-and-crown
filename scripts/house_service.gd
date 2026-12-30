@@ -3,15 +3,21 @@ extends RefCounted
 ## 家族庄园、委任官和冒险者的营地。官职有任期，只有真正获封的郡才能世袭。
 const YEAR:=GameDate.YEAR_DAYS
 const JOBS:=[["替商队带路","martial",20],["核对庄园账目","stewardship",25],["替两村调解","diplomacy",30]]
+const Company:=preload("res://scripts/camp_company.gd")
+const Patron:=preload("res://scripts/camp_patron.gd")
+var company:Company
+var patron:Patron
 const Studies := preload("res://scripts/service_studies.gd")
 var w: World
 var studies: Studies
-var s:={"camps":{},"seats":{},"houses":{},"merit":{},"retired":{},"wings":{},
+var s:={"books":{},"camps":{},"seats":{},"houses":{},"merit":{},"retired":{},"wings":{},
 		"classes":{},"diplomas":{},"petitions":{}}
 
 func _init(world: World) -> void:
 	w=world
 	studies=Studies.new(world)
+	company=Company.new(world)
+	patron=Patron.new(world)
 
 
 func camp(p: Person) -> Dictionary:
@@ -270,7 +276,8 @@ func depart(p: Person,to: String,which: int) -> Dictionary:
 	if not is_finite(ticks):
 		return Regencies.result(false,"道路不通")
 	var job:Array=JOBS[which]
-	a.job={"to":to,"kind":which,"arrival":w.today+ceili(ticks),"until":w.today+ceili(ticks)+job[2],"landed":false}
+	var arrival:=w.today+company.days(p,ticks)
+	a.job={"to":to,"kind":which,"arrival":arrival,"until":arrival+job[2],"landed":false}
 	return Regencies.result(true,"已接受委托")
 
 
@@ -306,6 +313,7 @@ func settle(p: Person,events: Array) -> Dictionary:
 		p.gold-=25
 		king.gold+=25
 		s.seats.erase(post(p))
+		company.settle(p,camp(p))
 		s.camps.erase(p.id)
 	return out
 
@@ -313,20 +321,37 @@ func settle(p: Person,events: Array) -> Dictionary:
 func daily(events: Array) -> void:
 	for id in s.camps.keys():
 		var p: Person=w.living.get(id)
+		var a:Dictionary=s.camps[id]
 		if p==null or w.is_landed(p):
+			patron.cancel(a,p,events)
+			if p!=null:
+				company.settle(p,a)
 			s.camps.erase(id)
 			continue
-		var a:Dictionary=s.camps[id]
 		var j:Dictionary=a.job
-		if j.is_empty() or w.today<j.arrival:
+		if j.is_empty():
+			continue
+		if j.kind==-2:
+			patron.day(a,p,events)
+			continue
+		if w.today<j.arrival:
 			continue
 		if not j.landed:
 			j.landed=true
 			w.activities.roam.visit(p,j.to,w.today,events)
 			a.at=j.to
+		if j.kind==-1:
+			a.job={}
+			if not j.get("back",false):
+				a.last="全营抵达"+w.by_id[a.at].name
+			if j.get("guest",false):
+				s.camps.erase(id)
+			if p.id==w.player:
+				events.append({"type":"ward_news","person":p.id,"text":"全营抵达"+w.by_id[a.at].name})
+			continue
 		if w.today>=j.until:
 			var task:Array=JOBS[int(j.kind)]
-			var fee:int=9+3*int(a.level)+p.skill(task[1],w.today)/2
+			var fee:int=9+3*int(a.level)+p.skill(task[1],w.today)/2+company.bonus(p,int(j.kind))
 			p.gold+=fee
 			p.prestige+=15
 			a.done+=1
@@ -402,6 +427,7 @@ func lose_camp(p:Person,events:Array) -> void:
 	var old:=camp(p)
 	if old.is_empty():
 		return
+	patron.cancel(old,p,events)
 	s.camps.erase(p.id)
 	if w.player!=p.id:
 		return
@@ -409,6 +435,9 @@ func lose_camp(p:Person,events:Array) -> void:
 	if q!=null and begin(q,old.at).ok:
 		camp(q).level=old.level
 		camp(q).done=old.done
+		for key in ["stores","crew","roles","forage"]:
+			if old.has(key):
+				camp(q)[key]=old[key]
 		if w.steppe.s.refuge.has(p.id):
 			w.steppe.s.refuge[q.id] = w.steppe.s.refuge[p.id]
 			w.steppe.s.refuge.erase(p.id)

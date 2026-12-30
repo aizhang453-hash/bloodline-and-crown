@@ -1,5 +1,8 @@
 {
   "sources": {
+    "ir_court_poem": "https://www.iranicaonline.org/articles/iran-ii2-islamic-period-page-2/",
+    "asser_life": "https://www.gutenberg.org/files/63384/63384-h/63384-h.htm",
+    "tang_chixin": "https://zh.wikisource.org/zh-hans/%E8%88%8A%E5%94%90%E6%9B%B8/%E5%8D%B719%E4%B8%8A",
     "ir_amr": "https://www.iranicaonline.org/articles/amr-b-1/",
     "ir_ismail": "https://www.iranicaonline.org/articles/esmail-b-ahmad-b-asad-samani/",
     "sea_zhou": "https://zh.wikisource.org/zh-hans/%E7%9C%9F%E8%87%98%E9%A2%A8%E5%9C%9F%E8%A8%98",
@@ -209,6 +212,8 @@
     "guest_1296_west_lake": {"name":"周达观","born":1266,"culture":"han","skill":"learning","traits":["patient","diligent","humble"],"rite":"mahayana"}
   },
   "events": [
+    {"id":"rh_868_zarang","region":"persia","date":[868],"approximate":true,"kind":"school","places":["zarang","herat"],"title":"听得懂的颂辞","fact":"据《锡斯坦史》记载，雅各布听不懂阿拉伯语颂诗，书记穆罕默德遂用波斯语作诗。","scene":"席间献诗的人退下了。主位上的人却问，若连赞的是什么都听不懂，这番颂扬又有何用？","ref":"ir_court_poem"},
+    {"id":"rh_870_yunzhou","region":"orient","date":[870],"kind":"charter","places":["yunzhou","changan"],"title":"云州的赐姓诏","fact":"咸通年间，朱邪赤心率沙陀骑兵参与平定庞勋之乱。《旧唐书》在咸通十一年记载朝廷赐他姓名李国昌。","scene":"近臣要以国姓笼络边将。军中仍认旧日旗号，家中长辈也担心从此忘了本姓。","ref":"tang_chixin"},
     {"id":"rh_868_shazhou","region":"orient","date":[868],"kind":"school","places":["shazhou"],"title":"经卷上的刻印日期","fact":"敦煌所藏的雕版金刚经题记载明咸通九年刊印，后来随藏经洞文书留存。","scene":"香客愿施纸墨，刻工则盼有一间不漏雨的屋子。","ref":"rh_c8"},
     {"id":"rh_870_samarra","region":"persia","date":[870],"kind":"succession","places":["samarra"],"title":"萨迈拉宫门","fact":"穆赫塔迪死后，穆阿台米德出任哈里发，军中将领影响着宫廷。","scene":"城门换了守将，军官请你确认旧有的俸禄。","ref":"rh_p4","person":"guest_870_samarra"},
     {"id":"rh_873_nishapur","region":"persia","date":[873],"kind":"march","places":["nishapur","zarang"],"title":"尼沙普尔易主","fact":"萨法尔家族的雅各布进入尼沙普尔，塔希尔家族在呼罗珊的统治告终。","scene":"城中行会担忧仓库被征用，要求保护。","ref":"rh_p1","person":"ruler_saffarid"},
@@ -219,6 +224,7 @@
     {"id":"rh_879_harihara","region":"orient","date":[879],"kind":"abbey","places":["harihara"],"title":"神牛寺落成","fact":"因陀罗跋摩一世在诃里诃罗洛耶奉建神牛寺，供奉先祖。","scene":"石匠把第一对守门神牛送到庙门前。","ref":"rh_a1.1"},
     {"id":"rh_879_zarang","region":"persia","date":[879],"kind":"pact","places":["zarang","samarra"],"title":"扎兰季的请任书","fact":"879 年，阿姆尔接掌萨法尔军队后，以承诺岁贡换取哈里发对多地总督职位的承认。","scene":"粮饷还要留给军士，能否再拨一笔岁贡，换一纸承认？","ref":"ir_amr"},
     {"id":"rh_881_changan","region":"orient","date":[881],"kind":"succession","places":["changan","chengdu"],"title":"蜀道上的车驾","fact":"黄巢军进入长安，唐僖宗一路入蜀，朝廷在成都接续政务。","scene":"蜀道上的官吏带来没有印信的文书，请求借住府衙。","ref":"rh_c12.1"},
+    {"id":"rh_885_chichester","region":"west","date":[885],"approximate":true,"kind":"school","places":["chichester","st_davids"],"title":"半年的讲席","fact":"威尔士学者阿塞尔记载，阿尔弗雷德起初希望他长留身边。顾及旧日修院，两人议定每年侍奉半年。","scene":"远道而来的学者惦念故乡。若能约好归期，留下讲书或许就不必与旧友告别。","ref":"asser_life"},
     {"id":"rh_885_baghdad","region":"persia","date":[885],"kind":"council","places":["baghdad","zarang"],"title":"巴格达的谴责","fact":"885 年，穆瓦法克在巴格达召集呼罗珊朝觐者，公开谴责阿姆尔。朝廷与萨法尔家族的关系破裂。","scene":"有人请在众人前宣读谴责，收回先前的任命。管库的官员提醒，岁贡也会随之断绝。","ref":"ir_amr"},
     {"id":"rh_885_bukhara","region":"persia","date":[885],"kind":"pact","places":["bukhara","nishapur"],"title":"河中另寻援手","fact":"九世纪八十年代，布哈拉的伊斯玛仪与争夺呼罗珊的拉菲结盟，河中的权力之争进一步激化。","scene":"驿使带来呼罗珊的消息。两家若能暂息边争，便可各自照料后方。","ref":"ir_ismail","approximate":true},
     {"id":"rh_888_zarang","region":"persia","date":[888],"kind":"pact","places":["zarang","samarra"],"title":"重议锡斯坦岁贡","fact":"约 888 至 889 年，阿拔斯朝廷受到西部压力，萨法尔的阿姆尔以贡赋换回部分地区的任命。","scene":"上次的敕书已经失效。若能再议岁贡，朝廷或许肯重新授任。","ref":"ir_amr","approximate":true},

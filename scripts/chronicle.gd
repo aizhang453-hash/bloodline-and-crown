@@ -34,6 +34,8 @@ var entries: Array = []
 var cursor := 0
 # 史料在 timeline，未发生的原因单独存放。只有发生的事才计入编年史。
 const STORIES := {
+	"camp":preload("res://scripts/history_camp.gd"),
+	"surname":preload("res://scripts/history_surname.gd"),
 	"persia": preload("res://scripts/history_persia.gd"),
 	"mandala": preload("res://scripts/history_mandala.gd"),
 	"japan": preload("res://scripts/history_japan.gd"),
@@ -43,6 +45,8 @@ const STORIES := {
 	"silk": preload("res://scripts/history_silk.gd"),
 }
 const EPISODES := {
+	"rh_868_zarang":"camp","rh_885_chichester":"camp",
+	"rh_870_yunzhou":"surname",
 	"rh_879_zarang":"persia", "rh_885_baghdad":"persia", "rh_885_bukhara":"persia", "rh_888_zarang":"persia", "rh_892_bukhara":"persia",
 	"rh_1296_west_lake":"mandala", "rh_1371_mekong_t":"mandala", "rh_1383_guangzhou":"mandala", "rh_1414_harihara":"mandala",
 	"jp_gate":"japan", "jp_wave":"japan", "jp_ako":"japan", "jp_east":"japan",
@@ -154,7 +158,7 @@ static func _episode_story(w: World, e: Dictionary) -> Dictionary:
 	for o in r.options:
 		options.append({"label":o.label, "gold":int(o.get("gold",0)), "tip":_describe.bind(o.tip), "do":respond.bind(o.key)})
 	var face: String = r.who if w.living.has(r.who) else w.by_id[r.county].lord
-	if r.has("decision_by") and w.living.has(r.decision_by) and r.route!="defend":
+	if r.has("decision_by") and w.living.has(r.decision_by) and r.get("route","")!="defend":
 		face = r.decision_by
 	var item: Dictionary = by_id[r.id]
 	var lines := [date_text(item) + "，" + w.by_id[r.county].name + "。"]

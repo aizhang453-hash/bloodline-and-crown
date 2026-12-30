@@ -49,8 +49,8 @@ func frontier() -> Array:
 
 
 func test_every_record_has_one_route_even_in_remote_courts() -> void:
-	eq(Book.by_id.size(),364)
-	eq(Book.EPISODES.size(),42)
+	eq(Book.by_id.size(),367)
+	eq(Book.EPISODES.size(),45)
 	eq(Routes.BY_ID.size(),322)
 	for r in w.realms:
 		var p:=w.ruler(r)
@@ -75,7 +75,7 @@ func test_every_record_has_one_route_even_in_remote_courts() -> void:
 		check(e.choice!="" and not e.get("pending",false),e.id)
 		check(e.options[0].key=="wait" and e.options.size()>=2,e.id)
 		check(w.people.has(e.decision_by),e.id)
-	eq(w.chronicle.entries.size()+w.chronicle.reports.size(),364)
+	eq(w.chronicle.entries.size()+w.chronicle.reports.size(),367)
 	eq(w.warfare.wars.size(),0)
 	check(acted.has("mutiny") and acted.has("voyage") and acted.has("academy"))
 	print("史事行动 ",acted,"  未成议 ",denied)

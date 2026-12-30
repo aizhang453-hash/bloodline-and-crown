@@ -44,6 +44,9 @@ func roster(p: Person) -> Dictionary:
 	for q in w.house_members(p.house):
 		if q.alive and (q.guardian == p.id or (w.me() == p and w.is_player_court(q))):
 			out.get_or_add(q.id, "族人")
+	if not w.service.camp(p).is_empty():
+		for q in w.service.company.members(p):
+			out.get_or_add(q.id,"营中同伴")
 	return out
 
 
@@ -72,6 +75,9 @@ func keeper(q: Person) -> Person:
 		return w.ruler(q.hostage_of)
 	if alone(q):
 		return q
+	var captain:=w.service.company.leader(q)
+	if captain!=null:
+		return captain
 	if q.court != "":
 		var owner := w.council.owner_of(q.court)
 		if owner != null and owner.alive:
@@ -133,6 +139,8 @@ func place(q: Person, field: Dictionary) -> String:
 		if village!="":
 			return village
 	var camp := w.service.camp(q)
+	if camp.is_empty() and not w.service.s.camps.is_empty():
+		camp=w.service.camp(keeper(q))
 	if not camp.is_empty() and not camp.job.is_empty() and not camp.job.landed:
 		return ""
 	return home(q)

@@ -89,6 +89,7 @@ const ABBEY_BUTTON := Rect2(624,172,110,42)
 const ROME_BUTTON := Rect2(740,172,105,42)
 const SHOP_BUTTON := Rect2(1310,172,188,42)
 const CAMP_BUTTON := Rect2(1076,172,220,42)
+const FOUNDER_BUTTON := Rect2(624,222,220,42)
 const RULES_BUTTON := Rect2(860, 172, 200, 42)        # 开局时横幅下面的「开局设置」
 const BIRTH := Rect2(560, 180, 800, 600)              # 孩子出生、起名的窗口 (比国王去世的高, 下面有写名字的框)
 const NAME_EDIT := Rect2(600, 676, 500, 50)           # 自己写名字的框
@@ -192,6 +193,8 @@ var _alert_key := ""
 var _vocation_spots:=[]
 var _shop_spot: Spot
 var _camp_spot: Spot
+var _founder_spot: Spot
+var founder: Control
 var _fuji_spot: Spot
 var _bitchu_spot: Spot
 var _ariwara_spot: Spot
@@ -715,6 +718,7 @@ func _sync_faces() -> void:
 	if _camp_spot:
 		_camp_spot.visible = player_id=="" and county>0
 		_shop_spot.visible = _camp_spot.visible
+		_founder_spot.visible = _camp_spot.visible
 		_fuji_spot.visible = _camp_spot.visible and world.orient.jp.province(world.county_at(county).id) and world.living.has("jp_yoshifusa")
 		_bitchu_spot.visible = _fuji_spot.visible and world.living.has("jp_yasunori")
 		_ariwara_spot.visible = _fuji_spot.visible and world.living.has("jp_yukihira")
@@ -981,6 +985,7 @@ func _make_spots() -> void:
 	_bitchu_spot=_spot(BITCHU_BUTTON,"从备中国司藤原保则开始",_start_province.bind("jp_yasunori"))
 	_ariwara_spot=_spot(ARIWARA_BUTTON,"从在原行平和弟弟业平开始",_start_province.bind("jp_yukihira"))
 	_shop_spot=_spot(SHOP_BUTTON,"在此开商号，参与市议会选举",_start_merchant)
+	_founder_spot=_spot(FOUNDER_BUTTON,"在此自建人物，设计相貌、家徽与家人",_start_founder)
 	_camp_spot=_spot(CAMP_BUTTON,"在选中的郡扎营，从委托起家",_start_camp)
 	var squares := [["生活重点", 12], ["信仰", 13], ["文化", 14]]
 	for i in 3:
@@ -2294,6 +2299,15 @@ func _start_merchant() -> void:
 		map.set_selected(0)
 		play_requested.emit(p.id)
 		_open_window("campaign",0,{"book":"merchant","detail":""})
+
+
+func _start_founder() -> void:
+	if founder!=null or county==0 or player_id!="" or not popup.is_empty() or not window.is_empty():
+		return
+	var panel:=preload("res://scripts/founder_panel.gd").new()
+	founder=panel
+	add_child(panel)
+	panel.open(self,world.county_at(county).id)
 
 
 func _start_camp() -> void:
@@ -5980,6 +5994,7 @@ class Root:
 		_wide_button(ABBEY_BUTTON,"当主教",false)
 		_wide_button(ROME_BUTTON,"当教皇",false)
 		if hud.county>0:
+			_wide_button(FOUNDER_BUTTON,"自建人物",true)
 			_wide_button(CAMP_BUTTON,"在这里当冒险者",false)
 			_wide_button(SHOP_BUTTON,"在这里当商人",false)
 

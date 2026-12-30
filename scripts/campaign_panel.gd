@@ -10,7 +10,7 @@ const BOOKS := {
 	"east":["波斯风云",["局势","施政","使者","纪事"],"查看局势推移，向朝廷请任或与诸家互保","banner"],
 	"health":["疫病与疾病",["疫区","家人","照护","行程","纪事","防疫","病录"],"查看疫情、家人和行程，安排医师或闭门暂避","herbs"],
 	"memory":["亡者传奇",["传记","葬礼","疫年","藏书"],"委托写传、送别家人，赈济疫区","book"],
-	"service":["权力之路",["营地","委托","行省","家业","进修","荐官"],"经营庄园、安排进修、参与荐官，或扎营求职","throne"],
+	"service":["权力之路",["营地","委托","行省","家业","进修","荐官","同伴","迁营","东家"],"扎营、结伴赴聘，经营庄园和荐官","throne"],
 	"tour":["漫游贵族",["见闻","远行","游记"],"登高望远，沿途访人问事，编写游记","book"],
 	"steppe":["草原可汗",["牧帐","转场","会盟","汗庭","议席","传位","贡约","争位","纪事"],"随季节转场，储草越冬，争取各部拥戴","banner"],
 	"crown":["加冕",["大典","见证","誓约","赴礼"],"请封臣见证加冕，三年后检验誓言","crown"],
@@ -122,6 +122,12 @@ func rows(p: Person) -> Array:
 		painting = "synod_" + scene
 		if not cache.has(painting):
 			cache[painting] = preload("res://scripts/synod_art.gd").new().make(scene)
+	elif key=="service" and int(win.tab) in [0,1,6,7,8] and not w.service.camp(h).is_empty():
+		var home:String=w.service.camp(h).at
+		var sheet:String=w.memory.plagues.sheet(w.by_id[home])
+		painting="camp_"+sheet
+		if not cache.has(painting):
+			cache[painting]=preload("res://scripts/camp_art.gd").new().make(sheet)
 	elif key == "service" and int(win.tab) in [3,4,5]:
 		var scene := HouseArt.setting(w,h,win)
 		painting = "service_"+str(scene)
@@ -392,36 +398,12 @@ func offices() -> Array:
 		rows.append(link("家族庄园","tower","扩建庄园，增加家族成员的任官评议","service",3))
 		rows.append(link("出门进修","book","本人和成年家人可赴各地求学，结交老师","service",4))
 		rows.append(link("荐官评议","decree","举荐本家人，查看各家人选的评议名次","service",5))
+		if h.realm!="":
+			rows.append(link("延请文士","quill","请行脚文士撰辞或入廷讲读","service",8))
 		rows.append(note("冒险者","banner","开局选择一郡，在上方选「在这里当冒险者」"))
 		return rows
-	if tab<=1:
-		win.summary="%s扎营    营地 %d 级    完成委托 %d 次"%[w.by_id[a.at].name,int(a.level),int(a.done)]
-		var job:Dictionary=a.job
-		if not job.is_empty():
-			rows.append(note(g.JOBS[int(job.kind)][0]+"    "+w.by_id[job.to].name,"banner",("办事中" if job.landed else "赶路中")+"    "+GameDate.text(int(job.until))+"结算"))
-			return rows
-		if tab==0:
-			if a.last!="":
-				rows.append(note("最近的差事","book",a.last))
-			rows.append(link("寻找委托","banner","按实际路线赶路，完成后在目的地安营","service",1))
-			rows.append(task("整修营地","tower","10 金币    每份委托收入增加 3 金币","已到顶级" if a.level>=3 else ("需要 10 金币" if h.gold<10 else ""),g.improve.bind(h)))
-			var why:String="先做一份委托" if a.done<1 else ("已在任上" if current!="" else ("此处已有官员" if s.seats.has(a.at) else ""))
-			rows.append(task("求任行省官","decree","任期三年，每年 3 金币，不世袭",why,g.service.bind(h)))
-			var c:=g.available(h)
-			var title:String="请求封地" if c.is_empty() else "请求获封"+c.name
-			rows.append(button(title,"crown","三次委托及 25 金币，须当地领主和平且有余地","条件不足" if c.is_empty() else "",_settle,true))
-		else:
-			var places: Array=w.by_id[a.at].neighbors.duplicate()
-			for ed in w.warfare._graph[a.at]:
-				if not places.has(ed[0]):
-					places.append(ed[0])
-			for index in places.size():
-				var dest:String=places[index]
-				var kind: int=(index+int(a.done))%g.JOBS.size()
-				var details: Array=g.JOBS[kind]
-				var days:=ceili(w.warfare.days_between(a.at,dest))+int(details[2])
-				var payment:int=9+3*int(a.level)+h.skill(details[1],w.today)/2
-				rows.append(task(details[0]+"    "+w.by_id[dest].name,"banner","预计 %d 天    约 %d 金币，威望 +15"%[days,payment],"",g.depart.bind(h,dest,kind)))
+	if tab<=1 or tab>=6:
+		return preload("res://scripts/camp_panel.gd").new(self).pages()
 	elif tab==2:
 		win.summary="行省官署    任期三年，到期重新委任"
 		if current!="":
@@ -648,7 +630,10 @@ func under_heaven() -> Array:
 				row.person=p
 				rows.append(row)
 		2:
+			if win.get("detail","")=="surname":
+				return preload("res://scripts/history_surname.gd").rows(self)
 			win.summary="各地施政    同一治所每年可办一次，花费 12 金币"
+			rows.append(link("朝廷赐姓","quill","长安天子可赐姓给异姓家主，地方领主或在任官员也能上请","orient",2,"surname"))
 			for at in g.SEATS:
 				var why:String="须持有"+w.by_id[at].name if not g.owns(h,at) else (GameDate.text(int(s.next[at]))+"可再办" if s.next.get(at,0)>w.today else "")
 				rows.append(task(g.SEATS[at]+"    "+g.PROJECTS[at][0],"quill",g.PROJECTS[at][1],why,g.build.bind(h,at)))

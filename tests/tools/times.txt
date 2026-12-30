@@ -107,6 +107,12 @@
 25000 detail_map 3
 47000 regional 6
 79000 history_actions 12
+22000 camp61 8
+51000 camp_panel61 5
+70000 patron61 12
+39000 founder60 8
+31000 founder_panel60 4
+29000 surname60 7
 104000 persia59 15
 26000 persia_panel59 3
 64000 mandala58 14
