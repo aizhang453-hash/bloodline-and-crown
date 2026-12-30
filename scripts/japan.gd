@@ -16,6 +16,10 @@ const Roots:=preload("res://scripts/japan_roots.gd")
 const Defiance:=preload("res://scripts/japan_defiance.gd")
 const Insei:=preload("res://scripts/japan_insei.gd")
 const Board:=preload("res://scripts/japan_board.gd")
+const Courts:=preload("res://scripts/japan_courts.gd")
+const Accord:=preload("res://scripts/japan_accord.gd")
+var dual:Courts
+var accord:Accord
 var board:Board
 var insei:Insei
 var roots:Roots
@@ -41,6 +45,8 @@ func _init(world: World) -> void:
 	kin=Kin.new(w)
 	insei=Insei.new(w)
 	board=Board.new(w)
+	dual=Courts.new(w)
+	accord=Accord.new(w)
 	roots=Roots.new(w)
 	defiance=Defiance.new(w)
 
@@ -160,7 +166,7 @@ func retained(p:Person) -> bool:
 	if s.is_empty():
 		return false
 	if p.court=="r:"+REALM:
-		return insei.prior(p) or p.house==KIN or p.id==s.civil or s.office.has(p.id) or houses.head(p.house)==p or d.get("careers",{}).has(p.id) or d.get("gentry",{}).values().has(p.id) or roots.station(p)!=""
+		return dual.retained(p) or insei.prior(p) or p.house==KIN or p.id==s.civil or s.office.has(p.id) or houses.head(p.house)==p or d.get("careers",{}).has(p.id) or d.get("gentry",{}).values().has(p.id) or roots.station(p)!=""
 	if p.court.begins_with("p:"):
 		var owner:Person=w.council.owner_of(p.court)
 		return owner!=null and p.id in s.houses.get(owner.house,{}).get("retainers",[])
@@ -178,6 +184,8 @@ func general() -> Person:
 func rank(p: Person) -> String:
 	if s.is_empty() or p==null or not p.alive or throne()==null or p==throne():
 		return ""
+	if dual.divided() and p==dual.rival():
+		return "行朝天皇"
 	if insei.prior(p):
 		return "上皇"
 	if p.id==s.bakufu.get("who",""):
@@ -221,6 +229,7 @@ func order(ev: Array, cb: Callable, args: Array) -> Dictionary:
 func on_death(dead: Person, heir: Person, ev: Array) -> void:
 	var former:bool=d.get("retired",{}).has(dead.id)
 	insei.death(dead,ev)
+	dual.succession(dead,ev)
 	if s.is_empty() or throne()==null:
 		return
 	if dead.id==s.civil:
@@ -254,6 +263,14 @@ func on_death(dead: Person, heir: Person, ev: Array) -> void:
 		change(-8,5)
 
 
+# 月初先结算政务，再走年表。当天已有史事时，只让对应的日常提议等到年表处理。
+func history_today(uid:String) -> bool:
+	if w.rules.timeline!="historical":
+		return false
+	var item:Dictionary=World.Chronicle.by_id[uid]
+	return w.today==int(item.at) and province(item.places[0]) and item.places.all(func(at):return w.by_id.has(at))
+
+
 func monthly(ev: Array) -> void:
 	if s.is_empty():
 		return
@@ -265,6 +282,7 @@ func monthly(ev: Array) -> void:
 	fiefs.monthly(ev)
 	defiance.monthly(ev)
 	insei.monthly(ev)
+	dual.monthly(ev)
 	if throne()==null:
 		if not s.bakufu.is_empty():
 			rule.close("朝廷失去平安京",ev)
@@ -285,4 +303,7 @@ func monthly(ev: Array) -> void:
 		kin.year(ev)
 		houses.year(ev)
 		rule.year(ev)
-		insei.year(ev)
+		if not history_today("rh_1086_heian"):
+			insei.year(ev)
+		if not history_today("jp_yoshino"):
+			dual.year(ev)

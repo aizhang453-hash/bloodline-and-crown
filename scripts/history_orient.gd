@@ -62,7 +62,7 @@ static func _petition(w: World, item: Dictionary, day: int, state: Dictionary) -
 	return {"active":true, "title":"盐户联名上书", "ruler_only":true, "who":_guest(w, item, c, day),
 			"result":"关中人心不稳，盐户聚在城门外" if unrest else "盐户托人递来减税的联名状",
 			"scene":"押运粮车的脚夫也在状上按了手印。京兆府请朝廷决定，先减免杂税，还是先查沿路关卡。",
-			"options":[_option("remit", "减免沿途杂税", "长安民心 +10。日后若需入蜀，商户愿为车驾筹粮", 10),
+			"options":[_option("remit", "减免沿途杂税", "长安民心 +10。直管市场可减一个百分点的市税，日后入蜀能省下筹粮费", 10),
 					_option("inspect", "派人巡查关卡", "长安掌控 +4，不调动军队")],
 			"ai":"remit" if unrest and ruler.gold >= 10 else "inspect"}
 
@@ -108,7 +108,7 @@ static func _court(w: World, state: Dictionary) -> Dictionary:
 			"scene":prior + "成都府腾出了官署。要在蜀中暂设行在，还是由各道就地理事？",
 			"options":[_option("refuge", "入蜀，在成都暂设行在", "成都掌控 +6，民心 +3。保留原有都城", cost),
 					_option("stay", "留在关中，各道就地理事", "不动用府库，不迁都")],
-			"ai":"stay"}
+			"ai":"refuge" if w.ruler(w.by_id.chengdu.holder).gold>=cost else "stay"}
 
 
 ## 既有的创伤和劫掠期限都写入存档。只据真实受创日期判断，民心低或繁荣差不算受袭。
@@ -219,6 +219,8 @@ static func choose(w: World, entry: Dictionary, key: String, p: Person, day: int
 			if key == "remit":
 				w.chronicle._apply(w, c, [0, 0, 10])
 				text = "减免盐户杂税，商户答应协助筹粮"
+				if w.trade.hubs.get(c.duchy,"")!="" and w.trade.toll_problem(p,c.duchy)=="" and w.trade.tolls[c.duchy]>0:
+					text+="，"+w.trade.set_toll(p,c.duchy,int(w.trade.tolls[c.duchy])-1).text
 			else:
 				w.chronicle._apply(w, c, [0, 4, 0])
 				text = "派人巡查长安沿途关卡"

@@ -84,6 +84,7 @@ func record(p:Person,q:Person,ev:Array) -> void:
 	j.s.emperor=q.id
 	w.regency.check(p,ev)
 	w.regency.check(q,ev)
+	j.dual.succession(p,ev)
 	change_reign(ev)
 
 

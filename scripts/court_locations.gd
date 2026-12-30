@@ -122,6 +122,8 @@ func place(q: Person, field: Dictionary) -> String:
 	for x in w.east.s.envoys:
 		if x.who == q.id:
 			return x.to if int(x.arrive) == w.today else ""
+	if w.orient!=null and w.orient.jp.dual.divided() and w.orient.jp.dual.rival()==q:
+		return w.orient.jp.dual.state().at
 	if w.orient!=null and w.orient.jp.d.get("terms",{}).has(q.id):
 		var duty:=w.orient.jp.tenure.stationed(q)
 		if duty!="":

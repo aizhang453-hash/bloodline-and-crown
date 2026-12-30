@@ -87,6 +87,13 @@ static func _moved(w: World,ruler: Person,p: Person) -> bool:
 
 ## 国王与封臣都按继承法和性别法排序，预览与实际交接共用。
 static func candidates_for(w: World, ruler: Person, law: String, day: int, gender := "male_only") -> Array:
+	var result:=ordinary(w,ruler,law,day,gender)
+	if ruler.realm=="heian_court" and w.orient!=null and w.orient.jp!=null:
+		w.orient.jp.accord.arrange(ruler,result)
+	return result
+
+
+static func ordinary(w: World, ruler: Person, law: String, day: int, gender := "male_only") -> Array:
 	var house: String = ruler.house
 	var pool: Array = w.house_members(house).filter(func(p: Person) -> bool:
 		return p.alive and p.id != ruler.id and house != "" and p.can_inherit() and not _moved(w,ruler,p))

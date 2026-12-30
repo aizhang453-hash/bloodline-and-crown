@@ -2,6 +2,7 @@ extends RefCounted
 const Japan:=preload("res://scripts/japan.gd")
 const Book:=preload("res://scripts/chronicle.gd")
 const Story:=preload("res://scripts/history_japan.gd")
+const CourtsPanel:=preload("res://scripts/japan_courts_panel.gd")
 const PalacePanel:=preload("res://scripts/japan_palace_panel.gd")
 var b:RefCounted
 var w:World
@@ -58,6 +59,8 @@ func pages() -> Array:
 		records()
 	elif k==null:
 		note("朝廷离京","book","平安京已失守，朝职和幕府暂时无法运作")
+	elif home and detail.get_slice(":",0) in ["courts","assembly","oaths","envoys","remove_seat","terms"]:
+		CourtsPanel.new(self).show(detail.get_slice(":",0),detail.get_slice(":",1))
 	elif home and detail.get_slice(":",0) in ["retire","palace","hire","sponsor","board","officer","petition","hear"]:
 		PalacePanel.new(self).show(detail.get_slice(":",0),detail.substr(detail.find(":")+1))
 	elif home and preload("res://scripts/japan_office_panel.gd").new(self).pages():
@@ -94,6 +97,7 @@ func court() -> void:
 		ext.pending()
 		ext.cadets()
 		PalacePanel.new(self).entry()
+		CourtsPanel.new(self).entry()
 		for t in j.d.terms.values():
 			if w.people[t.who].house==p.house:
 				ext.duty_link(t)

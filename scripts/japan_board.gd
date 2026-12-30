@@ -432,6 +432,8 @@ func monthly(ev:Array) -> void:
 			open_case(q,a.id,"remove","",ev)
 			return
 		for c in w.lands_of(q):
+			if c.id=="iyo" and j.history_today("jp_iyo"):
+				continue
 			if issue(q,"guard",c.id)=="" and q.prestige>=25 and (c.control<75 or q.has_trait("ambitious")):
 				open_case(q,a.id,"guard",c.id,ev)
 				return

@@ -79,7 +79,11 @@ func rows(p: Person) -> Array:
 	elif key=="japan":
 		var scene:=2 if win.tab in [3,4,5,6] else (1 if win.tab in [2,7] else 0)
 		var kind:String=win.get("detail","").get_slice(":",0)
-		if kind in ["retire","palace","hire","sponsor"]:
+		if kind=="terms" or (kind=="courts" and w.orient.jp.dual.state().get("phase","") in ["pact","peace","kept"]):
+			scene=9
+		elif kind in ["courts","assembly","oaths","envoys","remove_seat"]:
+			scene=8
+		elif kind in ["retire","palace","hire","sponsor"]:
 			scene=6
 		elif kind in ["board","officer","hear","petition"]:
 			scene=7
@@ -94,6 +98,10 @@ func rows(p: Person) -> Array:
 		painting="japan_"+str(scene)
 		if not cache.has(painting):
 			cache[painting]=preload("res://scripts/japan_art.gd").new().make(scene)
+	elif key=="orient" and int(win.tab)==4:
+		painting="mandala"
+		if not cache.has(painting):
+			cache[painting]=preload("res://scripts/mandala_art.gd").new().make()
 	elif key=="steppe":
 		var scene := 7 if win.tab in [3,7] else (int(win.tab) if win.tab in [4,5] else 0)
 		var snow: bool = w.steppe.season()==0 or w.steppe.s.halls.get(h.realm,{}).get("disaster",0)>w.today
@@ -625,7 +633,6 @@ func under_heaven() -> Array:
 	var rows:=[]
 	var ch:=g.owns(h,"changan")
 	var jp:=g.owns(h,"heian")
-	var kh:=g.owns(h,"harihara")
 	match int(win.tab):
 		0:
 			win.summary="%s    天命 %d / 100    %s"%[g.status(),s.authority,w.realm_name(s.mandate) if w.realms.has(s.mandate) else "待定"]
@@ -669,13 +676,7 @@ func under_heaven() -> Array:
 		5:
 			return ServicePanel.new(self).alumni()
 		4:
-			win.summary="吴哥庙城    影响 %d / 100    互市四年"%s.influence
-			rows.append(link("蓄水兴农","wheat","兴建蓄水池提高庙城影响，双方太平时各获 5 金币一年","orient",2))
-			for id in g.SEATS:
-				if id=="harihara":
-					continue
-				var why:String="须掌管吴哥庙城" if not kh else ("已通贡" if s.ports.get(id,0)>w.today else "")
-				rows.append(task("遣使至"+w.by_id[id].name,"banner","影响达 40 可派贡使，消耗 10。好感 +15，文化交流 +4",why,g.tributary.bind(h,id)))
+			return preload("res://scripts/mandala_panel.gd").new(self).rows()
 	return rows
 
 

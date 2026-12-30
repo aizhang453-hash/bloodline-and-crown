@@ -4,7 +4,9 @@
     "jp_wave": "https://www.kunaicho.go.jp/okotoba/02/koen/koen-h24az-mizuforum6th.html",
     "jp_ako": "https://www.historist.jp/word_j_a/entry/048875/",
     "jp_east": "https://www.historist.jp/word_j_ta/entry/035063/",
-    "jp_hogen": "https://www.historist.jp/word_j_ho/entry/037434/"
+    "jp_hogen": "https://www.historist.jp/word_j_ho/entry/037434/",
+    "jp_yoshino": "https://www.historist.jp/word_j_na/entry/035878/",
+    "jp_iyo": "https://collection.kyuhaku.jp/raikan/q/detail/B119-21"
   },
   "events": [
     {
@@ -83,6 +85,28 @@
       "fact": "1156 年，皇室与摄关家的争端演成京都的武装冲突，源、平两家各有成员卷入。",
       "scene": "天还未亮，两路使者在门前相遇。两份文书都要求你家派人守住宫门。",
       "ref": "jp_hogen"
+    },
+    {
+      "id": "jp_yoshino",
+      "region": "orient",
+      "date": [1336],
+      "kind": "council",
+      "places": ["yamato_p", "heian"],
+      "title": "吉野的朝廷",
+      "fact": "1336 年，后醍醐天皇前往吉野，否认让位于光明天皇，随行公卿在当地奉立南朝。",
+      "scene": "大和的寺院收到两份催粮文书。库中余粮只够供一队随行的家眷。",
+      "ref": "jp_yoshino"
+    },
+    {
+      "id": "jp_iyo",
+      "region": "orient",
+      "date": [1351, 12],
+      "kind": "charter",
+      "places": ["iyo"],
+      "title": "伊予守护之争",
+      "fact": "1351 年，足利尊氏将河野通盛出任伊予守护一事交给足利义诠裁决。足利直义也曾以守护职和领地争取河野家。",
+      "scene": "伊予的使者带回两封许诺守护职的信，落款却各不相同。",
+      "ref": "jp_iyo"
     }
   ]
 }

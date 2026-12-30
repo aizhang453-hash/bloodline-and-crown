@@ -53,7 +53,7 @@ static func _tuul(w: World, day: int, state: Dictionary) -> Dictionary:
 	var cause := "土拉河战事未息" if fighting else "土拉河战事刚过"
 	return {"active":true, "title":"土拉河的冬营", "result":line + cause + "，牧户请求接济",
 			"scene":"牧户赶着瘦弱的牲畜来到冬营，想从附近买一批干草。",
-			"options":[{"key":"hay", "label":"出钱买草", "tip":"花 6 金币，土拉河民心 +6", "gold":6},
+			"options":[{"key":"hay", "label":"出钱买草", "tip":"花 6 金币，土拉河民心 +6。本部牧群有余位时储草至多 20", "gold":6},
 				{"key":"reserve", "label":"保留冬储", "tip":"不动府库和牧群", "gold":0}],
 			"ai":"hay" if w.ruler(c.holder).gold >= 30 else "reserve"}
 
@@ -181,6 +181,9 @@ static func choose(w: World, entry: Dictionary, key: String, p: Person, _day: in
 			if key == "hay" and p.gold >= 6:
 				p.gold -= 6
 				w.chronicle._apply(w, c, [0, 0, 6])
+				var herd:=w.steppe.herd(c.holder,w.steppe.herds())
+				if not herd.is_empty() and p.realm==c.holder:
+					herd.hay=mini(40,int(herd.hay)+20)
 				return "为牧户购草越冬"
 		ASSEMBLY:
 			if p.id != entry.who or p.realm != c.holder or w.steppe.s.winner != "":

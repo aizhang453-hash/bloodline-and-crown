@@ -170,6 +170,14 @@ func handle_events(events: Array) -> void:
 				if hud.player_id==e.person and hold.get("id",-1)==e.id and hold.get("stage","")=="march":
 					clock.paused=true
 					hud.show_popup({"kind":"info","icon":"banner","title":world.by_id[e.at].name+"追讨军在途","lines":[e.text,"到武家与朝廷查看双方兵力，可动员乡兵或交还税簿。"]})
+			"mandala_reply":
+				if hud.player_id==e.person and world.orient.s.missions.letters.has(str(e.id)):
+					clock.paused=true
+					hud.refresh_campaign()
+					var m:Dictionary=world.orient.s.missions.letters[str(e.id)]
+					hud.show_popup({"kind":"ask","icon":"quill","title":"南方使者抵达",
+						"lines":[e.text+"。","请在 "+GameDate.text(m.due)+" 前答复。","稍后可在「王朝纪事」的「天下」页打开「贡使」。"],
+						"yes":"查看国书","no":"稍后答复","on_yes":_open_letter.bind(int(e.id))})
 			"jp_request":
 				if hud.player_id==e.person:
 					clock.paused=true
@@ -220,7 +228,7 @@ func handle_events(events: Array) -> void:
 				hud.refresh_frontier()
 			"chronicle":
 				var entry: Dictionary = World.Chronicle.by_id[e.entry.id]
-				if e.local != "" and entry.kind not in World.Chronicle.QUIET and world.me() != null and world.me().alive:
+				if e.local != "" and (entry.kind not in World.Chronicle.QUIET or e.entry.get("pending",false)) and world.me() != null and world.me().alive:
 					clock.paused = true
 					hud.show_popup({"kind":"story", "story":World.Chronicle.story(world, e)})
 				elif entry.kind != "settlement" and (e.local != "" or not entry.has("region") or entry.region == world.atlas.sheets[hud.map.sheet].id):
@@ -373,6 +381,12 @@ func handle_events(events: Array) -> void:
 
 
 ## 打仗的事 (第 6 块): 跟你有关的弹窗或者写消息, 别国国王之间的大事写消息。返回地图要不要重新上色
+func _open_letter(id:int) -> void:
+	var m:Dictionary=world.orient.s.missions.letters.get(str(id),{})
+	if m.get("to","")==hud.player_id and m.get("stage","")=="answer":
+		hud._open_window("campaign",4,{"book":"orient","detail":"reply:"+str(id)})
+
+
 func _show_trade_call(e: Dictionary) -> void:
 	if hud.me()==null or hud.me().house!=e.house or world.merchants.shop(hud.me()).is_empty():
 		return

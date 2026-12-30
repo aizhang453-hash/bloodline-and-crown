@@ -1248,7 +1248,7 @@ func _occupy(c: Dictionary, by: String, day: int, events: Array) -> void:
 	c.occupier = "" if liberated else by
 	if not liberated:
 		var war := war_between(by, real)
-		var sheltered_here := w.chronicle.sheltered(war, c.id)
+		var sheltered_here := w.chronicle.sheltered(war, c.id, day, c.holder)
 		var before: float = c.prosper
 		w.land.sacked(c, day, sheltered_here)
 		if w.rules.timeline == "historical":
@@ -1958,7 +1958,7 @@ func _history_wars(day: int, events: Array) -> void:
 			continue
 		var att := w.ruler(hw.attacker)
 		var def := w.ruler(hw.defender)
-		if day > w.start_day and (att.id == w.player or w.frontier.partners(att.realm, def.realm)):
+		if day > w.start_day and (att.id == w.player or w.frontier.partners(att.realm, def.realm) or truce_until(att.realm,def.realm)>day):
 			continue
 		if hostile(att.id, def.id) or not att.alive or not def.alive:
 			continue

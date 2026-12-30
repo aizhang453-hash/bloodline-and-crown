@@ -82,6 +82,10 @@ func requirements(p:Person,kind:String,at:String) -> String:
 	var s:=j.s
 	if not NAMES.has(kind) or not j.able(p) or j.insei.prior(p) or p==j.throne() or (kind!="province" and not j.houses.eligible(p)):
 		return "须由能亲自出面的臣属家主提出"
+	if j.dual.opened() and p==j.dual.rival():
+		return "已受拥立，不能兼领朝职"
+	if j.dual.divided() and (j.dual.side_of(p.house)=="hill" or (kind=="province" and j.dual.blocks(at))):
+		return "行朝一方暂不接受京都的新任命"
 	var a:=j.houses.record(p)
 	if kind in ["civil","province"] and j.defiance.in_charge(p):
 		return "须先交还国府或取得追认"
@@ -430,7 +434,8 @@ func year(ev:Array) -> void:
 				if q!=null and q!=g and q.id!=w.player and not w.lands_of(q).is_empty():
 					if post(g,q.id,w.lands_of(q)[0].id,"guard" if b.posts.size()%2==0 else "steward",ev).ok:
 						break
-	if k.id!=w.player and s.right>=70 and s.unrest>40:
+	var crisis:bool=j.general()!=null and (s.bakufu.order<40 or s.bakufu.weak>0) and j.secure("heian") and j.history_today("rh_1333_sagami")
+	if not crisis and k.id!=w.player and s.right>=70 and s.unrest>40:
 		restoration(k,"reclaim" if not s.bakufu.is_empty() else "dismiss",ev)
 	if not s.petitions.is_empty():
 		return
@@ -462,6 +467,8 @@ func year(ev:Array) -> void:
 				high=score
 				kind=choice
 				at=seat
+	if kind=="found" and (j.history_today("rh_1192_sagami") or j.history_today("rh_1338_heian")):
+		return
 	if best!=null:
 		request(best,best.id,kind,at,ev)
 

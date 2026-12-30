@@ -4,6 +4,8 @@ extends RefCounted
 const END := 1454 * GameDate.YEAR_DAYS - 1
 const FILE := "res://data/chronicle.json"
 const QUIET := ["abbey", "school", "trade", "fort", "settlement", "opening"]
+const Actions := preload("res://scripts/history_actions.gd")
+const Routes := preload("res://scripts/history_routes.gd")
 const HOSTS := {"cnut": 1700, "hardrada": 1500, "norman": 2100}
 # 一条记事下几个地方各自受影响。繁荣、掌控、民心、领主威望。
 const EFFECTS := {
@@ -32,6 +34,7 @@ var entries: Array = []
 var cursor := 0
 # 史料在 timeline，未发生的原因单独存放。只有发生的事才计入编年史。
 const STORIES := {
+	"mandala": preload("res://scripts/history_mandala.gd"),
 	"japan": preload("res://scripts/history_japan.gd"),
 	"england": preload("res://scripts/history_england.gd"),
 	"orient": preload("res://scripts/history_orient.gd"),
@@ -39,8 +42,9 @@ const STORIES := {
 	"silk": preload("res://scripts/history_silk.gd"),
 }
 const EPISODES := {
+	"rh_1296_west_lake":"mandala", "rh_1371_mekong_t":"mandala", "rh_1383_guangzhou":"mandala", "rh_1414_harihara":"mandala",
 	"jp_gate":"japan", "jp_wave":"japan", "jp_ako":"japan", "jp_east":"japan",
-	"jp_hogen":"japan", "rh_1086_heian":"japan", "rh_1167_heian":"japan", "rh_1185_nagato":"japan",
+	"jp_hogen":"japan", "jp_yoshino":"japan", "jp_iyo":"japan", "rh_1086_heian":"japan", "rh_1167_heian":"japan", "rh_1185_nagato":"japan",
 	"rh_1192_sagami":"japan", "rh_1221_sagami":"japan", "rh_1232_sagami":"japan", "rh_1333_sagami":"japan",
 	"rh_1338_heian":"japan", "rh_1392_heian":"japan", "rh_1449_heian":"japan",
 	"vacancy":"england", "hardrada":"england", "norman":"england", "hastings":"england",
@@ -60,15 +64,19 @@ func history_save() -> Dictionary:
 
 
 func _index_record(e: Dictionary) -> void:
-	if e.id in ["hardrada","norman"] and int(e.war) >= 0 and e.peace == "":
-		_fronts[int(e.war)] = e
+	if (e.id in ["hardrada","norman"] or e.get("route","") in ["defend","garrison","levy","refuge"]) and int(e.war) >= 0 and e.peace == "":
+		if not _fronts.has(int(e.war)):
+			_fronts[int(e.war)]=[]
+		_fronts[int(e.war)].append(e)
 
 
 func _eligible(w: World, e: Dictionary, p: Person) -> bool:
 	if p == null or not p.alive or not w.by_id.has(e.county):
 		return false
+	if e.has("decision_by"):
+		return p.id == e.decision_by and w.rules.timeline == "historical"
 	if e.get("japan",false):
-		return w.orient.jp.local(p) and w.orient.jp.province(e.county)
+		return e.get("jp_actor", p.id) == p.id and w.orient.jp.local(p) and w.orient.jp.province(e.county)
 	var c: Dictionary = w.by_id[e.county]
 	return w.realms.has(c.holder) and (w.ruler(c.holder) == p or (not e.get("ruler_only", false) and c.lord == p.id))
 
@@ -80,7 +88,10 @@ func _dispatch(w: World, e: Dictionary, day: int, events: Array) -> void:
 			local = e.county
 			e.pending = true
 		else:
-			var k := w.ruler(w.by_id[e.county].holder)
+			# 拥立、让位、奏请等由当事人决定。旁观者不替当地家主或天皇作答。
+			var k: Person = w.ruler(w.by_id[e.county].holder)
+			if e.has("decision_by") or e.has("jp_actor"):
+				k = w.living.get(e.get("decision_by", e.get("jp_actor","")))
 			var ctx := {"entry":e, "w":w, "county":e.county, "day":day, "me":k, "events":events}
 			var preferred: String = e.get("ai", "")
 			if preferred != "":
@@ -118,10 +129,14 @@ func _decide(ctx: Dictionary, key: String) -> String:
 	for opt in e.options:
 		if opt.key != key or (float(opt.get("gold",0)) > 0.0 and p.gold < float(opt.gold)):
 			continue
-		var group: String = EPISODES[e.id]
-		var result: String = STORIES[group].choose(w,e,key,p,ctx.day,ctx.events,threads[group])
+		var result: String
+		if e.has("route"):
+			result = Actions.choose(w,e,key,p,ctx.events)
+		else:
+			var group: String = EPISODES[e.id]
+			result = STORIES[group].choose(w,e,key,p,ctx.day,ctx.events,threads[group])
 		if result != "":
-			e.choice = result if result.begins_with(p.name) else p.name + "决定" + result
+			e.choice = result if e.has("route") or result.begins_with(p.name) else p.name + "决定" + result
 			e.erase("pending")
 		return result
 	return ""
@@ -137,6 +152,8 @@ static func _episode_story(w: World, e: Dictionary) -> Dictionary:
 	for o in r.options:
 		options.append({"label":o.label, "gold":int(o.get("gold",0)), "tip":_describe.bind(o.tip), "do":respond.bind(o.key)})
 	var face: String = r.who if w.living.has(r.who) else w.by_id[r.county].lord
+	if r.has("decision_by") and w.living.has(r.decision_by) and r.route!="defend":
+		face = r.decision_by
 	var item: Dictionary = by_id[r.id]
 	var lines := [date_text(item) + "，" + w.by_id[r.county].name + "。"]
 	var status: String = r.result
@@ -152,22 +169,24 @@ static func _episode_story(w: World, e: Dictionary) -> Dictionary:
 ## 仅在打完仗或攻下城时留下一笔，不做每日全图扫描。
 func battle(w: World, ev: Dictionary) -> void:
 	traces[ev.loc] = {"kind":"battle", "day":ev.day, "winner":ev.winner, "loser":ev.loser}
-	var r: Dictionary = _fronts.get(int(ev.war), {})
-	if r.is_empty() or not w.people.has(ev.winner):
+	if not w.people.has(ev.winner):
 		return
-	r.field = ev.loc
-	r.battle = "%s在%s获胜，双方损失 %d 人。" % [w.people[ev.winner].name, w.by_id[ev.loc].name, ev.lost_w + ev.lost_l]
+	for r in _fronts.get(int(ev.war), []):
+		r.field = ev.loc
+		r.battle = "%s在%s获胜，双方损失 %d 人。" % [w.people[ev.winner].name, w.by_id[ev.loc].name, ev.lost_w + ev.lost_l]
 
 
-func sheltered(war: Dictionary, county: String) -> bool:
-	var r: Dictionary = _fronts.get(int(war.get("id",-1)), {})
-	return r.get("shelter",false) and r.county == county
+func sheltered(war: Dictionary, county: String, day := 0, realm := "") -> bool:
+	for r in _fronts.get(int(war.get("id",-1)), []):
+		if r.get("shelter",false) and r.county == county:
+			return true
+	var watch: Dictionary=threads.get("watch",{}).get(county,{})
+	return day>0 and watch.get("owner","")==realm and int(watch.get("until",0))>day
 
 
 func siege(w: World, war: Dictionary, c: Dictionary, by: String, previous: String, day: int, lost: float, sheltered_here: bool) -> void:
 	traces[c.id] = {"kind":"siege", "day":day, "winner":by, "loser":previous}
-	var r: Dictionary = _fronts.get(int(war.get("id",-1)), {})
-	if not r.is_empty():
+	for r in _fronts.get(int(war.get("id",-1)), []):
 		var note := "疏散使聚落损失减半。" if sheltered_here else ""
 		r.siege = "%s攻下%s，繁荣下降 %.1f。%s" % [w.people[by].name, c.name, lost, note]
 
@@ -242,6 +261,8 @@ func resume_pending(w: World, events: Array) -> void:
 func on_day(w: World, day: int, events: Array) -> void:
 	if w.rules.timeline != "historical" and w.rules.wars != "on":
 		return
+	if w.rules.timeline == "historical" and threads.has("orders"):
+		Actions.tick(w,day,events)
 	if not _pending.is_empty():
 		resume_pending(w, events)
 	while cursor < timeline.size() and timeline[cursor].at <= day:
@@ -313,12 +334,34 @@ func _apply(w: World, c: Dictionary, gain: Array) -> void:
 func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 	var local: Dictionary = w.by_id[item.places[0]]
 	var actor := _actor(w, item, local, day)
+	var route: String = Routes.BY_ID[item.id]
+	if route not in ["founding", "epidemic"]:
+		var e := {"id":item.id, "who":actor.id if actor != null else "", "realm":w.realm_name(local.holder),
+			"county":local.id, "day":day, "title":item.title, "scene":item.scene, "result":"", "choice":"",
+			"active":true, "options":[], "route":route, "war":-1, "peace":""}
+		if route == "defend" and w.rules.wars == "on":
+			_conflict(w,item,actor,day,e,events)
+		if item.id=="sheep":
+			# 宣读牧场旧例先缓和争端，是否修改契约仍要另议。
+			_apply(w,local,[0,0,2,0])
+		if item.kind == "famine":
+			for place in item.places:
+				_apply(w,w.by_id[place],EFFECTS.famine)
+		if item.has("region") and local.occupier=="" and item.kind in ["school","trade","abbey","fort"]:
+			e.study = _workshop(w, local.folk, day, events, e.route)
+		Actions.prepare(w,item,e)
+		if e.get("study","") != "":
+			e.result += e.study
+		entries.append(e)
+		_index_record(e)
+		_dispatch(w,e,day,events)
+		return
 	var affected := {}
 	var mine: Dictionary = {}
 	var me := w.me()
 	var rid := w.realm_of_person(me) if me != null and me.alive else ""
-	var report_only: bool = item.kind in ["march", "landing"] and w.rules.wars != "on"
-	var gain: Array = [0, 0, 0, 0] if report_only else EFFECTS[item.kind]
+	var gain: Array = EFFECTS[item.kind]
+	var relief := []
 	for id in item.places:
 		var c: Dictionary = w.by_id[id]
 		if c.holder == rid and (mine.is_empty() or c.lord == w.player):
@@ -328,25 +371,23 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 		if item.kind=="plague":
 			var name := "黑死病" if String(item.id).begins_with("black_death") else "大疫"
 			w.memory.strike(id,3 if name == "黑死病" else 2,true,name,true,day)
+			var k := w.ruler(c.holder)
+			if c.holder != rid and k.id != w.player and w.memory.relief(k,c.id).ok:
+				relief.append(k.name+"在"+c.name+"开仓赈济")
 		if affected.has(c.lord):
 			continue
 		affected[c.lord] = true
 		var lord: Person = w.people[c.lord]
 		lord.prestige += gain[3]
-		match item.kind:
-			"abbey": lord.piety += 12.0
-			"tribute": lord.gold -= minf(6.0, maxf(0.0, lord.gold))
-			"famine":
-				lord.conditions.append({"text":item.title, "health":-0.5, "until":day + 365})
+
 	var record := {"id":item.id, "who":actor.id if actor != null else "", "realm":w.realm_name(local.holder),
 			"result":_effect_text(item.kind, gain), "choice":"", "war":-1, "peace":""}
-	if item.has("region") and item.kind in ["school","trade","abbey","fort"]:
-		record.result += _workshop(w, local.folk, day, events)
+	if not relief.is_empty():
+		record.choice = "，".join(relief)
+		if not mine.is_empty():
+			record.result += "，" + record.choice
+			record.choice = ""
 	entries.append(record)
-	if report_only:
-		record.result = "边地传来军情，守军戒备"
-	elif w.rules.wars == "on":
-		_conflict(w, item, actor, day, record, events)
 	if item.kind != "opening":
 		if not mine.is_empty() and item.kind not in QUIET:
 			record.pending = true
@@ -355,8 +396,8 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 		events.append({"type":"chronicle", "day":day, "entry":record, "local":mine.get("id","")})
 
 
-## 只有当地已可学的技艺能受益。优先资助选中的项目，其他情况先补早期缺项。
-func _workshop(w: World, folk: String, day: int, events: Array) -> String:
+## 查本地传授的内容与这次事件是否相符。只给本来就快完成的旧课题保留收尾机会。
+func _workshop(w: World, folk: String, day: int, events: Array, route := "") -> String:
 	var cu := w.cultures
 	if not cu.all.has(folk):
 		return ""
@@ -364,7 +405,14 @@ func _workshop(w: World, folk: String, day: int, events: Array) -> String:
 	var eligible := cu.learnable(folk).filter(func(i: String) -> bool: return Cultures.INVENTIONS[i].has("line"))
 	if eligible.is_empty():
 		return ""
-	var inv: String = x.focus if x.focus in eligible else eligible[0]
+	var inv:=Actions.Works.subject(eligible,route,x.focus)
+	if inv=="" and route in ["press","academy","books","science","language"]:
+		for tech in eligible:
+			if float(x.progress.get(tech,0.0))>=88.0:
+				inv=tech
+				break
+	if inv=="":
+		return ""
 	var name: String = Cultures.INVENTIONS[inv].name
 	var latest := float(x.progress.get(inv, 0.0)) + 12.0
 	if latest >= 100.0:
@@ -402,13 +450,13 @@ func _conflict(w: World, item: Dictionary, actor: Person, day: int, record: Dict
 		var other: Dictionary = w.by_id[item.places[1]]
 		var attacker := w.ruler(other.holder)
 		if attacker == defender:
-			record.result = "两地同属一国，地方领主争执，掌控下降"
+			record.result = "两地同属一国，没有交战"
 			return
 		if attacker.id == w.player:
 			record.result = "边关告急，出兵由你定夺"
 			return
-		if w.frontier.partners(attacker.realm, defender.realm):
-			record.result = "两国仍守划界和约"
+		if w.frontier.partners(attacker.realm, defender.realm) or w.warfare.truce_until(attacker.realm,defender.realm)>day:
+			record.result = "两国仍在停战期内"
 			return
 		if w.warfare.friendly(attacker.id, defender.id) or w.warfare.hostile(attacker.id, defender.id) or attacker.prisoner_of != "":
 			record.result = "双方受战局牵制，边境动荡"

@@ -19,7 +19,7 @@ static func evaluate(w: World, item: Dictionary, day: int, events: Array, _state
 			"result":"%s仍然在位，王位归属未变。" % k.name,
 			"options":[{"key":"hear", "label":"准他陈情", "tip":"索位者获得一项弱宣称，对你的好感上升 10。", "gold":0},
 				{"key":"house", "label":"只留他做客", "tip":"他暂住宫廷，不授予宣称。", "gold":0}],
-			"ai":"house"}
+			"ai":"hear" if w.heir(c.holder,day)==null or k.opinion_of(actor).total>=20 else "house"}
 	if c.occupier != "":
 		return {"active":false, "result":"%s已被占领，守军未能接防。" % c.name}
 	var army := _invasion(w, actor, c, k, item, day, events)

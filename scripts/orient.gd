@@ -1,6 +1,8 @@
 class_name EasternCourts
 extends RefCounted
 const Japan := preload("res://scripts/japan.gd")
+const Mandala:=preload("res://scripts/mandala.gd")
+var sea:Mandala
 var jp:Japan
 var w:World
 var central_count := 0
@@ -14,12 +16,14 @@ const PROJECTS:={
 	"taihe":["守护山道","洱海、滇池各郡掌控 +10",["taihe","shanchan","yongchang","yinsheng"]],
 	"harihara":["营建蓄水池","洞里萨周边繁荣 +3，庙城影响 +12",["harihara","west_lake","sambor"]],
 	"sanggyeong":["开设驿站","四府掌控 +10，取得 25 威望",["sanggyeong","seogyeong","donggyeong","namgyeong"]]}
-var s:={"mandate":"tang","authority":62,"annual":-1,"scores":{},"next":{},"works":{},"favor":{},"regent":{},"influence":30,"court":40,"ports":{},"news":[],"cohorts":{},"disciples":{},"named":"","deeds":{}}
+var s:={"missions":{"letters":{},"serial":0,"markets":{},"pacts":{},"seals":{},"log":[],"next":{},"asked":{},"month":-1},
+	"mandate":"tang","authority":62,"annual":-1,"scores":{},"next":{},"works":{},"favor":{},"regent":{},"influence":30,"court":40,"ports":{},"news":[],"cohorts":{},"disciples":{},"named":"","deeds":{}}
 
 
 func _init(world:World) -> void:
 	w=world
 	jp=Japan.new(w)
+	sea=Mandala.new(w)
 	for c in w.counties:
 		if w.kingdom_of(c).id in ["guannei","hebei","jiangnan","lingnan"]:
 			central_count+=1
@@ -225,22 +229,14 @@ func sponsor(p:Person,q:Person) -> Dictionary:
 
 
 func tributary(p:Person,id:String) -> Dictionary:
-	if not owns(p,"harihara") or s.influence<40 or s.ports.get(id,0)>w.today or not SEATS.has(id) or owns(p,id) or not w.by_id.has(id):
-		return Regencies.result(false,"庙城影响达 40 后，才可向邻国派贡使")
-	var q:=w.ruler(w.by_id[id].holder)
-	if w.warfare.is_at_war(q.id) or w.warfare.is_at_war(p.id) or q.opinion_of(p).total < -20:
-		return Regencies.result(false,"两国须和平且对方好感至少为 -20")
-	s.ports[id]=w.today+4*YEAR
-	s.influence-=10
-	q.remember(p.id,"交换贡物",15,w.today+4*YEAR,true)
-	w.cultures.bump(p.culture,q.culture,4)
-	return Regencies.result(true,"互市四年，双方每年各得 5 金币")
+	return sea.send(p,id,"market",[],"harihara")
 
 
 func monthly(events:Array) -> void:
 	if "orient" not in w.atlas.ids:
 		return
 	jp.monthly(events)
+	sea.calendar.monthly(events)
 	var a:Dictionary=s.regent
 	if not a.is_empty() and (not w.living.has(a.id) or w.by_id.heian.holder!=a.seat or w.today>=a.end):
 		s.regent={}

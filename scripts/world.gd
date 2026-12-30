@@ -1036,6 +1036,8 @@ func advance(days: int, now: int) -> Array:
 			synod.resolve(events)
 		if not crowning.s.rites.is_empty():
 			crowning.daily(events)
+		if not orient.s.missions.letters.is_empty():
+			orient.sea.daily(events)
 		if not orient.jp.s.is_empty():
 			if not orient.jp.s.petitions.is_empty():
 				orient.jp.rule.petitions(events)

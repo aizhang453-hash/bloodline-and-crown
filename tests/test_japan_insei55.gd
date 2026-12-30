@@ -228,8 +228,11 @@ func test_insei_lease_event_requires_real_authority() -> void:
 	const Story=preload("res://scripts/history_japan.gd")
 	var j:=w.orient.jp
 	var entry:Dictionary=Book.by_id["rh_1086_heian"]
+	# 威望不足以让位时，仍可处理租讼，未开院前不能交院厅。
+	k.prestige=90
 	var plain:=Story.evaluate(w,entry,w.today,[],{})
 	eq(plain.options.size(),2)
+	k.prestige=220
 	var a:=setup()
 	check(j.insei.decide(k,a.id,"press","",[]).ok)
 	check(j.insei.decide(n,a.id,"permit","",[]).ok)

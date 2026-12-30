@@ -51,6 +51,9 @@
 56000 japan_insei55 10
 40000 japan_board55 7
 30000 japan_polity_panel55 3
+81000 japan_courts56 15
+55000 japan_courts_panel56 6
+80000 japan_history56 23
 78000 republic51 15
 32000 civic_panel51 4
 96000 commerce50 13
@@ -103,6 +106,9 @@
 16000 merchants 5
 25000 detail_map 3
 47000 regional 6
+79000 history_actions 12
+64000 mandala58 14
+21500 mandala_panel58 2
 8000 economy_cache 2
 24500 long_game 13
 11000 noble_preview 5

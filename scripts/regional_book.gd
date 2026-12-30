@@ -219,6 +219,8 @@ func _history() -> void:
 			_detail_lines("本局    " + e.realm, "banner", e.result)
 			if e.choice != "":
 				_detail_lines("当时的决定", "throne", e.choice)
+			if e.get("followup","") != "":
+				_detail_lines("后续","quill",e.followup)
 			for key in ["battle", "siege", "peace"]:
 				if e.get(key, "") != "":
 					_detail_lines({"battle":"战报", "siege":"围城", "peace":"战事结局"}[key], "banner", e[key])

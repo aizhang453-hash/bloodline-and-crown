@@ -60,7 +60,11 @@ func courtier(x:int,y:int,ink:String) -> void:
 func make(page:int) -> Texture2D:
 	brush.seed=5318+page
 	hill()
-	if page==6:
+	if page==8:
+		mountain_court()
+	elif page==9:
+		truce_hall()
+	elif page==6:
 		detached_palace()
 	elif page==7:
 		hearing_room()
@@ -330,3 +334,137 @@ func hearing_room() -> void:
 			block(x,y-3,1,4,"735437")
 		block(205,y-2,4,3,"b02c22")
 		block(215,y-2,9,4,"2e2930")
+
+
+# 山中行朝。重叠的山脊和杉木掩着别院，谷口是一队送信的骑手。
+func mountain_court() -> void:
+	for y in 90:
+		img.fill_rect(Rect2i(0,y,390,1),Color("647781").lerp(Color("e1cbb0"),minf(1,y/43.0)))
+	disc(244,23,13,"dfc59d")
+	disc(244,23,11,"e8d5af")
+	for n in 19:
+		block(brush.randi_range(0,380),brush.randi_range(9,33),brush.randi_range(13,58),1,"cec2ab")
+	for ridge in 4:
+		var ink:String=["8a9190","728081","55676a","374e50"][ridge]
+		for x in 390:
+			var y:=roundi(21+ridge*10+sin(x*0.031+ridge*1.6)*7+cos(x*0.089+ridge)*3+13*sin(x*0.009))
+			block(x,y+brush.randi_range(-1,1),1,90-y,ink)
+		for n in 12:
+			block(brush.randi_range(0,376),brush.randi_range(30,38)+ridge*8,brush.randi_range(6,59),1,["afb0a5","94a19b","798887","657875"][ridge])
+	for x in 390:
+		var y:=mini(80,roundi(56+x*0.080+sin(0.046*x)*5))
+		block(x,y,1,34,"383f3b")
+		block(x,y+3,1,10,"59604c")
+		block(x,y+12,1,11,"877658")
+		block(x,y+14,1,4,"b69a73")
+	for n in 82:
+		var x:=brush.randi_range(0,399)
+		var y:=brush.randi_range(52,68)
+		var size:=brush.randi_range(6,24)
+		for i in size:
+			var spread:=maxi(0,i/4-i%4)
+			block(x-spread,y-size+i,2*spread+1,1,"364840" if n%3 else "46564a")
+	block(8,52,130,14,"433630")
+	for x in range(13,138,7):
+		block(x,54,3,14,"836548")
+	stroke(9,63,136,52,"b28f61",2)
+	stroke(9,52,136,63,"896749",2)
+	hall(66,58,55,false)
+	for x in range(127,187,4):
+		var step:=61+(x-127)/4
+		block(x,step,7,4,"554841")
+		block(x,step,6,1,"bdac89")
+	for x in [136,179]:
+		block(x,29,2,38,"483831")
+		block(x-16,30,19,2,"624b37")
+		block(x-15,32,14,24,"733f3c")
+		block(x-14,33,11,21,"8d5047")
+		disc(x-9,41,4,"c89a5e")
+		disc(x-9,41,2,"8d5047")
+		block(x-10,46,2,6,"c89a5e")
+	courtier(108,67,"514054")
+	steed(230,66,"77513e","783938")
+	steed(287,71,"aa9377","444058")
+	for x in [230,287]:
+		var y:=44 if x==230 else 49
+		disc(x,y,5,"c3956d")
+		block(x-5,y-7,10,5,"242931")
+		block(x-6,y-10,6,4,"2d3135")
+		block(x-7,y+4,13,12,"4d4b48")
+		for i in 3:
+			block(x-7,y+6+i*4,13,1,"9b7550")
+		stroke(x+1,y+5,x+10,y+11,"583a30",3)
+		stroke(x-2,y+13,x+6,y+24,"493637",4)
+		block(x+4,y+23,6,3,"2a272a")
+		stroke(x-6,y+7,x-17,y-6,"392d2a",2)
+		block(x-10,y+3,4,6,"ba8950")
+	for x in [7,340,372,389]:
+		stroke(x+3,90,x-6,-3,"302e2e",7)
+		stroke(x+5,90,x-4,0,"51413b",2)
+		for i in 20:
+			var y:=brush.randi_range(1,63)
+			var u:int=x+brush.randi_range(-23,16)
+			stroke(x-2,y+8,u,y,"312e2c",2)
+			disc(u,y,brush.randi_range(3,9),"233c39" if i%3 else "344944")
+	for i in 65:
+		block(brush.randi_range(0,389),brush.randi_range(78,89),2,1,"b5a374")
+
+
+# 京都的交接。缄封的仪箱、书契和两方使者。
+func truce_hall() -> void:
+	block(0,44,390,46,"635046")
+	block(0,24,390,7,"423233")
+	for x in range(0,390,16):
+		block(x,20,2,29,"89523b")
+	block(0,21,390,2,"ba774c")
+	block(0,42,390,4,"814430")
+	for x in [0,288]:
+		block(x,0,102,49,"442932")
+		for i in 12:
+			block(x,2+i*4,99,3,"98734f")
+			block(x,2+i*4,99,1,"b59761")
+		for k in [11,63,94]:
+			block(x+k,0,3,49,"564033")
+	for x in [6,95,282,376]:
+		block(x,0,12,60,"39262b")
+		block(x+2,0,6,56,"753e34")
+		block(x+3,0,2,52,"a45e43")
+	block(0,0,390,10,"493332")
+	block(0,9,390,2,"ad7e51")
+	for i in 7:
+		block(0,48+i*7,390,6,"976f51" if i%2 else "87644c")
+	for x in range(0,390,48):
+		stroke(x,47,x+int((x-190)*0.36),89,"534035",2)
+	for x in [65,141,250,330]:
+		block(x-15,62,32,5,"533237")
+		courtier(x,62,"523949" if x<195 else "36455a")
+	for x in [39,350]:
+		block(x-1,12,2,13,"9b7956")
+		disc(x,30,9,"523432")
+		disc(x,30,7,"cb8143")
+		disc(x,30,5,"e3ba6e")
+		for y in [25,29,33]:
+			block(x-7,y,15,1,"ab6940")
+		block(x-5,37,11,3,"35252c")
+		block(x,40,1,5,"c58949")
+	for y in range(56,83):
+		block(121-(y-56),y,148+(y-56)*2,1,"512d2e" if y>77 else "783f36")
+	block(96,80,199,2,"bf9056")
+	for x in [103,275]:
+		block(x,82,12,9,"39282d")
+	for x in [140,178,216]:
+		block(x,53,28,17,"2a2930")
+		block(x+2,54,24,13,"433539")
+		block(x-1,51,30,5,"30292e")
+		block(x,51,28,1,"c99856")
+		block(x+3,57,22,1,"9c7342")
+		block(x+12,51,3,18,"b58745")
+		disc(x+13,60,3,"bb8f54")
+		disc(x+13,60,1,"713f36")
+	block(148,70,89,9,"ddc49a")
+	for x in range(152,231,4):
+		block(x,71,1,brush.randi_range(3,6),"63513e")
+	block(228,73,6,5,"9b4836")
+	for x in [146,237]:
+		block(x,68,3,12,"c8ab7b")
+		block(x+1,68,1,12,"f3deb0")
