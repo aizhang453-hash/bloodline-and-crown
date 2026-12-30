@@ -3183,6 +3183,8 @@ func abdicate(p: Person, day: int, events: Array) -> void:
 		heir = ruler(was)
 	elif not lands.is_empty() and people.has(lands[0].lord) and lands[0].lord != p.id:
 		heir = people[lands[0].lord]
+	if was=="heian_court":
+		orient.jp.insei.record(p,heir,events)
 	hall.succession(p, heir, events)
 	cultures.exchange.succession(p,heir,events)
 	warfare.on_death(p, heir, day, events)

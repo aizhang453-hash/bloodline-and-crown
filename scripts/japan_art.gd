@@ -60,7 +60,11 @@ func courtier(x:int,y:int,ink:String) -> void:
 func make(page:int) -> Texture2D:
 	brush.seed=5318+page
 	hill()
-	if page==3:
+	if page==6:
+		detached_palace()
+	elif page==7:
+		hearing_room()
+	elif page==3:
 		granary()
 	elif page==4:
 		deeds()
@@ -227,3 +231,102 @@ func watch() -> void:
 		block(x-32,y-49,15,23,"743631")
 		disc(x-25,y-40,3,"d6b782")
 	bough(379,21,false)
+
+
+# 池边的院御所。廊柱外能看见水中屋影，案前摊着院宣。
+func detached_palace() -> void:
+	for y in range(0,45):
+		img.fill_rect(Rect2i(0,y,390,1),Color("8d6a76").lerp(Color("e7ad72"),y/44.0))
+	disc(283,25,14,"ffe0a1")
+	for x in 390:
+		var crest:=35+roundi(4*sin(x/22.0)+5*cos(x/38.0))
+		block(x,crest,1,55-crest,"665968")
+		block(x,crest+9,1,49-crest,"3c4746")
+	for x in range(0,390,7):
+		disc(x,51,brush.randi_range(3,10),"384740")
+	hall(199,58,52,false)
+	block(0,58,390,32,"496267")
+	for i in 200:
+		var x:=brush.randi_range(10,388)
+		var y:=brush.randi_range(59,89)
+		var col:="d79a63" if absi(x-282)<17 else ("41454a" if absi(x-195)<47 else "638082")
+		block(x,y,brush.randi_range(3,11),1,col)
+	bough(380,27,true)
+	for x in [128,349]:
+		block(x,3,9,87,"472c2e")
+		block(x+5,3,2,87,"994931")
+	for y in [0,7,14]:
+		block(0,y,390,5,"382635")
+		block(0,y+4,390,2,"ab643e")
+	for x in range(4,126,8):
+		block(x,17,9,55,"8a5436" if x%16==4 else "61392e")
+		for y in range(20,56,3):
+			block(x,y,8,1,"ad7950")
+	for y in range(72,91,4):
+		block(0,y,390,4,"844731")
+		block(0,y,390,1,"bc7540")
+	for x in range(135,390,28):
+		block(x,61,3,15,"672a28")
+	block(135,62,255,2,"bb5235")
+	courtier(53,75,"533e60")
+	courtier(111,78,"37444d")
+	block(61,71,43,5,"492f28")
+	block(63,76,3,6,"402831")
+	block(98,76,3,6,"402831")
+	block(65,67,31,5,"f0d69a")
+	for x in range(69,90,4):
+		block(x,68,1,3,"6b4731")
+	block(91,68,3,3,"b33423")
+	for x in [24,321]:
+		block(x,7,1,22,"402732")
+		block(x-6,27,13,14,"cd6332")
+		block(x-4,27,9,13,"ffda87")
+		for y in [25,31,37,41]:
+			block(x-7,y,15,1,"552e27")
+
+
+# 两列御家人分坐议事，文书和朱印置于执权身前。
+func hearing_room() -> void:
+	block(0,0,390,90,"463239")
+	for x in range(0,390,32):
+		block(x+2,9,29,40,"b38c5e")
+		for y in range(14,49,7):
+			block(x+3,y,27,1,"79513a")
+		block(x+16,9,1,40,"79513a")
+	block(129,8,132,41,"8d4232")
+	for x in range(137,255,7):
+		block(x,10,3,39,"a44c33")
+	for x in [26,110,274,357]:
+		block(x,0,8,60,"3b2730")
+		block(x+1,3,3,54,"66392e")
+	block(0,6,390,5,"3f2a2a")
+	block(0,11,390,2,"b17940")
+	for y in range(49,90):
+		block(0,y,390,1,"c7a976" if y%3 else "b49560")
+	for x in range(-4,412,42):
+		stroke(195+(x-195)*2/3,49,x,89,"584339",2)
+	for y in [49,61,78]:
+		block(0,y,390,2,"714a35")
+	for x in [141,244]:
+		block(x,12,9,33,"3f4b55")
+		disc(x+4,24,3,"d8ad6a")
+		block(x+3,21,3,7,"644436")
+	block(164,49,63,7,"503649")
+	courtier(194,50,"443954")
+	for side in [-1,1]:
+		for i in 3:
+			var x:int=195+side*(72+42*i)
+			var y:=61+i*11
+			block(x-14,y-3,29,7,"523736")
+			courtier(x,y,["354958","813f32","516248"][i])
+			block(x-11,y-4,25,5,"2a2e37")
+			stroke(x-10,y,x+9,y,"b18549")
+	for y in [55,75]:
+		block(162,y,67,6,"532b24")
+		block(164,y+6,4,6,"37252b")
+		block(223,y+6,4,6,"37252b")
+		block(172,y-4,39,6,"f6daa2")
+		for x in range(176,204,4):
+			block(x,y-3,1,4,"735437")
+		block(205,y-2,4,3,"b02c22")
+		block(215,y-2,9,4,"2e2930")

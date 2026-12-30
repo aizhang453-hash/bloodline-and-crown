@@ -48,6 +48,9 @@
 35000 japan_panel54 4
 72000 japan_roots 15
 18000 japan_local_panel 2
+56000 japan_insei55 10
+40000 japan_board55 7
+30000 japan_polity_panel55 3
 78000 republic51 15
 32000 civic_panel51 4
 96000 commerce50 13

@@ -2,6 +2,7 @@ extends RefCounted
 const Japan:=preload("res://scripts/japan.gd")
 const Book:=preload("res://scripts/chronicle.gd")
 const Story:=preload("res://scripts/history_japan.gd")
+const PalacePanel:=preload("res://scripts/japan_palace_panel.gd")
 var b:RefCounted
 var w:World
 var j:Japan
@@ -57,6 +58,8 @@ func pages() -> Array:
 		records()
 	elif k==null:
 		note("朝廷离京","book","平安京已失守，朝职和幕府暂时无法运作")
+	elif home and detail.get_slice(":",0) in ["retire","palace","hire","sponsor","board","officer","petition","hear"]:
+		PalacePanel.new(self).show(detail.get_slice(":",0),detail.substr(detail.find(":")+1))
 	elif home and preload("res://scripts/japan_office_panel.gd").new(self).pages():
 		pass
 	elif win.tab==0:
@@ -90,6 +93,7 @@ func court() -> void:
 		preload("res://scripts/japan_local_panel.gd").new(self).notices()
 		ext.pending()
 		ext.cadets()
+		PalacePanel.new(self).entry()
 		for t in j.d.terms.values():
 			if w.people[t.who].house==p.house:
 				ext.duty_link(t)
@@ -100,7 +104,7 @@ func court() -> void:
 				var line:String=who.name+r.NAMES[t.kind]+("，任所"+w.by_id[t.at].name if j.province(t.at) else "")
 				act("准奏    "+who.name,"quill",line,"",r.judge_request,[p,uid,t.id,true])
 				act("驳回奏请","book",GameDate.text(t.end)+"前裁定，驳回后一年不能再请","",r.judge_request,[p,uid,t.id,false])
-	note("天皇    "+k.name,"crown","国司任命由"+(v.name if v!=null else "天皇本人")+"裁决，开府须获天皇敕命",k)
+	note("天皇    "+k.name,"crown","国司任命由"+(r.judge_for("province").name if r.judge_for("province")!=k else "天皇本人")+"裁决，开府须获天皇敕命",k)
 	if v!=null:
 		note(j.rank(v)+"    "+v.name,"throne",w.house_name(v.house)+"    "+r.kin(v)+"    "+GameDate.text(s.since)+"起掌政",v)
 	if g!=null:
@@ -116,12 +120,12 @@ func court() -> void:
 	if p==k:
 		act("召集诸家","quill","每年一次，花 12 金币。朝权加 9，纷争减 4","今年已召集" if s.restoration.get("next",0)>w.today else ("须有 12 金币" if p.gold<12 else ""),r.restoration,[p,"summon"])
 		if v!=null:
-			act("收回任命权","throne","罢去"+v.name+"，天皇亲自裁定国司","朝权须达 55" if s.right<55 else "",r.restoration,[p,"dismiss"])
+			act("罢去辅政" if j.insei.presides() else "收回任命权","throne","罢去"+v.name+("，国司仍由上皇裁定" if j.insei.presides() else "，天皇亲自裁定国司"),"朝权须达 55" if s.right<55 else "",r.restoration,[p,"dismiss"])
 		if not s.bakufu.is_empty():
 			act("收回兵权","banner","解散幕府，各家仍保有领地","朝权须达 65 且超过幕府威信" if s.right<65 or s.right<=s.bakufu.order else "",r.restoration,[p,"reclaim"])
 	elif p==v:
-		nav("裁定国司","quill","举荐本家或其他公卿，三年任满",1)
-		act("辞去辅政","throne","交还任命权，朝权加 12","",r.restoration,[p,"resign"])
+		nav("举荐国司" if j.insei.presides() else "裁定国司","quill","举荐本家或其他公卿，三年任满",1)
+		act("辞去辅政","throne","交还辅政之职，朝权加 12","",r.restoration,[p,"resign"])
 	elif chief and p!=g:
 		if v==null:
 			ask(p,"civil","","请命辅政")
@@ -353,7 +357,8 @@ func govern() -> void:
 		nav("将军出缺","banner",GameDate.text(x.due)+"前由旧部争取敕命",5)
 		return
 	win.summary="%s幕府    威信 %d    诸家 %d    失势 %d / 6 月"%[w.by_id[x.at].name,x.order,x.council.size(),x.weak]
-	if p==g and detail.begins_with("post:"):
+	var issuer:=j.board.appoints()
+	if p==issuer and detail.begins_with("post:"):
 		var at:=detail.substr(5)
 		if not j.province(at):
 			return
@@ -369,11 +374,13 @@ func govern() -> void:
 		if rows.size()==1:
 			note("暂无人选","book","每家只能各领一份守护和地头职务")
 		return
+	nav("幕府评定","quill","择任执权、裁断年贡与幕职，现由"+issuer.name+"任官",6,"board")
 	note("将军    "+g.name,"throne","不足两家支持、本阵失守或威信低于 20，持续半年便散府",g)
 	for t in x.posts.values():
-		note(w.by_id[t.at].name+j.rule.POSTS[t.role],"quill",w.people[t.id].name+"    "+GameDate.text(t.due)+"卸任",w.people[t.id])
+		note(w.by_id[t.at].name+j.rule.POSTS[t.role],"quill",w.people[t.id].name+"    "+GameDate.text(t.due)+"卸任"+("    地头请" if t.has("contract") else ""),w.people[t.id])
 	if p==g:
 		act("交还兵权","quill","解散幕府，守护和地头一并卸任","",j.rule.restoration,[p,"return"])
+	if p==issuer:
 		for h in x.council:
 			var q:=j.houses.head(h)
 			if q!=null:

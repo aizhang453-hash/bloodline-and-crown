@@ -8,7 +8,7 @@ const TALES := {
 	"jp_wave":["海水越堤",["开仓接济灾民",8,3,-5,0,2,10],["先清出驿道",0,0,2,0,8,-2]],
 	"jp_ako":["诏书上的官名",["写明天皇裁决",0,10,5,0,0,0],["保留辅臣的裁量",0,-6,-5,0,2,2]],
 	"jp_east":["关东的国府告急",["遣使减征安抚",8,6,-10,0,2,8],["请当地武家平乱",0,-6,-5,0,12,-3]],
-	"rh_1086_heian":["一田两印",["请朝廷核验旧契",5,6,-4,0,2,4],["由庄主自行调解",0,-3,4,0,0,3]],
+	"rh_1086_heian":["一田两印",["请朝廷核验旧契",5,6,-4,0,2,4],["由庄主自行调解",0,-3,4,0,0,3],["交院厅核对租簿",4,-4,-6,0,4,5]],
 	"jp_hogen":["宫门前的两封信",["护送使者议和",6,5,-10,0,3,4],["请武家入京护卫",0,-8,6,4,10,-4]],
 	"rh_1167_heian":["内海的通行税",["统一渡口税则",5,5,-4,0,0,5],["交给武家护航",0,-5,4,4,8,0]],
 	"rh_1185_nagato":["海峡两岸的旗帜",["让两家撤船",6,4,-10,-4,0,6],["资助一家的船队",0,-6,9,5,8,-4]],
@@ -62,7 +62,9 @@ static func condition(w:World,item:Dictionary,day:int) -> String:
 		return "朝廷已不再管辖事发地"
 	var b:Dictionary=j.s.bakufu
 	var id:String=item.id
-	if id in ["jp_gate","jp_ako","rh_1086_heian"] and j.premier()==null:
+	if id=="rh_1086_heian" and j.insei.elder()==null and j.premier()==null:
+		return "京中没有另一处签发文书的官署"
+	if id in ["jp_gate","jp_ako"] and j.premier()==null:
 		return "当时由天皇亲政，没有辅臣分权"
 	if id=="jp_hogen" and j.s.unrest<25 and j.premier()==null:
 		return "朝中没有足以引起宫争的分歧"
@@ -74,6 +76,8 @@ static func condition(w:World,item:Dictionary,day:int) -> String:
 			return "尚无建立军功的地方武家"
 	if id in ["rh_1221_sagami","rh_1232_sagami","rh_1333_sagami","rh_1338_heian","rh_1449_heian"] and j.general()==null:
 		return "本局没有在任将军"
+	if id=="rh_1232_sagami" and b.get("code",false):
+		return "本局幕府已有式目，田契之争照章审理"
 	if id=="rh_1221_sagami" and (j.s.right<45 or j.s.unrest<30):
 		return "朝廷与幕府未到决裂的地步"
 	if id=="rh_1333_sagami" and b.order>=40 and b.weak==0:
@@ -103,6 +107,8 @@ static func evaluate(w:World,item:Dictionary,day:int,_ev:Array,state:Dictionary)
 	var c:Dictionary=w.by_id[item.places[0]]
 	var who:=w.chronicle._actor(w,item,c,day)
 	var scene:String=item.scene
+	if id=="rh_1086_heian" and j.insei.elder()!=null:
+		scene="京中来了两封催租文书，一封出自国司，一封盖着上皇"+j.insei.elder().name+"的院印。"
 	if id=="rh_1221_sagami":
 		scene="京都的使者抵达"+w.by_id[j.s.bakufu.at].name+"，请诸家交还兵权。"
 	var target:Person
@@ -126,8 +132,12 @@ static func evaluate(w:World,item:Dictionary,day:int,_ev:Array,state:Dictionary)
 	var a:Array=TALES[id]
 	var options:=[]
 	for i in range(1,a.size()):
+		if id=="rh_1086_heian" and i==3 and not j.insei.presides():
+			continue
 		var t:Array=a[i]
 		var tip:=effect(t,j.general()!=null)
+		if id=="rh_1232_sagami" and i==1:
+			tip+="，将军采纳后不得推翻合议"
 		if target!=null and i==2:
 			tip+="，"+target.name+"家武功加 2"
 		var cost:String="    %d 金币"%t[1] if t[1]>0 else ""
@@ -137,6 +147,7 @@ static func evaluate(w:World,item:Dictionary,day:int,_ev:Array,state:Dictionary)
 		status+="，将军"+j.general().name+"的幕府威信 %d"%j.s.bakufu.order
 	return {"active":true,"japan":true,"title":a[0],"result":status,"scene":scene,"who":who.id if who!=null else "",
 		"target":target.id if target!=null else "","options":options,"ai":"1" if j.s.unrest>=40 or id=="jp_wave" else "2",
+		"palace":j.insei.house().get("who","") if id=="rh_1086_heian" else "",
 		"command":j.general().id if j.general()!=null else ""}
 
 
@@ -151,6 +162,10 @@ static func choose(w:World,e:Dictionary,key:String,p:Person,_day:int,ev:Array,st
 		return "撤回已无人能接的差事"
 	if e.command!="" and e.command!=j.s.bakufu.get("who",""):
 		return "搁置前任将军的旧议"
+	if e.id=="rh_1086_heian" and index==3 and (not j.insei.presides() or e.get("palace","")!=j.insei.elder().id):
+		return "院厅已无法受理，旧契暂存京都"
+	if e.id=="rh_1232_sagami" and j.s.bakufu.get("code",false):
+		return "依新颁的式目复核田契"
 	p.gold-=t[1]
 	var c:Dictionary=w.by_id[e.county]
 	c.control=clampf(c.control+t[5],0,100)
@@ -159,6 +174,14 @@ static func choose(w:World,e:Dictionary,key:String,p:Person,_day:int,ev:Array,st
 	j.change(t[2],t[3])
 	if e.command!="":
 		j.s.bakufu.order=clampi(j.s.bakufu.order+t[4],0,100)
+	var outcome:=""
+	if e.id=="rh_1232_sagami" and index==1 and j.general()!=null:
+		var g:=j.general()
+		if p==g or (g.id!=w.player and (j.board.member(p) or g.opinion_of(p).total>=10)):
+			j.s.bakufu.code=true
+			outcome="，将军颁行式目，评定不得独断"
+		else:
+			outcome="，将军未采纳，仍照旧例裁断"
 	if q!=null and index==2:
 		j.houses.record(q).arms+=2
 		q.prestige+=20
@@ -167,5 +190,5 @@ static func choose(w:World,e:Dictionary,key:String,p:Person,_day:int,ev:Array,st
 	if p!=j.throne() and j.houses.eligible(p) and index==1:
 		j.houses.record(p).court+=1
 	state[e.id]=index-1
-	j.note(e.title+"，"+p.name+"选择"+t[0],ev)
-	return t[0]+"，"+effect(t,e.command!="")
+	j.note(e.title+"，"+p.name+"选择"+t[0]+outcome,ev)
+	return t[0]+"，"+effect(t,e.command!="")+outcome

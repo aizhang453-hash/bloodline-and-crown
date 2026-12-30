@@ -14,6 +14,10 @@ const Fiefs:=preload("res://scripts/japan_fiefs.gd")
 const Kin:=preload("res://scripts/japan_kin.gd")
 const Roots:=preload("res://scripts/japan_roots.gd")
 const Defiance:=preload("res://scripts/japan_defiance.gd")
+const Insei:=preload("res://scripts/japan_insei.gd")
+const Board:=preload("res://scripts/japan_board.gd")
+var board:Board
+var insei:Insei
 var roots:Roots
 var defiance:Defiance
 var tenure:Tenure
@@ -35,6 +39,8 @@ func _init(world: World) -> void:
 	domains=Domains.new(w)
 	fiefs=Fiefs.new(w)
 	kin=Kin.new(w)
+	insei=Insei.new(w)
+	board=Board.new(w)
 	roots=Roots.new(w)
 	defiance=Defiance.new(w)
 
@@ -46,7 +52,7 @@ func prepare(fresh: bool) -> void:
 		"houses":{},"blocs":{},"truce":{},"edicts":{},"office":{},"claims":{},"bakufu":{},"terms":[],
 		"news":[],"last":-1,"petitions":{},"serial":0,"letters":{},"restoration":{},"veto":{},"vows":{}})
 	d=s.get_or_add("provinces",{"terms":{},"careers":{},"plots":{},"requests":{},"seals":{},"bonds":{},"wards":{},"log":[],"next":{},"serial":0,"influence":{},"ledger":{},"cadets":{},"year":-1})
-	d.merge({"locals":{},"gentry":{},"holds":{}})
+	d.merge({"locals":{},"gentry":{},"holds":{},"palace":{},"retired":{}})
 	if throne()==null:
 		return
 	if fresh:
@@ -154,7 +160,7 @@ func retained(p:Person) -> bool:
 	if s.is_empty():
 		return false
 	if p.court=="r:"+REALM:
-		return p.house==KIN or p.id==s.civil or s.office.has(p.id) or houses.head(p.house)==p or d.get("careers",{}).has(p.id) or d.get("gentry",{}).values().has(p.id) or roots.station(p)!=""
+		return insei.prior(p) or p.house==KIN or p.id==s.civil or s.office.has(p.id) or houses.head(p.house)==p or d.get("careers",{}).has(p.id) or d.get("gentry",{}).values().has(p.id) or roots.station(p)!=""
 	if p.court.begins_with("p:"):
 		var owner:Person=w.council.owner_of(p.court)
 		return owner!=null and p.id in s.houses.get(owner.house,{}).get("retainers",[])
@@ -172,8 +178,12 @@ func general() -> Person:
 func rank(p: Person) -> String:
 	if s.is_empty() or p==null or not p.alive or throne()==null or p==throne():
 		return ""
+	if insei.prior(p):
+		return "上皇"
 	if p.id==s.bakufu.get("who",""):
 		return "征夷大将军"
+	if p==board.chief():
+		return "幕府执权"
 	if p.id==s.civil:
 		return "摄政" if p.id==FOUNDER or not throne().adult(w.today) else "关白"
 	if p.id==MOTHER and throne().mother==p.id:
@@ -209,6 +219,8 @@ func order(ev: Array, cb: Callable, args: Array) -> Dictionary:
 
 
 func on_death(dead: Person, heir: Person, ev: Array) -> void:
+	var former:bool=d.get("retired",{}).has(dead.id)
+	insei.death(dead,ev)
 	if s.is_empty() or throne()==null:
 		return
 	if dead.id==s.civil:
@@ -221,7 +233,7 @@ func on_death(dead: Person, heir: Person, ev: Array) -> void:
 	kin.succession(dead,ev)
 	s.office.erase(dead.id)
 	var fam: Dictionary = s.houses.get(dead.house,{})
-	if not fam.is_empty() and fam.head==dead.id:
+	if not former and not fam.is_empty() and fam.head==dead.id:
 		var successor := houses.next(dead,heir)
 		fam.head = successor.id if successor!=null else ""
 		fam.preferred = ""
@@ -235,6 +247,8 @@ func on_death(dead: Person, heir: Person, ev: Array) -> void:
 	defiance.succession(dead,ev)
 	if dead.id==s.bakufu.get("who",""):
 		rule.vacancy(dead,ev)
+	elif dead.id==board.book().get("chief",""):
+		board.disband(dead.name+"去世，执权出缺",ev)
 	if dead.id==s.get("emperor",""):
 		s.emperor = throne().id
 		change(-8,5)
@@ -250,6 +264,7 @@ func monthly(ev: Array) -> void:
 	tenure.monthly(ev)
 	fiefs.monthly(ev)
 	defiance.monthly(ev)
+	insei.monthly(ev)
 	if throne()==null:
 		if not s.bakufu.is_empty():
 			rule.close("朝廷失去平安京",ev)
@@ -270,3 +285,4 @@ func monthly(ev: Array) -> void:
 		kin.year(ev)
 		houses.year(ev)
 		rule.year(ev)
+		insei.year(ev)

@@ -173,7 +173,7 @@ func handle_events(events: Array) -> void:
 			"jp_request":
 				if hud.player_id==e.person:
 					clock.paused=true
-					hud.show_popup({"kind":"info","icon":"quill","title":"平安京的奏请","lines":[e.text,"在王朝纪事的武家与朝廷中裁决。"]})
+					hud.show_popup({"kind":"info","icon":"quill","title":e.get("title","平安京的奏请"),"lines":[e.text,e.get("tip","在王朝纪事的武家与朝廷中裁决。")]})
 			"jp_follow":
 				if hud.player_id==e.from and world.living.has(e.person):
 					clock.paused=true
@@ -185,7 +185,7 @@ func handle_events(events: Array) -> void:
 			"jp_end":
 				if hud.player_id==e.dead:
 					clock.paused=true
-					hud.show_popup({"kind":"info","over":true,"icon":"book","title":"家门断绝","lines":["家中已无人能接手庄园。"]})
+					hud.show_popup({"kind":"info","over":true,"icon":"book","title":"家门断绝","lines":[e.get("text","家中已无人能接手庄园。")]})
 			"office_heir":
 				if hud.player_id==e.dead:
 					clock.paused=true
@@ -272,7 +272,15 @@ func handle_events(events: Array) -> void:
 				map_changed = map_changed or not e.splits.is_empty() or e.merged_into != "" or e.type == "extinct"
 				if hud.player_id != "" and e.dead == hud.player_id:
 					clock.paused = true
-					if e.type == "extinct":
+					if e.get("insei",false):
+						hud.close_window()
+						hud.set_player(e.dead if e.stay else e.heir)
+						if not e.stay:
+							world.lifestyle.hand_over(hud.me())
+						hud._open_window("campaign",0,{"book":"japan","detail":"palace"})
+						hud.toast("上皇退居别院，"+world.people[e.heir].name+"即位")
+						map_changed=true
+					elif e.type == "extinct":
 						hud.show_popup({"kind": "game_over", "event": e})
 					else:
 						hud.close_window()

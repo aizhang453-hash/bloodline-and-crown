@@ -68,6 +68,8 @@ func mandate(p:Person, kind:String) -> int:
 
 func judge_for(kind:String) -> Person:
 	var j:=w.orient.jp
+	if kind=="province" and j.insei.presides():
+		return j.insei.elder()
 	return j.premier() if kind=="province" and j.able(j.premier()) else j.throne()
 
 
@@ -78,7 +80,7 @@ func threshold(kind:String) -> int:
 func requirements(p:Person,kind:String,at:String) -> String:
 	var j:=w.orient.jp
 	var s:=j.s
-	if not NAMES.has(kind) or not j.able(p) or p==j.throne() or (kind!="province" and not j.houses.eligible(p)):
+	if not NAMES.has(kind) or not j.able(p) or j.insei.prior(p) or p==j.throne() or (kind!="province" and not j.houses.eligible(p)):
 		return "须由能亲自出面的臣属家主提出"
 	var a:=j.houses.record(p)
 	if kind in ["civil","province"] and j.defiance.in_charge(p):
@@ -224,6 +226,7 @@ func install(q:Person,at:String,ev:Array) -> void:
 func vacancy(p:Person,ev:Array) -> void:
 	var j:=w.orient.jp
 	var b:Dictionary=j.s.bakufu
+	j.board.disband("将军出缺，评定暂停",ev)
 	b.who=""
 	b.order=maxi(0,b.order-15)
 	b.due=w.today+YEAR
@@ -248,7 +251,12 @@ func close(why:String,ev:Array) -> void:
 
 func can_post(p:Person,q:Person,at:String,role:String) -> bool:
 	var j:=w.orient.jp
-	if not j.able(p) or p!=j.general() or not POSTS.has(role) or not j.houses.eligible(q) or q==p or not j.secure(at):
+	return j.able(p) and p==j.board.appoints() and q!=p and not j.board.book().get("cases",{}).has(role+":"+at) and post_open(q,at,role)
+
+
+func post_open(q:Person,at:String,role:String) -> bool:
+	var j:=w.orient.jp
+	if j.general()==null or not POSTS.has(role) or not j.houses.eligible(q) or q==j.general() or not j.secure(at) or j.d.holds.has(at):
 		return false
 	var b:Dictionary=j.s.bakufu
 	if q.house not in b.council or b.posts.has(role+":"+at) or not w.is_landed(q):
@@ -267,9 +275,14 @@ func post(p:Person,uid:String,at:String,role:String,ev:Array) -> Dictionary:
 	var q:Person=w.living.get(uid)
 	if not can_post(p,q,at,role) or p.prestige<15:
 		return j.result(false,"须有 15 威望、空缺和效力幕府的地方家主")
-	var b:Dictionary=j.s.bakufu
-	b.posts[role+":"+at]={"at":at,"role":role,"id":uid,"due":w.today+3*YEAR,"pay":w.today+YEAR}
 	p.prestige-=15
+	return give_post(p,q,at,role,ev)
+
+
+func give_post(p:Person,q:Person,at:String,role:String,ev:Array) -> Dictionary:
+	var j:=w.orient.jp
+	var b:Dictionary=j.s.bakufu
+	b.posts[role+":"+at]={"at":at,"role":role,"id":q.id,"due":w.today+3*YEAR,"pay":w.today+YEAR}
 	q.remember(p.id,"领受幕职",20,w.today+4*YEAR)
 	b.order=mini(100,b.order+4)
 	j.change(-2,1)
@@ -306,7 +319,12 @@ func mandates(ev:Array) -> void:
 					c.control=minf(100,c.control+5)
 					q.prestige+=6
 				else:
-					q.gold+=3
+					if r.get("contract","")==c.lord:
+						q.gold+=1
+						w.living[c.lord].gold+=2
+					else:
+						q.gold+=3
+						r.erase("contract")
 					g.gold+=2
 					c.prosper=minf(100,c.prosper+2)
 					c.mood=maxf(0,c.mood-3)
@@ -329,7 +347,7 @@ func restoration(p:Person,action:String,ev:Array) -> Dictionary:
 		s.civil=""
 		j.change(12,0)
 		j.note(p.name+"辞去辅政之职",ev)
-		return j.result(true,"国司任命权回到天皇手中")
+		return j.result(true,"国司仍由上皇裁定" if j.insei.presides() else "国司任命权回到天皇手中")
 	if action=="back" and j.houses.eligible(p) and p!=j.general() and p!=j.premier():
 		if s.edicts.get(p.house,0)>w.today or p.prestige<25:
 			return j.result(false,"已经宣誓或威望不足 25")
@@ -357,7 +375,7 @@ func restoration(p:Person,action:String,ev:Array) -> Dictionary:
 		j.premier().remember(k.id,"罢去辅政",-35,w.today+5*YEAR)
 		s.civil=""
 		j.change(-10,8)
-		j.note("天皇罢去辅政大臣，亲自裁定国司",ev)
+		j.note("天皇罢去辅政大臣，"+("上皇仍掌国司任命" if j.insei.presides() else "亲自裁定国司"),ev)
 	elif action=="reclaim" and not s.bakufu.is_empty() and s.right>=65 and s.right>s.bakufu.order:
 		close("天皇收回兵权",ev)
 		j.change(-25,0)
@@ -380,6 +398,7 @@ func monthly(ev:Array) -> void:
 		else:
 			b.council=j.houses.allies(g.house).filter(func(h):return j.houses.eligible(j.houses.head(h)) and s.edicts.get(h,0)<=w.today)
 			mandates(ev)
+			j.board.monthly(ev)
 			if b.council.size()<2 or not j.secure(b.at) or b.order<20:
 				b.weak+=1
 				if b.weak>=6:
@@ -404,8 +423,8 @@ func year(ev:Array) -> void:
 	if j.general()!=null:
 		var b:Dictionary=s.bakufu
 		b.order=clampi(b.order+(3 if b.posts.size()>=2 else -4)-(5 if s.unrest>60 else 0),0,100)
-		var g:=j.general()
-		if g.id!=w.player:
+		var g:=j.board.appoints()
+		if g!=null and g.id!=w.player:
 			for h in b.council:
 				var q:=j.houses.head(h)
 				if q!=null and q!=g and q.id!=w.player and not w.lands_of(q).is_empty():
