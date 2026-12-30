@@ -125,7 +125,7 @@ static func _assembly(w: World, day: int, state: Dictionary) -> Dictionary:
 		return {"active":true, "county":at, "who":p.id, "ruler_only":true, "title":"诸部议推大汗",
 				"result":note + host + "，已有召集大会的资格", "scene":scene,
 				"support":present, "absent":absent, "votes":votes,
-				"options":[{"key":"summon", "label":"召开大会", "tip":"推举大汗，威望 +300，盟部奉贡二十五年", "gold":0},
+				"options":[{"key":"summon", "label":"召开大会", "tip":"推举大汗，威望加 300，盟部缔结贡约", "gold":0},
 					{"key":"wait", "label":"暂缓推举", "tip":"保留原有盟约，日后仍可自行召集", "gold":0}], "ai":"summon"}
 	if youth != null and youth.alive and youth.realm != "":
 		note = "铁木真尚未获各部拥戴。"

@@ -1213,6 +1213,8 @@ func _siege_day(day: int, events: Array) -> void:
 		for a in list:
 			rate += w.troops.siege_bonus(a)  # 投石机 (第 17 块)
 		rate *= 1.0 + 0.1 * int(s.sick) + 0.1 * int(s.starve) + _best_mod(list, "siege")
+		if day<=int(s.get("league_aid",0)):
+			rate *= 0.75
 		s.progress += rate
 		if int(s.days) % War.SIEGE_EVENT_DAYS == 0:
 			# 照三代: 没动静 20、有人逃出城 20、断粮 15、闹病 15 (我们没有投石机, 打不破城墙)
@@ -1511,6 +1513,8 @@ func declare(att: Person, opt: Dictionary, day: int, events: Array, forced := fa
 	events.append({"type": "war", "war": war.id, "attacker": att.id, "defender": def.id, "cb": opt.cb, "label": opt.label, "day": day})
 	_call_allies(war, -1, day, events)
 	_call_allies(war, 1, day, events)
+	if not w.steppe.s.tribute.is_empty():
+		w.steppe.pacts.protect_call(war,events)
 	return {"ok": true, "text": "向%s宣战 (%s: %s)" % [def.name, War.cb_name(opt.cb), opt.label]}
 
 
@@ -1629,6 +1633,7 @@ func end_war(war: Dictionary, result: String, day: int, events: Array, price := 
 		var winner := att if result == "attacker" else def
 		if war.get("hostage", false) or (winner.id != w.player and w.household.rng.randf() < Household.HOSTAGE_AI):
 			w.household.take_hostage(winner, def if winner == att else att, day, events)
+	w.steppe.succession.war_end(war,result,ra,rd,events)
 	var truce := 0
 	if ra != "" and rd != "" and ra != rd and not war.has("f"):
 		truce = roundi(years * (1.0 - maxf(att.mod("truce_short"), def.mod("truce_short"))))
@@ -2034,6 +2039,8 @@ func _ai_declare(day: int, events: Array) -> void:
 				if w.realms.has(ally):
 					theirs += _assess(w.ruler(ally), strengths) * 0.5
 			var ratio := mine / maxf(1.0, theirs)
+			if w.steppe.s.crises.has(other):
+				ratio *= 1.25
 			var tie := w.dynasties.tie_level(k.house, d.house)
 			if ratio < (1.0 if norse else 1.5):
 				continue

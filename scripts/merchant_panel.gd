@@ -1,5 +1,5 @@
 extends RefCounted
-## 七页共用同一份即时商号账。确认发货时交回报价，实际执行前再校验。
+## 九页共用同一份即时商号账。确认发货时交回报价，实际执行前再校验。
 var b: CampaignPanel
 var w: World
 var p: Person
@@ -50,7 +50,7 @@ func rows() -> Array:
 	match int(win.tab):
 		0: desk()
 		1: routes()
-		2: council()
+		2,7,8: preload("res://scripts/civic_panel.gd").new(self).show_page()
 		3: ledger()
 		4: staff()
 		5: rivals()
@@ -66,6 +66,7 @@ func desk() -> void:
 		var key: String = f.route.key
 		nav("常跑"+w.by_id[at].name,Trade.GOODS[key].icon,Trade.GOODS[key].name+"    交货后继续争份额，发运由你决定",1,"cargo:"+at+":"+key)
 	act("扩建仓库","tower","20 金币，增加一队，每队多装两份货。至多三级","已满级" if f.lv>=3 else ("金币不足" if p.gold<20 else ""),g.expand.bind(p,f.home))
+	nav("领地与家业" if w.is_landed(p) else "向领主请封","banner","在分号当地积累功绩，获封后可继续经营商号",8)
 	nav("商路管事","quill","%s负责%s，每队能装 %d 份货"%[g.exchange.steward(p).name,g.Exchange.JOBS[f.job],g.exchange.capacity(p)],4)
 	nav("同城商号","banner","%d 家同行，查看东家、家业和谋划"%city.rivals.size(),5)
 	nav("专营许可","book","凭交割记录向市场主人申请，家人接手仍有效",6)
@@ -91,21 +92,6 @@ func ledger() -> void:
 		note(fields[0] if fields.size()>1 else "商号记录","book",fields[-1])
 	if r.is_empty():
 		note("账本未开","quill","发运后可在这里查看在途商队和实际收支")
-
-
-func council() -> void:
-	var votes := g.board(p)
-	compare_houses(votes)
-	win.summary = city.name+"    公库 %d 金币    商誉 %d / 45"%[city.coffers,f.standing]
-	note("执政    "+city.chief,"banner",GameDate.text(int(city.term))+"改选。每届三年，落选仍保留商号")
-	act("参选执政官","quill","5 金币，交割、分号、外交与仓库等级影响选票","已参选" if f.election else "",g.campaign.bind(p))
-	var line := "本家 %d"%votes[0]
-	for i in city.rivals.size():
-		line += "    %s %d"%[g.exchange.title(city.rivals[i]),votes[i+1]]
-	note("九席预计票数","book",line)
-	for id in g.WORKS:
-		var why := "须当选" if not f.office else ("已建成" if city.works.has(id) else ("公库不足" if city.coffers<15 else ""))
-		act(g.WORKS[id][0],"tower","15 公库金币，"+g.WORKS[id][1],why,g.works.bind(p,id))
 
 
 func routes() -> void:
@@ -165,6 +151,8 @@ func dispatch(x: Dictionary) -> void:
 	if x.lots>0:
 		label += "    净收 %+d"%x.profit
 		line = "%d 份    %d 天    支 %d 含运费 %d    收 %d 金币"%[x.lots,x.days,x.cost,x.freight,x.sales]
+	if x.lots>0 and x.allied>0:
+		line += "    含同盟加成 %d"%x.allied
 	act(label,Trade.GOODS[x.key].icon,line,why,g.ship.bind(p,x.at,x.key,x),true)
 
 

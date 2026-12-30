@@ -1,0 +1,88 @@
+{
+  "sources": {
+    "jp_gate": "https://www.historist.jp/word_j_fu/entry/037073/",
+    "jp_wave": "https://www.kunaicho.go.jp/okotoba/02/koen/koen-h24az-mizuforum6th.html",
+    "jp_ako": "https://www.historist.jp/word_j_a/entry/048875/",
+    "jp_east": "https://www.historist.jp/word_j_ta/entry/035063/",
+    "jp_hogen": "https://www.historist.jp/word_j_ho/entry/037434/"
+  },
+  "events": [
+    {
+      "id": "jp_gate",
+      "region": "orient",
+      "date": [
+        867,
+        4
+      ],
+      "kind": "council",
+      "places": [
+        "heian"
+      ],
+      "title": "应天门之变的余波",
+      "fact": "866 年，应天门失火。伴善男被流放，藤原良房受命摄政。",
+      "scene": "案卷还没入库，门下又送来一份牵连旁支的名单。",
+      "ref": "jp_gate"
+    },
+    {
+      "id": "jp_wave",
+      "region": "orient",
+      "date": [
+        869
+      ],
+      "kind": "famine",
+      "places": [
+        "mutsu"
+      ],
+      "title": "贞观海啸",
+      "fact": "869 年，陆奥遭遇强震与海啸，海水涌入平原，房舍和田地被淹。",
+      "scene": "海水退了，幸存者挤在高处。陆奥来使请求调粮，也有人催着先修道路。",
+      "ref": "jp_wave"
+    },
+    {
+      "id": "jp_ako",
+      "region": "orient",
+      "date": [
+        887
+      ],
+      "kind": "council",
+      "places": [
+        "heian"
+      ],
+      "title": "阿衡之议",
+      "fact": "887 年，宇多天皇任用藤原基经，诏书中的阿衡一词引起关于职权的争议。",
+      "scene": "起草诏书的官员留下了官名，却没有写明谁能裁决国司人选。",
+      "ref": "jp_ako"
+    },
+    {
+      "id": "jp_east",
+      "region": "orient",
+      "date": [
+        939
+      ],
+      "kind": "revolt",
+      "places": [
+        "shimosa",
+        "hitachi"
+      ],
+      "title": "平将门之乱",
+      "fact": "939 年，平将门攻取关东多处国府，自称新皇，次年兵败。",
+      "scene": "下总的豪族封锁道路，国府使者带着断裂的印匣求援。",
+      "ref": "jp_east"
+    },
+    {
+      "id": "jp_hogen",
+      "region": "orient",
+      "date": [
+        1156
+      ],
+      "kind": "revolt",
+      "places": [
+        "heian"
+      ],
+      "title": "保元之乱",
+      "fact": "1156 年，皇室与摄关家的争端演成京都的武装冲突，源、平两家各有成员卷入。",
+      "scene": "天还未亮，两路使者在门前相遇。两份文书都要求你家派人守住宫门。",
+      "ref": "jp_hogen"
+    }
+  ]
+}

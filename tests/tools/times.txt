@@ -40,6 +40,12 @@
 20000 roaming 9
 58000 travel49 10
 52000 route_panel49 4
+110000 khan52 19
+40000 steppe_panel52 4
+55000 japan53 10
+36500 japan_panel53 4
+78000 republic51 15
+32000 civic_panel51 4
 96000 commerce50 13
 55000 merchant_panel50 3
 15000 government 5

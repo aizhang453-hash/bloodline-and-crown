@@ -48,13 +48,17 @@ func capacity(p: Person) -> int:
 	return 2*int(f.lv) + (bonus(p,"haul") if f.job=="haul" else 0)
 
 
-func strength(p: Person, at: String, key: String) -> int:
+func strength(p: Person, at: String, key: String, days := -1) -> int:
 	var f := w.merchants.shop(p)
 	var weighted := 10 + p.skill("stewardship",w.today) + int(f.standing/5.0) + int(f.expertise.get(key,0))
 	if f.posts.has(at):
 		weighted += 10
 	if f.job == "bargain":
 		weighted += bonus(p,"bargain")
+	if days<0:
+		var path := w.warfare.days_between(f.home,at)
+		days = maxi(7,ceili(path)) if is_finite(path) else 0
+	weighted = maxi(1,weighted+int(w.merchants.civic.trade_effect(f.home,at,days).power))
 	if int(f.get("hampered",0)) > w.today:
 		weighted = maxi(1, weighted/2)
 	if int(f.get("edge",0)) > w.today:
@@ -128,25 +132,26 @@ func _cost(p: Person, at: String, key: String, days: int) -> Dictionary:
 	var f := g.shop(p)
 	var dock: bool = g.s.cities[f.home].works.has("pier")
 	var post: bool = f.posts.has(at)
-	var freight := maxi(1,1+int(days/45.0)-int(post)-int(dock))
+	var effect := g.civic.trade_effect(f.home,at,days)
+	var freight := maxi(1,1+int(days/45.0)-int(post)-int(dock)-int(effect.freight))
 	var buy := g.price(w.by_id[f.home],key)
 	var sell := g.price(w.by_id[at],key)
 	var affordable := maxi(0,floori((p.gold-freight)/buy))
-	var limit := mini(capacity(p),affordable)
-	return {"freight":freight,"buy":buy,"sell":sell,"limit":limit,"post":post}
+	var limit := mini(capacity(p)+int(effect.capacity),affordable)
+	return {"effect":effect,"freight":freight,"buy":buy,"sell":sell,"limit":limit,"post":post}
 
 
-func _entry(p: Person, at: String, key: String, limit: int) -> Dictionary:
-	return {"id":p.house,"score":strength(p,at,key),"limit":limit}
+func _entry(p: Person, at: String, key: String, limit: int, days: int) -> Dictionary:
+	return {"id":p.house,"score":strength(p,at,key,days),"limit":limit}
 
 
 ## 只为已指定这条商路、付得起货款且有空闲商队的同行保留份额。
-func _share(p: Person, at: String, key: String, stock: int, want: int, limit: int) -> Dictionary:
+func _share(p: Person, at: String, key: String, stock: int, want: int, limit: int, length: int) -> Dictionary:
 	var g := w.merchants
 	var f := g.shop(p)
 	var origin: String = w.by_id[f.home].duchy
 	var dest: String = w.by_id[at].duchy
-	var own := _entry(p,at,key,mini(limit,mini(stock,want)))
+	var own := _entry(p,at,key,mini(limit,mini(stock,want)),length)
 	var sellers := [own]
 	var buyers := [own]
 	for house in g.s.companies:
@@ -171,7 +176,7 @@ func _share(p: Person, at: String, key: String, stock: int, want: int, limit: in
 		can = mini(can,int(w.trade.orders(b.duchy,key).remaining)-reserved(b.duchy,key))
 		if can <= 0:
 			continue
-		var bid := _entry(q,b.id,key,can)
+		var bid := _entry(q,b.id,key,can,maxi(7,ceili(days)))
 		if a.duchy == origin:
 			sellers.append(bid)
 		if b.duchy == dest:
@@ -212,17 +217,18 @@ func quote(p: Person, at: String, key: String, length := -1.0) -> Dictionary:
 			why = "本月订单已满"
 		elif price.limit < 1:
 			why = "货款不足"
-	var share := _share(p,at,key,stock,want,price.limit) if why == "" else {}
+	var share := _share(p,at,key,stock,want,price.limit,days) if why == "" else {}
 	var lots := int(share.get("lots",0))
 	if why == "" and lots < 1:
 		why = "同行已分完份额"
-	var training := 1 + (bonus(p,"train") if f.job=="train" else 0)
+	var allied := g.pacts.earning(f.home,at)
+	var training := 1 + int(price.effect.xp) + (bonus(p,"train") if f.job=="train" else 0)
 	var experience := int(f.expertise.get(key,0))
 	var cost := ceili(price.buy * lots) + int(price.freight) if lots > 0 else 0
-	var sales := floori(price.sell * lots) + 2 + mini(4,int(f.trade/3.0)) + int(price.post)*2 + int(experience/4.0) if lots > 0 else 0
+	var sales := floori(price.sell * lots) + 2 + mini(4,int(f.trade/3.0)) + int(price.post)*2 + int(experience/4.0) + allied + int(price.effect.sales) if lots > 0 else 0
 	return {"from":a.id,"at":at,"key":key,"days":days,"house":p.house,"due":w.today+days,"lots":lots,
 		"cost":cost,"sales":sales,"profit":sales-cost,"freight":price.freight,"why":why,"stock":stock,
-		"orders":orders,"want":want,"reserved":travelling,"share":share,"xp":training,"manager":steward(p).id}
+		"allied":allied,"orders":orders,"want":want,"reserved":travelling,"share":share,"xp":training,"manager":steward(p).id}
 
 
 func offers(p: Person) -> Array:

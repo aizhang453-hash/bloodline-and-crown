@@ -393,6 +393,9 @@ func lose_camp(p:Person,events:Array) -> void:
 	if q!=null and begin(q,old.at).ok:
 		camp(q).level=old.level
 		camp(q).done=old.done
+		if w.steppe.s.refuge.has(p.id):
+			w.steppe.s.refuge[q.id] = w.steppe.s.refuge[p.id]
+			w.steppe.s.refuge.erase(p.id)
 		q.gold+=maxf(p.gold,0)
 		events.append({"type":"camp_heir","person":q.id,"dead":p.id})
 	else:

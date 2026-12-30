@@ -138,6 +138,8 @@ static func load_867(name_seed: int = 867, p_rules: Dictionary = {}, restoring :
 		w.warfare.monthly_history_only(w.start_day)
 		w._settle_islands(w.start_day, [])
 		w.chronicle.on_day(w,w.start_day,[])
+		w.steppe.prepare()
+		w.orient.jp.prepare(true)
 	return w
 
 
@@ -581,6 +583,8 @@ static func from_save(s: Dictionary) -> World:
 	w.crowning.s.merge(s.get("crowning",{}),true)
 	w.house_politics.s.merge(s.get("house_politics",{}),true)
 	w.steppe.s.merge(s.get("steppe",{}),true)
+	w.steppe.prepare()
+	w.orient.jp.prepare(false)
 	return w
 
 
@@ -1026,10 +1030,14 @@ func advance(days: int, now: int) -> Array:
 		regency.daily(events)
 		if not merchants.s.shipments.is_empty():
 			merchants.deliver(events)
+		if not merchants.s.cities.is_empty():
+			merchants.civic.daily(events)
 		if not synod.s.council.is_empty():
 			synod.resolve(events)
 		if not crowning.s.rites.is_empty():
 			crowning.daily(events)
+		if not orient.jp.s.is_empty() and not orient.jp.s.petitions.is_empty():
+			orient.jp.rule.petitions(events)
 		if not service.s.camps.is_empty():
 			service.daily(events)
 		if not east.s.envoys.is_empty():
@@ -1242,6 +1250,9 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 		if not child.alive or not child.can_inherit():
 			continue  # 修士、阉人、没立为合法的私生子没有宣称
 		for t: String in titles:
+			# 另立汗廷的宗亲争的是拥戴，不能同时凭本次分家再索取整个本部。
+			if child.realm!="" and t=="realm:"+was_realm and steppe.s.crises.get(was_realm,{}).get("rival","")==child.realm:
+				continue
 			var holder: String = ruler(t.substr(6)).id if t.begins_with("realm:") and realms.has(t.substr(6)) else (by_id[t.substr(7)].lord if t.begins_with("county:") else "")
 			if child.id != holder and not child.claims.has(t):
 				child.claims.append(t)
@@ -1270,6 +1281,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	warfare.on_death(p, heir, day, events)
 	factions.on_death(p, heir)
 	intrigue.on_death(p)
+	orient.jp.on_death(p,heir,events)
 	# 界面会在整次推进结束后处理交接。先认出接手的玩家，避免当天电脑替他出兵或选择。
 	if p.id == player:
 		for i in range(succession_start, events.size()):
@@ -1317,6 +1329,10 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array, division 
 		division = Succession.distribution(self, dead, day)
 	var law: String = division.law
 	var heirs: Array = division.heirs
+	var khan := {}
+	if realm.government=="nomad" and steppe!=null:
+		steppe.herd(realm_id,steppe.herds())
+		khan = steppe.succession.forecast(dead,division)
 	dead.realm = ""
 	var ev := {"type": "succession", "realm": realm_id, "realm_name": realm_name(realm_id), "dead": dead.id,
 			"law": law, "splits": [], "merged_into": "", "day": day}
@@ -1329,6 +1345,8 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array, division 
 		ev.type = "extinct"
 		ev.heir = newp.id
 		events.append(ev)
+		if not khan.is_empty():
+			steppe.succession.change(khan,events)
 		return
 	var heir: Person = heirs[0]
 	ev.heir = heir.id
@@ -1363,6 +1381,8 @@ func _succeed(realm_id: String, dead: Person, day: int, events: Array, division 
 		extra.liege_realm = realm_id
 		_set_lord(by_id[division.extra], extra)
 	events.append(ev)
+	if not khan.is_empty():
+		steppe.succession.change(khan,events)
 
 
 func _set_ruler(realm_id: String, p: Person) -> void:
@@ -1443,6 +1463,8 @@ func _split_realm(realm_id: String, title: String, son: Person, group := {}) -> 
 
 
 func _remove_realm(realm_id: String) -> void:
+	if steppe!=null:
+		steppe.gone(realm_id)
 	hall.halls.erase(realm_id)
 	realms.erase(realm_id)
 	realm_order.erase(realm_id)
@@ -2289,6 +2311,10 @@ func vassals_of(p: Person) -> Array:
 
 ## 头衔: 「威塞克斯国王」「伯克郡郡长」「肯特副王」; 没领地是空的
 func title_of(p: Person) -> String:
+	if orient!=null:
+		var office:=orient.jp.rank(p)
+		if office!="":
+			return office
 	if merchants!=null and p.realm=="" and not merchants.shop(p).is_empty() and not is_landed(p) and service.camp(p).is_empty():
 		return merchants.title(p)
 	if synod!=null and synod.seat(p)!="":
@@ -2336,6 +2362,8 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 		more += p.mod("war_gold")
 	var own_gold: float = land_gold * (1.0 + Councils.TAX_PER * council.task_skill(p, "taxes") + p.mod("tax") + more)
 	var own_levy := int(land_levy * ((1.1 if Church.holds(p, "unrelenting") else 1.0) + p.mod("levy")))
+	if orient!=null and p.liege_realm=="heian_court":
+		own_levy+=orient.jp.rule.levies(p)
 	var from_gold := 0.0
 	var from_levy := 0
 	var powerful: Variant = null
@@ -3163,7 +3191,7 @@ func realm_duchies(realm_id: String) -> Array:
 
 
 ## 一块领地归了别的国家 (打赢了抢来的): 原来的主人丢了这块地; 原来的国家一块地都没有了就没了
-func transfer_county(c: Dictionary, to_realm: String, to_lord: Person, day: int, events: Array) -> void:
+func transfer_county(c: Dictionary, to_realm: String, to_lord: Person, day: int, events: Array, voluntary := false) -> void:
 	var from_realm: String = c.holder
 	var old: Person = people[c.lord]
 	c.holder = to_realm
@@ -3178,7 +3206,7 @@ func transfer_county(c: Dictionary, to_realm: String, to_lord: Person, day: int,
 			to_lord.homeland = realm_kingdom(to_realm)
 	_feudal_dirty = true
 	_kin_dirty = true
-	if old != to_lord and realms.has(to_realm):
+	if not voluntary and old != to_lord and realms.has(to_realm):
 		old.remember(ruler(to_realm).id, "抢了我的地", -40, day + 20 * GameDate.YEAR_DAYS)
 	if not realms.has(from_realm):
 		return

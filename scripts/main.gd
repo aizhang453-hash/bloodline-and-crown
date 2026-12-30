@@ -73,6 +73,8 @@ func _process(delta: float) -> void:
 		var shared: bool = before_ward.get("delayed",false)
 		var sick_before: int = world.memory.s.sick.size()
 		var ships_before: int = world.merchants.s.shipments.size()
+		var meeting: Dictionary = world.merchants.civic.home(hud.me()) if hud.window.get("book","")=="merchant" and hud.me()!=null else {}
+		var debate_due := int(meeting.get("debate",{}).get("due",0))
 		var meeting_due := int(world.synod.s.council.get("due", 0))
 		handle_events(world.advance(days, clock.day))
 		if meeting_due > 0 and clock.day >= meeting_due and hud.window.get("book", "") == "synod":
@@ -92,7 +94,7 @@ func _process(delta: float) -> void:
 		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty() or sick_before != world.memory.s.sick.size() or (sick_before > 0 and int(GameDate.from_day(clock.day)[2]) <= days):
 			map.overlay.queue_redraw()
 		var ym: Array = GameDate.from_day(clock.day)
-		if int(ym[2]) > days and hud.window.get("book","")=="merchant" and ships_before!=world.merchants.s.shipments.size():
+		if int(ym[2]) > days and hud.window.get("book","")=="merchant" and (ships_before!=world.merchants.s.shipments.size() or (debate_due>0 and debate_due<=clock.day)):
 			hud.refresh_campaign()
 		if int(ym[2]) > days and (hud.window.get("book","") == "health" or (hud.window.get("book","") == "memory" and hud.window.get("tab",-1) == 2)):
 			hud.refresh_campaign()
@@ -140,10 +142,37 @@ func handle_events(events: Array) -> void:
 				if hud.player_id==e.person and not world.is_landed(hud.me()):
 					clock.paused=true
 					hud.show_popup({"kind":"info","icon":"banner","bad":true,"over":true,"at":e.at,"title":"最后一块领地易主","lines":["你失去了"+world.by_id[e.at].name+"。"]})
+			"pasture_grant":
+				map_changed = true
+			"khan_change":
+				if hud.player_id==e.person:
+					clock.paused = true
+					hud.show_popup({"kind":"info","title":"诸部议汗","icon":"crown","lines":[e.line,e.why.left(37),"在王朝纪事的草原可汗页查看各部动向。"]})
+				map_changed = true
+			"league_call":
+				_show_trade_call(e)
+			"merchant_grant":
+				if e.person==hud.player_id and world.living.has(e.person):
+					clock.paused = true
+					hud.sync_player()
+					hud.refresh_campaign()
+					hud.show_popup({"kind":"info","icon":"banner","title":"商人受封","lines":[
+						world.people[e.lord].name+"把"+world.by_id[e.at].name+"授予了你。",
+						"你成为"+world.title_of(hud.me())+"，依当地制度纳税出兵。",
+						"从领地页可回到商号。执政官仍由议会选出。"]})
+					map_changed = true
 			"merchant_end":
 				if hud.player_id==e.dead:
 					clock.paused=true
 					hud.show_popup({"kind":"info","over":true,"icon":"coins","title":"商号歇业","lines":["家中已无人接手商号。"]})
+			"jp_request":
+				if hud.player_id==e.person:
+					clock.paused=true
+					hud.show_popup({"kind":"info","icon":"quill","title":"平安京的奏请","lines":[e.text,"在王朝纪事的武家与朝廷中裁决。"]})
+			"jp_end":
+				if hud.player_id==e.dead:
+					clock.paused=true
+					hud.show_popup({"kind":"info","over":true,"icon":"book","title":"家门断绝","lines":["家中已无人能接手庄园。"]})
 			"office_heir":
 				if hud.player_id==e.dead:
 					clock.paused=true
@@ -198,7 +227,7 @@ func handle_events(events: Array) -> void:
 			"escheat":
 				if hud.player_id != "" and e.dead == hud.player_id:
 					clock.paused = true
-					if e.to != "":
+					if e.to != "" and not e.has("merchant_heir"):
 						hud.show_popup({"kind": "vassal_over", "event": e})
 				elif _in_my_realm(e.realm):
 					hud.notify("%s家绝后了, 他的领地归了%s" % [world.people[e.dead].name, world.people[e.to].name if e.to != "" else "上面"])
@@ -323,6 +352,29 @@ func handle_events(events: Array) -> void:
 
 
 ## 打仗的事 (第 6 块): 跟你有关的弹窗或者写消息, 别国国王之间的大事写消息。返回地图要不要重新上色
+func _show_trade_call(e: Dictionary) -> void:
+	if hud.me()==null or hud.me().house!=e.house or world.merchants.shop(hud.me()).is_empty():
+		return
+	var l: Dictionary = world.merchants.pacts.league(e.home)
+	if not l.get("requests",{}).has(e.town):
+		return
+	var city: Dictionary = world.merchants.s.cities[e.home]
+	clock.paused = true
+	hud.show_popup({"kind":"ask","icon":"tower","title":world.by_id[e.town].name+"来信求援",
+		"lines":["盟城正受围。公库现有 %d 金币。"%city.coffers,"拨 8 金币缓解断粮，三十天内围攻进度增速降低四分之一。",
+		"援助增加 5 凝聚力，拒绝减少 3。双方领主的参战状态不变。"],
+		"yes":"拨款援防","no":"婉拒求援","on_yes":_trade_reply.bind(e,true),"on_no":_trade_reply.bind(e,false)})
+
+
+func _trade_reply(e: Dictionary, agree: bool) -> void:
+	if hud.me()==null:
+		return
+	var answer: Dictionary = world.merchants.pacts.answer(hud.me(),e.town,int(e.issued),agree)
+	hud.toast(answer.text)
+	hud.refresh_campaign()
+	map.overlay.queue_redraw()
+
+
 func _on_war_event(e: Dictionary) -> bool:
 	var wf := world.warfare
 	var me := hud.player_id
@@ -435,7 +487,7 @@ func _on_war_event(e: Dictionary) -> bool:
 			var s: int = e.side
 			clock.paused = true
 			hud.show_popup({"kind": "ask", "icon": "rings", "title": "%s请你帮忙打仗" % leader.name,
-					"lines": ["%s (%s)" % [hud._war_title(war), War.cb_name(war.cb)], "%s, 他%s。" % ["他是你的家长" if e.get("kin", false) else "你们是盟友", "要去打人" if s == 1 else "挨打了"],
+					"lines": ["%s (%s)" % [hud._war_title(war), War.cb_name(war.cb)], "%s, 他%s。" % ["你承诺保护他的部族" if e.get("tribute",false) else ("他是你的家长" if e.get("kin", false) else "你们是盟友"), "要去打人" if s == 1 else "挨打了"],
 						"不去的话他对你好感 %d (%d 年)。" % [War.DECLINE_ATTACK if s == 1 else War.DECLINE_DEFEND, 5 if s == 1 else 10]],
 					"yes": "去帮忙", "no": "不去",
 					"on_yes": func() -> void:

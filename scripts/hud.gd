@@ -82,6 +82,7 @@ const MATCH_TABS := ["最肯答应的在前", "身份最高的在前", "本事�
 const NAME_BUTTON := Vector2(230, 46)                 # 起名窗口里一个名字的按钮
 const MENU_BOX := Rect2(610, 120, 700, 820)           # 菜单 (存档、读档)
 const MENU_ROWS := 8                                  # 存档名单一页几个
+const FUJI_BUTTON := Rect2(850,222,220,42)
 const ABBEY_BUTTON := Rect2(624,172,110,42)
 const ROME_BUTTON := Rect2(740,172,105,42)
 const SHOP_BUTTON := Rect2(1310,172,188,42)
@@ -189,6 +190,7 @@ var _alert_key := ""
 var _vocation_spots:=[]
 var _shop_spot: Spot
 var _camp_spot: Spot
+var _fuji_spot: Spot
 var _rules_spot: Spot
 var draft := {}                  # 正在立的新教派: {doctrines, tenets}
 var window := {}                 # 右边的窗口: {kind: "match" 说亲 / "teacher" 教育, person, tab, page, rows}; 空 = 没开
@@ -709,6 +711,7 @@ func _sync_faces() -> void:
 	if _camp_spot:
 		_camp_spot.visible = player_id=="" and county>0
 		_shop_spot.visible = _camp_spot.visible
+		_fuji_spot.visible = _camp_spot.visible and world.orient.jp.province(world.county_at(county).id) and world.living.has("jp_yoshifusa")
 	_player_face.visible = player_id != "" and county == 0 and person_id == ""
 	if _player_face.visible:
 		_player_face.show_person(me(), clock.day, in_field(me()))
@@ -968,6 +971,7 @@ func _make_spots() -> void:
 	_spot(PORTRAIT, "你的人物窗口", _open_player)
 	_rules_spot = _spot(RULES_BUTTON, "开局设置", open_rules)
 	_vocation_spots=[_spot(ABBEY_BUTTON,"执掌坎特伯雷教座",_start_clergy.bind("canterbury")),_spot(ROME_BUTTON,"执掌罗马教座，从坎特伯雷联络各地主教",_start_clergy.bind("rome"))]
+	_fuji_spot=_spot(FUJI_BUTTON,"从平安京的摄政之家开始",_start_fujiwara)
 	_shop_spot=_spot(SHOP_BUTTON,"在此开商号，参与市议会选举",_start_merchant)
 	_camp_spot=_spot(CAMP_BUTTON,"在选中的郡扎营，从委托起家",_start_camp)
 	var squares := [["生活重点", 12], ["信仰", 13], ["文化", 14]]
@@ -1200,7 +1204,7 @@ func _button_rect(i: int, n: int) -> Rect2:
 
 ## 能不能给这个人说亲: 归你管的人 (你自己, 你家族里没领地的人; 照三代), 活着、还能结婚、没订婚
 func _can_arrange(p: Person) -> bool:
-	return player != "" and p.alive and world.is_player_court(p) and Marriage.free_to_marry(world, p) and p.betrothed == ""
+	return (player != "" or world.orient.jp.local(me())) and p.alive and world.is_player_court(p) and Marriage.free_to_marry(world, p) and p.betrothed == ""
 
 
 func _can_teach(p: Person) -> bool:
@@ -2234,7 +2238,8 @@ func _take_road(q:Person,at:String,end:Dictionary) -> void:
 	set_player(q.id)
 	close_person()
 	map.focus(world.by_id[at].seat,1.0)
-	_open_window("campaign",0,{"book":"service","detail":""})
+	var book := "steppe" if world.steppe.s.refuge.has(q.id) else "service"
+	_open_window("campaign",0,{"book":book,"detail":""})
 
 
 func _start_clergy(key:String) -> void:
@@ -2248,6 +2253,16 @@ func _start_clergy(key:String) -> void:
 		map.focus(world.by_id.canterbury.seat,1.0)
 		play_requested.emit(p.id)
 		_open_window("campaign",0,{"book":"synod","detail":""})
+
+
+func _start_fujiwara() -> void:
+	if county==0 or player_id!="" or not popup.is_empty() or not _fuji_spot.visible or not world.living.has("jp_yoshifusa"):
+		return
+	close_person()
+	close_county()
+	map.set_selected(0)
+	play_requested.emit("jp_yoshifusa")
+	_open_window("campaign",0,{"book":"japan","detail":""})
 
 
 func _start_merchant() -> void:
@@ -4987,6 +5002,16 @@ func _answer(yes: bool) -> void:
 
 # ---- 你的国家: 直辖领地、公国头衔、封臣 (第 5 块; 右边一列的「领地」按钮) ----
 
+func _merchant_estate(id: String) -> Dictionary:
+	if id=="":
+		_open_realm_window()
+	elif world.by_id.has(id) and world.by_id[id].lord==player_id:
+		_open_land(id)
+	else:
+		return Regencies.result(false,"领地已经易主")
+	return Regencies.result(true,"")
+
+
 func _open_realm_window() -> void:
 	if player_id == "":
 		toast("先选一个人来玩")
@@ -5009,6 +5034,8 @@ func _realm_rows(m: Person) -> Array:
 	if m.realm != "" and world.government(m) == "tribal" and window.get("reforms", false):
 		for to in ["feudal", "clan"]:
 			rows.append({"type": "reform", "to": to})
+	if not world.merchants.shop(m).is_empty():
+		rows.append({"type":"merchant_house"})
 	rows.append({"type": "markets"})
 	var inc := world.income(m)
 	var dom := world.lands_of(m)
@@ -5068,6 +5095,8 @@ func _realm_tip(r: Dictionary) -> String:
 					World.GENDER_LAWS[law], World.GENDER_LAWS[to], ", 花 %d 威望" % cost if cost > 0 else ", 不花", ("\n现在改不了: " + why) if why != "" else ""]
 		"liege":
 			return "你效忠的%s" % r.person.name
+		"merchant_house":
+			return "管理家族商号、参加市议会和贸易同盟"
 		"markets":
 			return "货物、市场税、调货"
 		"county":
@@ -5117,6 +5146,8 @@ func _realm_click(r: Dictionary) -> void:
 			_open_window("realm")
 		"liege", "vassal":
 			show_person(r.person.id)
+		"merchant_house":
+			campaign_panel.open("merchant",0)
 		"markets":
 			_open_window("markets")
 		"county":
@@ -5921,6 +5952,8 @@ class Root:
 		Look.panel(self, BANNER)
 		Look.text_center(self, BANNER, "867 年的%s    点一块领地选人" % (hud.world.atlas.sheets[hud.map.sheet].name if hud.map.sheet>0 else "不列颠群岛"), 30, Look.GOLD)
 		_wide_button(RULES_BUTTON, "开局设置", false)
+		if hud._fuji_spot.visible:
+			_wide_button(FUJI_BUTTON,"执掌藤原北家",false)
 		_wide_button(ABBEY_BUTTON,"当主教",false)
 		_wide_button(ROME_BUTTON,"当教皇",false)
 		if hud.county>0:
@@ -7075,6 +7108,10 @@ class Root:
 				Look.text(self, rr.position + Vector2(76, 44 if law == "male_only" else 30), "性别法: %s%s" % [World.GENDER_LAWS[law], "  (再点一次确定)" if armed else ""], 20, Look.RED if armed else Look.TEXT, HORIZONTAL_ALIGNMENT_LEFT, 600, "sans")
 				Look.text(self, rr.position + Vector2(76, 58), {"male_only": "", "male_pref": "家里没有能继承的男人时, 女人也能继承", "equal": "儿子女儿一样继承"}[law], 15, Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, 500, "sans")
 				Look.text(self, rr.position + Vector2(rr.size.x - 120, 46), "改", 17, Look.GOLD if hot(rr) else Look.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, "sans")
+			"merchant_house":
+				Icons.draw(self,"ship",rr.position+Vector2(38,38),40,Look.GOLD)
+				Look.text(self,rr.position+Vector2(76,30),"家族商号",20,Look.TEXT,HORIZONTAL_ALIGNMENT_LEFT,430,"sans")
+				Look.text(self,rr.position+Vector2(76,58),"商路、市议会和贸易同盟",15,Look.TEXT_DIM,HORIZONTAL_ALIGNMENT_LEFT,550,"sans")
 			"markets":
 				Icons.draw(self, "coins", rr.position + Vector2(38, 38), 40, Look.GOLD)
 				var n := w.trade.max_links(me)

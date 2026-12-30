@@ -41,7 +41,7 @@ func choose(title: String, confirm := false) -> void:
 
 
 func test_choose_steward_route_and_delivery() -> void:
-	eq(h.window.labels.size(),7)
+	eq(h.window.labels.slice(0,7),["商号","商路","议会","账本","管事","同行","专营"])
 	choose("商路管事")
 	choose("更换管事")
 	choose("委任")

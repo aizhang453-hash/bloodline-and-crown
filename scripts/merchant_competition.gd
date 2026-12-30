@@ -78,6 +78,7 @@ func close(house: String) -> void:
 	if f.is_empty():
 		return
 	var city: Dictionary = g.s.cities[f.home]
+	g.civic.vacate(city,house)
 	city.rivals.erase(house)
 	city.admit = w.today + YEAR
 	if city.founder == house:

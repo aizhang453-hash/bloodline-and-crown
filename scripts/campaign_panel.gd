@@ -6,16 +6,17 @@ const HouseArt := preload("res://scripts/house_art.gd")
 const ServicePanel := preload("res://scripts/service_panel.gd")
 const BOOKS := {
 	"lore":["地方志",["风俗","技艺","信仰","兵种","建筑","人物","年表"],"查阅本地风俗和历代人物，研究技艺，招募兵士","book"],
+	"japan":["武家与朝廷",["朝廷","出仕","庄园","武家","同盟","开府","幕政","史话","纪事"],"经营庄园、举荐国司，与诸家争夺兵权","throne"],
 	"east":["波斯风云",["局势","施政","使者","纪事"],"衡量各地归属，修渠治学，派遣长途使者","banner"],
 	"health":["疫病与疾病",["疫区","家人","照护","行程","纪事","防疫","病录"],"查看疫情、家人和行程，安排医师或闭门暂避","herbs"],
 	"memory":["亡者传奇",["传记","葬礼","疫年","藏书"],"委托写传、送别家人，赈济疫区","book"],
 	"service":["权力之路",["营地","委托","行省","家业","进修","荐官"],"经营庄园、安排进修、参与荐官，或扎营求职","throne"],
 	"tour":["漫游贵族",["见闻","远行","游记"],"登高望远，沿途访人问事，编写游记","book"],
-	"steppe":["草原可汗",["牧帐","转场","会盟","汗庭"],"随季节转场，储草越冬，争取各部拥戴","banner"],
+	"steppe":["草原可汗",["牧帐","转场","会盟","汗庭","议席","传位","贡约","争位","纪事"],"随季节转场，储草越冬，争取各部拥戴","banner"],
 	"crown":["加冕",["大典","见证","誓约","赴礼"],"请封臣见证加冕，三年后检验誓言","crown"],
 	"orient":["天下",["天命","科举","朝政","诸家","贡使","门生"],"察看中原天命、开科取士、经营庙城与诸家","quill"],
 	"synod":["教会与宗教大会",["教座","大会","分歧","选举","会录"],"管理教产、召开宗教大会、调解东西教会争端","cross"],
-	"merchant":["商人共和国",["商号","商路","议会","账本","管事","同行","专营"],"建分号，调运各地货物，以家族身份竞选执政官","coins"]
+	"merchant":["商人共和国",["商号","商路","议会","账本","管事","同行","专营","同盟","封地"],"经营家族商号，参加市议会，与各城结盟或向领主请封","coins"]
 }
 var ui: Hud
 var w: World
@@ -75,6 +76,21 @@ func rows(p: Person) -> Array:
 		painting = "health_" + scene
 		if not cache.has(painting):
 			cache[painting] = preload("res://scripts/epidemic_art.gd").new().make(scene)
+	elif key=="japan":
+		var scene:=2 if win.tab in [3,4,5,6] else (1 if win.tab in [2,7] else 0)
+		painting="japan_"+str(scene)
+		if not cache.has(painting):
+			cache[painting]=preload("res://scripts/japan_art.gd").new().make(scene)
+	elif key=="steppe":
+		var scene := 7 if win.tab in [3,7] else (int(win.tab) if win.tab in [4,5] else 0)
+		var snow: bool = w.steppe.season()==0 or w.steppe.s.halls.get(h.realm,{}).get("disaster",0)>w.today
+		painting = "steppe_%d_%d"%[scene,int(snow)]
+		if not cache.has(painting):
+			cache[painting]=preload("res://scripts/steppe_art.gd").new().make(scene,snow)
+	elif key=="merchant" and int(win.tab) in [2,7,8]:
+		painting = "merchant_"+str(win.tab)
+		if not cache.has(painting):
+			cache[painting] = preload("res://scripts/civic_art.gd").new().make(int(win.tab))
 	elif key == "synod" and (int(win.tab) in [1,4] or str(win.get("detail","")).ends_with(":ledger")):
 		var scene := "meeting" if win.tab == 1 else ("records" if win.tab == 4 else "ledger")
 		painting = "synod_" + scene
@@ -91,6 +107,7 @@ func rows(p: Person) -> Array:
 	win.summary=""
 	match key:
 		"lore":return preload("res://scripts/regional_book.gd").new().rows(self)
+		"japan":return preload("res://scripts/japan_panel.gd").new(self).pages()
 		"east":return east()
 		"health":return preload("res://scripts/epidemic_panel.gd").new(self).rows()
 		"memory":return memories()
@@ -104,7 +121,7 @@ func rows(p: Person) -> Array:
 	win.summary=w.title_of(h)+"    "+h.name
 	var result:=[]
 	for id in BOOKS:
-		if id=="orient" and "orient" not in w.atlas.ids:
+		if id in ["japan","orient"] and "orient" not in w.atlas.ids:
 			continue
 		if id=="steppe" and "steppe" not in w.atlas.ids:
 			continue
@@ -481,15 +498,24 @@ func pastures() -> Array:
 		win.summary="%s季    %s    牧群 %d    草料 %d / 40    拥戴 %d / %d"%[g.SEASONS[season],w.by_id[a.at].name,a.stock,a.hay,g.votes(h.realm,lands),g.majority()]
 	else:
 		win.summary="草原诸部    "+("尚无共主" if s.winner=="" else "大会推举了"+s.name)
+	if win.tab>=4 or (a.is_empty() and s.refuge.has(h.id) and win.tab<=1):
+		return preload("res://scripts/steppe_panel.gd").new(self).pages(a)
 	if win.tab<=1 and a.is_empty():
 		r.append(link("查看各部","banner","拥有草原牧地的游牧首领才能管理牧帐","steppe",2))
 		return r
 	match int(win.tab):
 		0:
-			r.append(link("迁往新牧地","mountain","每季一次，花 3 头牲畜。久驻一地，牧草会减少","steppe",1))
+			r.append(link("迁往新牧地","mountain","每季一次，需 %d 头牲畜。久驻一地，牧草会减少"%maxi(1,3-g.council.benefit(h,3)),"steppe",1))
 			r.append(task("储备草料","wheat","6 金币换 20 草料，入冬消耗 20，缺多少损失多少牲畜","需要 6 金币" if h.gold<6 else "",g.manage.bind(h,"hay")))
 			r.append(task("出售牲畜","coins","20 头牲畜换 12 金币，须留下 15 头","需要 35 头牲畜" if a.stock<35 else "",g.manage.bind(h,"sell")))
 			r.append(task("设会盟宴","banner","15 头牲畜换 30 威望，一年内可争取他部支持","需要 30 头牲畜" if a.stock<30 else "",g.manage.bind(h,"fair")))
+			if s.crises.has(h.realm):
+				r.push_front(link("汗位未定","crown","查看观望的部族、对手与下一次会期","steppe",7))
+			if s.weather.get("at","")==a.at and g.season()==3:
+				r.push_front(link("白灾预警","wheat","入冬前迁走可避开，留守可储草并委派能人整顿营地","steppe",1))
+			elif g.council.state(h.realm).disaster>w.today:
+				r.push_front(note("白灾未退","wheat","牲畜损失增加，各部服从降低"))
+			r.append(link("部族议事","book","调配四席，培养继承人，查看身后局势","steppe",4))
 			r.append(note("牧事安排","book","储草、出售、设宴，每季只能选一项。转场另计"))
 		1:
 			var next:int=(season+1)%4
@@ -510,9 +536,10 @@ func pastures() -> Array:
 		3:
 			if s.winner=="":
 				r.append(button("召开大会推举大汗","crown","和平时须有 %d 处牧地支持，250 威望、160 头牲畜"%g.majority(),"须管理牧帐" if a.is_empty() else "",_proclaim,true))
-				r.append(note("合众为一","banner","大会只推举一次。共主威望 +300，盟部奉贡二十五年"))
+				r.append(note("合众为一","banner","共主威望加 300，盟部缔结贡约。汗廷瓦解后可再推举"))
 			else:
-				r.append(note(s.name+"受各部拥戴","crown",GameDate.text(int(s.day))+"    大会已定"))
+				if w.realms.has(s.lord):
+					r.append(link("首任共主    "+s.name,"crown","现由"+w.ruler(s.lord).name+"执掌本部，查看各部动向","steppe",7))
 			if s.temujin!="" and w.people.has(s.temujin):
 				var row:=note("铁木真","banner","斡难河畔的青年    "+w.title_of(w.people[s.temujin]))
 				row.person=w.people[s.temujin]
@@ -614,17 +641,18 @@ func under_heaven() -> Array:
 				var why:String="须持有"+w.by_id[at].name if not g.owns(h,at) else (GameDate.text(int(s.next[at]))+"可再办" if s.next.get(at,0)>w.today else "")
 				rows.append(task(g.SEATS[at]+"    "+g.PROJECTS[at][0],"quill",g.PROJECTS[at][1],why,g.build.bind(h,at)))
 		3:
-			win.summary="平安京    朝廷声望 %d / 100    任用辅政大臣"%s.court
+			win.summary="平安京    朝廷声望 %d / 100    任用议政辅臣"%s.court
+			rows.append(link("武家与朝廷","throne","辅政、任官、家盟与幕府","japan"))
 			rows.append(note("诸家争衡","banner","任职三年，每年增加收入。同一家任职三次起，每年威望 -10"))
 			if not s.regent.is_empty():
-				rows.append(note(w.people[s.regent.id].name+"辅政","throne",GameDate.text(int(s.regent.end))+"卸任"))
+				rows.append(note(w.people[s.regent.id].name+"议政","throne",GameDate.text(int(s.regent.end))+"卸任"))
 			elif jp:
 				for p:Person in w.service.candidates(h):
 					var row:=task("起用"+p.name,"throne","%s    历任 %d 次，花 20 威望与 20 朝廷声望"%[w.house_name(p.house),s.favor.get(p.house,0)],"",g.sponsor.bind(h,p))
 					row.person=p
 					rows.append(row)
 			else:
-				rows.append(note("公卿议事","book","平安京的统治者可在此任命辅政大臣"))
+				rows.append(note("公卿议事","book","平安京的统治者可在此任命议政辅臣"))
 		5:
 			return ServicePanel.new(self).alumni()
 		4:

@@ -179,6 +179,8 @@ func protection(c: Dictionary) -> Dictionary:
 	if doc != null:
 		var h: Person = w.living[w.memory.s.watches[c.id].owner]
 		parts.append(["医师防疫",6 + w.household.level(h,"physician")*2])
+	if w.merchants!=null and w.merchants.civic.decree(w.merchants.s.cities.get(c.id,{}),"health"):
+		parts.append(["市集防疫",15])
 	if int(w.memory.s.charity.get(c.id,0)) > w.today:
 		parts.append(["教座施济院",6])
 	for item in parts:

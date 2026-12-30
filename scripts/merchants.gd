@@ -6,15 +6,24 @@ const YEAR:=GameDate.YEAR_DAYS
 const WORKS:={"pier":["疏通码头","每趟运费减 1 金币"],"hall":["市集会馆","当地繁荣 +5，民心 +10"],"granary":["公共粮仓","本市场各郡民心 +15"]}
 const Exchange := preload("res://scripts/merchant_exchange.gd")
 const Competition := preload("res://scripts/merchant_competition.gd")
+const Civic := preload("res://scripts/civic_council.gd")
+const Pacts := preload("res://scripts/trade_league.gd")
+const Grants := preload("res://scripts/merchant_grants.gd")
+var civic: Civic
+var pacts: Pacts
+var grants: Grants
 var exchange: Exchange
 var competition: Competition
-var s:={"companies":{},"cities":{},"shipments":[],"rights":{},"plans":{}}
+var s:={"companies":{},"cities":{},"shipments":[],"rights":{},"plans":{},"leagues":{}}
 
 
 func _init(world:World) -> void:
 	w=world
 	exchange = Exchange.new(w)
 	competition = Competition.new(w)
+	civic = Civic.new(w)
+	pacts = Pacts.new(w)
+	grants = Grants.new(w)
 
 
 func shop(p:Person) -> Dictionary:
@@ -66,9 +75,11 @@ func open_firm(p:Person,at:String) -> void:
 	var city:Dictionary=s.cities[at]
 	if city.founder=="":
 		city.founder=p.house
+	civic.prepare(city)
 	competition.populate(at)
 	if city.chief=="港商会" and not city.rivals.is_empty():
 		city.chief=exchange.title(city.rivals[0])
+		city.speaker=city.rivals[0]
 
 
 func restore(data: Dictionary) -> void:
@@ -83,6 +94,7 @@ func restore(data: Dictionary) -> void:
 	for city in s.cities.values():
 		if not city.has("rivals"):
 			city.rivals = []  # 旧档在下月迎来新同行，读档本身不生成人物
+		civic.prepare(city)
 
 
 func title(p:Person) -> String:
@@ -134,7 +146,7 @@ func ship(p:Person,at:String,key:String,expected := {}) -> Dictionary:
 		return Regencies.result(false,item.why)
 	if exchange.busy(p.house,at):
 		return Regencies.result(false,"已有一队在这处市场交货")
-	if not expected.is_empty() and (item.lots != expected.lots or item.cost != expected.cost or item.sales != expected.sales or item.days != expected.days or item.manager != expected.manager or item.xp != expected.xp):
+	if not expected.is_empty() and (item.lots != expected.lots or item.cost != expected.cost or item.sales != expected.sales or item.days != expected.days or item.manager != expected.manager or item.xp != expected.xp or item.get("allied",0)!=expected.get("allied",0)):
 		return Regencies.result(false,"货量或报价有变，请重新确认")
 	if item.lots <= 0 or p.gold < item.cost:
 		return Regencies.result(false,"货款或余货不足")
@@ -143,7 +155,7 @@ func ship(p:Person,at:String,key:String,expected := {}) -> Dictionary:
 	if f.route.is_empty():
 		f.route = {"at":at,"key":key}
 	var order := {}
-	for k in ["from","at","key","cost","sales","freight","days","due","house","lots","xp","manager"]:
+	for k in ["from","at","key","cost","sales","freight","days","due","house","lots","xp","manager","allied"]:
 		order[k] = item[k]
 	order.loaded = true
 	s.shipments.append(order)
@@ -176,6 +188,8 @@ func deliver(events:Array) -> void:
 		f.net += profit
 		if ok:
 			f.trade += 1
+			if item.get("allied",0)>0:
+				pacts.credit(f.home,item.at)
 			f.standing = mini(45,int(f.standing)+3)
 			f.expertise[item.key] = mini(Exchange.MASTERY,int(f.expertise.get(item.key,0))+int(item.get("xp",1)))
 			for d in [capital.duchy,c.duchy]:
@@ -219,38 +233,11 @@ func campaign(p:Person) -> Dictionary:
 
 
 func board(p:Person) -> Array:
-	var f:=shop(p)
-	var opponents := competition.rivals(p)
-	var own:int=mini(65,int(f.standing)+p.skill("diplomacy",w.today)+int(f.lv)*3)
-	var rating := [-20,-20]
-	for i in mini(2,opponents.size()):
-		var t: Dictionary = s.companies[opponents[i]]
-		var q: Person = w.living.get(t.master)
-		if q!=null and q.prisoner_of=="" and q.adult(w.today):
-			rating[i] = 18 + int(t.lv)*2 + int(q.skill("diplomacy",w.today)/2.0) + int(t.standing/3.0)
-	var a: int = rating[0]
-	var b: int = rating[1]
-	var votes:=[0,0,0]
-	for i in 9:
-		var scores:=[own+(6 if i in [0,3,6] else 0) if f.election else -1,a+(7 if i%3==1 else 0),b+(12 if i%3==2 else 0)]
-		if scores.max() >= 0:
-			votes[scores.find(scores.max())]+=1
-	return votes
+	return civic.election(p).votes
 
 
 func elect(p:Person,f:Dictionary,events:Array) -> void:
-	var d:Dictionary=s.cities[f.home]
-	var votes:=board(p)
-	d.round+=1
-	d.term=w.today+3*YEAR
-	d.votes=votes[0]
-	f.office=votes[0]>votes[1] and votes[0]>votes[2] and p.prisoner_of==""
-	var opponents := competition.rivals(p)
-	var winner := 0 if votes[1]>=votes[2] else 1
-	d.chief=w.house_name(p.house) if f.office else (exchange.title(opponents[winner]) if winner<opponents.size() and votes[winner+1]>0 else "市议会代管")
-	f.election=false
-	f.standing=maxi(0,f.standing-9)
-	record(f,"市议会    %s当选，商号得 %d 票"%[d.chief,votes[0]],events)
+	civic.elect(p,f,events)
 
 
 func works(p:Person,key:String) -> Dictionary:
@@ -258,9 +245,10 @@ func works(p:Person,key:String) -> Dictionary:
 	if f.is_empty() or not f.office or not WORKS.has(key) or not p.alive or p.prisoner_of!="":
 		return Regencies.result(false,"须当选执政官")
 	var d:Dictionary=s.cities[f.home]
-	if d.coffers<15 or d.works.has(key):
-		return Regencies.result(false,"已建成或公库不足 15 金币")
-	d.coffers-=15
+	var price := civic.works_price(d)
+	if d.coffers<price or d.works.has(key):
+		return Regencies.result(false,"已建成或公库不足 %d 金币"%price)
+	d.coffers-=price
 	d.works[key]=w.today
 	var c:Dictionary=w.by_id[f.home]
 	if key=="hall":
@@ -278,6 +266,7 @@ func monthly(events:Array) -> void:
 	if s.companies.is_empty():
 		return
 	competition.resolve(events)
+	pacts.monthly(events)
 	for f in s.companies.values():
 		if f.robot:
 			continue
@@ -286,17 +275,38 @@ func monthly(events:Array) -> void:
 			continue
 		var city:Dictionary=s.cities[f.home]
 		if w.today>=city.year:
-			city.year=w.today+YEAR
-			city.coffers+=5
+			civic.yearly(city,f.home)
 		if w.today>=city.term:
 			elect(p,f,events)
+		else:
+			civic.auto_debate(p,city,events)
 
 
 func on_death(p:Person,heir:Person,events:Array) -> void:
 	var f:=shop(p)
 	if f.is_empty():
 		return
-	var q:=heir if heir!=null and heir.house==p.house and heir.alive else w.service.kin(p)
+	var city: Dictionary = s.cities[f.home]
+	if city.speaker==p.house or f.office:
+		city.speaker = ""
+		city.chief = "市议会代管"
+		city.term = mini(int(city.term),w.today+90)
+		f.office = false
+		record(f,"执政官去世，议会暂代，九十日内改选",events)
+	if f.election:
+		f.election = false
+		city.pledges = {}
+	if not f.get("petition",{}).is_empty():
+		f.petition = {}
+		record(f,"东家去世，尚未获准的请封书作废",events)
+	# 封地依法收回时，领主不继承家族商号。
+	var reverted := {}
+	if not f.robot and p.id==w.player:
+		for e in events:
+			if e.type=="escheat" and e.dead==p.id and not e.get("abdicated",false):
+				reverted = e
+				break
+	var q:=heir if reverted.is_empty() and heir!=null and heir.house==p.house and heir.alive else w.service.kin(p)
 	if q==null or q.clergy:
 		q=null
 		for other:Person in w.house_members(p.house):
@@ -312,7 +322,11 @@ func on_death(p:Person,heir:Person,events:Array) -> void:
 	if f.manager == p.id or not w.living.has(f.manager):
 		f.manager = q.id
 	record(f,q.name+"接掌商号，承接行艺、在途货物与专营权",events)
-	if heir==null and w.service.camp(p).is_empty():
+	if (heir==null or not reverted.is_empty()) and w.service.camp(p).is_empty():
 		q.gold+=maxf(0,p.gold)
 		if p.id==w.player:
-			events.append({"type":"office_heir","dead":p.id,"person":q.id,"icon":"coins","title":"商号交接","text":q.name+"继承了商队、分号和未结清的生意。"})
+			var line := q.name+"继承了商队、分号和未结清的生意。"
+			if not reverted.is_empty():
+				reverted.merchant_heir = q.id
+				line = "封地由领主收回。"+line
+			events.append({"type":"office_heir","dead":p.id,"person":q.id,"icon":"coins","title":"商号交接","text":line})

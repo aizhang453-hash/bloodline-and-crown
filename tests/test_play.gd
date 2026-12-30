@@ -3852,6 +3852,8 @@ func test_family41_choose_a_kin() -> void:
 
 func test_family41_stay_with_heir() -> void:
 	main.play_as("wessex")
+	# 其他地区开局已有正式过继，选留继承人只应清掉本次选择。
+	var prior:=world.lineage.duplicate(true)
 	var p := hud.me()
 	for i in 8:
 		_relative41(p,"族人"+str(i))
@@ -3865,7 +3867,8 @@ func test_family41_stay_with_heir() -> void:
 	eq(hud.popup.page,0)
 	check(click_hud(Hud.LineagePanel.keep_rect(hud.popup.list.size()).get_center()))
 	eq(hud.me(),world.ruler("wessex"))
-	check(world.lineage.is_empty())
+	eq(world.lineage,prior)
+	check(not world.lineage.has("choice"))
 	check(hud.popup.is_empty())
 
 

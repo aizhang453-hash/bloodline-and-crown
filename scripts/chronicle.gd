@@ -32,12 +32,17 @@ var entries: Array = []
 var cursor := 0
 # 史料在 timeline，未发生的原因单独存放。只有发生的事才计入编年史。
 const STORIES := {
+	"japan": preload("res://scripts/history_japan.gd"),
 	"england": preload("res://scripts/history_england.gd"),
 	"orient": preload("res://scripts/history_orient.gd"),
 	"steppe": preload("res://scripts/history_steppe.gd"),
 	"silk": preload("res://scripts/history_silk.gd"),
 }
 const EPISODES := {
+	"jp_gate":"japan", "jp_wave":"japan", "jp_ako":"japan", "jp_east":"japan",
+	"jp_hogen":"japan", "rh_1086_heian":"japan", "rh_1167_heian":"japan", "rh_1185_nagato":"japan",
+	"rh_1192_sagami":"japan", "rh_1221_sagami":"japan", "rh_1232_sagami":"japan", "rh_1333_sagami":"japan",
+	"rh_1338_heian":"japan", "rh_1392_heian":"japan", "rh_1449_heian":"japan",
 	"vacancy":"england", "hardrada":"england", "norman":"england", "hastings":"england",
 	"rh_875_changan":"orient", "rh_881_changan":"orient", "rh_1177_west_lake":"orient", "rh_1181_west_lake":"orient",
 	"rh_1178_deluun":"steppe", "rh_1203_tuul":"steppe", "rh_1206_deluun":"steppe", "rh_1211_kerulen":"steppe",
@@ -62,6 +67,8 @@ func _index_record(e: Dictionary) -> void:
 func _eligible(w: World, e: Dictionary, p: Person) -> bool:
 	if p == null or not p.alive or not w.by_id.has(e.county):
 		return false
+	if e.get("japan",false):
+		return w.orient.jp.local(p) and w.orient.jp.province(e.county)
 	var c: Dictionary = w.by_id[e.county]
 	return w.realms.has(c.holder) and (w.ruler(c.holder) == p or (not e.get("ruler_only", false) and c.lord == p.id))
 
@@ -169,6 +176,9 @@ func _init() -> void:
 	if data.is_empty():
 		data = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 		var regional: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/regional_history.json"))
+		var japan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/japan_history.json"))
+		regional.events.append_array(japan.events)
+		regional.sources.merge(japan.sources)
 		data.sources.merge(regional.sources)
 		data.people.merge(regional.people)
 		timeline = data.events + regional.events

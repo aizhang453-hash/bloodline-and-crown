@@ -615,6 +615,8 @@ func _people_come_and_go(day: int, events: Array) -> void:
 	for q in w.living.values():
 		if q.court == "" or q.hostage_of != "" or not q.adult(day):
 			continue
+		if w.orient!=null and w.orient.jp.retained(q):
+			continue
 		if q.guest_until > 0:
 			var host := w.council.owner_of(q.court)
 			var favor := w.hall.favor(host) if host != null else 0

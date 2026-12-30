@@ -1,5 +1,7 @@
 class_name EasternCourts
 extends RefCounted
+const Japan := preload("res://scripts/japan.gd")
+var jp:Japan
 var w:World
 var central_count := 0
 ## 地区制度锚定各地朝廷，改朝、分裂后重新核对实际领有者。
@@ -17,6 +19,7 @@ var s:={"mandate":"tang","authority":62,"annual":-1,"scores":{},"next":{},"works
 
 func _init(world:World) -> void:
 	w=world
+	jp=Japan.new(w)
 	for c in w.counties:
 		if w.kingdom_of(c).id in ["guannei","hebei","jiangnan","lingnan"]:
 			central_count+=1
@@ -212,13 +215,13 @@ func build(p:Person,id:String) -> Dictionary:
 
 func sponsor(p:Person,q:Person) -> Dictionary:
 	if not owns(p,"heian") or not w.service.candidates(p).has(q) or p.prestige<20 or s.court<20 or not s.regent.is_empty() or p.prisoner_of!="":
-		return Regencies.result(false,"平安京朝廷任命辅政大臣须有 20 威望和 20 朝廷声望，任期三年")
+		return Regencies.result(false,"平安京朝廷任命议政辅臣须有 20 威望和 20 朝廷声望，任期三年")
 	p.prestige-=20
 	s.court-=20
 	s.favor[q.house]=int(s.favor.get(q.house,0))+1
 	s.regent={"id":q.id,"seat":p.realm,"end":w.today+3*YEAR}
 	q.remember(p.id,"奉命辅政",25,w.today+3*YEAR,true)
-	return Regencies.result(true,q.name+"出任辅政大臣")
+	return Regencies.result(true,q.name+"出任议政辅臣")
 
 
 func tributary(p:Person,id:String) -> Dictionary:
@@ -237,6 +240,7 @@ func tributary(p:Person,id:String) -> Dictionary:
 func monthly(events:Array) -> void:
 	if "orient" not in w.atlas.ids:
 		return
+	jp.monthly(events)
 	var a:Dictionary=s.regent
 	if not a.is_empty() and (not w.living.has(a.id) or w.by_id.heian.holder!=a.seat or w.today>=a.end):
 		s.regent={}
