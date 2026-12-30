@@ -83,6 +83,8 @@ const NAME_BUTTON := Vector2(230, 46)                 # 起名窗口里一个名
 const MENU_BOX := Rect2(610, 120, 700, 820)           # 菜单 (存档、读档)
 const MENU_ROWS := 8                                  # 存档名单一页几个
 const FUJI_BUTTON := Rect2(850,222,220,42)
+const BITCHU_BUTTON := Rect2(1076,222,220,42)
+const ARIWARA_BUTTON := Rect2(1310,222,188,42)
 const ABBEY_BUTTON := Rect2(624,172,110,42)
 const ROME_BUTTON := Rect2(740,172,105,42)
 const SHOP_BUTTON := Rect2(1310,172,188,42)
@@ -191,6 +193,8 @@ var _vocation_spots:=[]
 var _shop_spot: Spot
 var _camp_spot: Spot
 var _fuji_spot: Spot
+var _bitchu_spot: Spot
+var _ariwara_spot: Spot
 var _rules_spot: Spot
 var draft := {}                  # 正在立的新教派: {doctrines, tenets}
 var window := {}                 # 右边的窗口: {kind: "match" 说亲 / "teacher" 教育, person, tab, page, rows}; 空 = 没开
@@ -712,6 +716,8 @@ func _sync_faces() -> void:
 		_camp_spot.visible = player_id=="" and county>0
 		_shop_spot.visible = _camp_spot.visible
 		_fuji_spot.visible = _camp_spot.visible and world.orient.jp.province(world.county_at(county).id) and world.living.has("jp_yoshifusa")
+		_bitchu_spot.visible = _fuji_spot.visible and world.living.has("jp_yasunori")
+		_ariwara_spot.visible = _fuji_spot.visible and world.living.has("jp_yukihira")
 	_player_face.visible = player_id != "" and county == 0 and person_id == ""
 	if _player_face.visible:
 		_player_face.show_person(me(), clock.day, in_field(me()))
@@ -972,6 +978,8 @@ func _make_spots() -> void:
 	_rules_spot = _spot(RULES_BUTTON, "开局设置", open_rules)
 	_vocation_spots=[_spot(ABBEY_BUTTON,"执掌坎特伯雷教座",_start_clergy.bind("canterbury")),_spot(ROME_BUTTON,"执掌罗马教座，从坎特伯雷联络各地主教",_start_clergy.bind("rome"))]
 	_fuji_spot=_spot(FUJI_BUTTON,"从平安京的摄政之家开始",_start_fujiwara)
+	_bitchu_spot=_spot(BITCHU_BUTTON,"从备中国司藤原保则开始",_start_province.bind("jp_yasunori"))
+	_ariwara_spot=_spot(ARIWARA_BUTTON,"从在原行平和弟弟业平开始",_start_province.bind("jp_yukihira"))
 	_shop_spot=_spot(SHOP_BUTTON,"在此开商号，参与市议会选举",_start_merchant)
 	_camp_spot=_spot(CAMP_BUTTON,"在选中的郡扎营，从委托起家",_start_camp)
 	var squares := [["生活重点", 12], ["信仰", 13], ["文化", 14]]
@@ -2263,6 +2271,17 @@ func _start_fujiwara() -> void:
 	map.set_selected(0)
 	play_requested.emit("jp_yoshifusa")
 	_open_window("campaign",0,{"book":"japan","detail":""})
+
+
+func _start_province(uid:String) -> void:
+	if county==0 or player_id!="" or not popup.is_empty() or not _fuji_spot.visible or uid not in ["jp_yasunori","jp_yukihira"] or not world.living.has(uid):
+		return
+	close_person()
+	close_county()
+	map.set_selected(0)
+	play_requested.emit(uid)
+	map.focus(world.by_id["bitchu" if uid=="jp_yasunori" else "heian"].seat,1.1)
+	_open_window("campaign",1,{"book":"japan","detail":"duty:"+uid if uid=="jp_yasunori" else "houses"})
 
 
 func _start_merchant() -> void:
@@ -5954,6 +5973,10 @@ class Root:
 		_wide_button(RULES_BUTTON, "开局设置", false)
 		if hud._fuji_spot.visible:
 			_wide_button(FUJI_BUTTON,"执掌藤原北家",false)
+		if hud._bitchu_spot.visible:
+			_wide_button(BITCHU_BUTTON,"出任备中国司",false)
+		if hud._ariwara_spot.visible:
+			_wide_button(ARIWARA_BUTTON,"执掌在原家",false)
 		_wide_button(ABBEY_BUTTON,"当主教",false)
 		_wide_button(ROME_BUTTON,"当教皇",false)
 		if hud.county>0:

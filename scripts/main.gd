@@ -165,10 +165,23 @@ func handle_events(events: Array) -> void:
 				if hud.player_id==e.dead:
 					clock.paused=true
 					hud.show_popup({"kind":"info","over":true,"icon":"coins","title":"商号歇业","lines":["家中已无人接手商号。"]})
+			"jp_march":
+				var hold:=world.orient.jp.defiance.get_hold(e.at)
+				if hud.player_id==e.person and hold.get("id",-1)==e.id and hold.get("stage","")=="march":
+					clock.paused=true
+					hud.show_popup({"kind":"info","icon":"banner","title":world.by_id[e.at].name+"追讨军在途","lines":[e.text,"到武家与朝廷查看双方兵力，可动员乡兵或交还税簿。"]})
 			"jp_request":
 				if hud.player_id==e.person:
 					clock.paused=true
 					hud.show_popup({"kind":"info","icon":"quill","title":"平安京的奏请","lines":[e.text,"在王朝纪事的武家与朝廷中裁决。"]})
+			"jp_follow":
+				if hud.player_id==e.from and world.living.has(e.person):
+					clock.paused=true
+					hud.close_window()
+					hud.set_player(e.person)
+					world.lifestyle.hand_over(hud.me())
+					hud.map.focus(world.by_id[e.at].seat,1.2)
+					hud.campaign_panel.open("japan",2)
 			"jp_end":
 				if hud.player_id==e.dead:
 					clock.paused=true

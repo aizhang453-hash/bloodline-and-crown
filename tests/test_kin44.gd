@@ -108,6 +108,7 @@ func test_customs_and_gender() -> void:
 
 
 func test_recheck_consent_and_obstacle() -> void:
+	var before:Dictionary=w.lineage.get("adoptions",{}).duplicate(true)
 	kin.remember(p.id,"争吵",-250,w.today+365)
 	check(not Law.receive(w,p,son,true).ok)
 	kin.memories.clear()
@@ -118,7 +119,8 @@ func test_recheck_consent_and_obstacle() -> void:
 	son.traits.append("disinherited")
 	check(not Law.receive(w,p,son,true).ok)
 	eq(p.prestige,300.0)
-	check(not w.lineage.has("adoptions"))
+	eq(w.lineage.get("adoptions",{}),before)
+	check(not before.has(son.id))
 
 
 func test_adopted_heir_dispute_and_settlement() -> void:

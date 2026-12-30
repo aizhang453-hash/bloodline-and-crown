@@ -60,7 +60,13 @@ func courtier(x:int,y:int,ink:String) -> void:
 func make(page:int) -> Texture2D:
 	brush.seed=5318+page
 	hill()
-	if page==0:
+	if page==3:
+		granary()
+	elif page==4:
+		deeds()
+	elif page==5:
+		watch()
+	elif page==0:
 		block(0,54,390,36,"baa384")
 		for i in 300:
 			block(brush.randi_range(0,389),brush.randi_range(59,89),brush.randi_range(2,6),1,"ae9274")
@@ -109,3 +115,115 @@ func make(page:int) -> Texture2D:
 			block(x-31,y-49,11,24,hue)
 			disc(x-26,y-40,3,IVORY)
 	return ImageTexture.create_from_image(img)
+
+
+# 国府仓前。米俵、木桥和水渠。
+func granary() -> void:
+	for i in 37:
+		var y:=53+i
+		var x:=178-i*2
+		block(0,y,390,1,"b8a068")
+		block(x-3,y,32+i*2,1,"695538")
+		block(x,y,26+i*2,1,"638488")
+		block(x+brush.randi_range(1,20+i*2),y,brush.randi_range(2,6),1,"bac2a2")
+		for u in [brush.randi_range(0,91),brush.randi_range(213,384)]:
+			block(u,y,5,1,"8c7348")
+	hall(282,54,50,false)
+	hall(51,56,38,false)
+	bough(373,25,false)
+	for i in 17:
+		var x:=118+i*6
+		block(x,62,5,13,"986438")
+		block(x,62,1,13,"623e28")
+		block(x,75,6,3,"56372c")
+	for x in [120,165,215]:
+		block(x,52,3,22,"673b28")
+		block(x,51,3,3,"ddb35f")
+	block(119,56,99,2,"7a4131")
+	courtier(153,71,"404761")
+	courtier(101,79,"6a4149")
+	for row in 3:
+		for n in 4-row:
+			var x:=250+row*9+n*18
+			var y:=79-row*10
+			block(x,y,17,10,"694934")
+			block(x+1,y,15,8,"cc9a52")
+			block(x+1,y+2,14,2,"f0ce82")
+			for offset in [3,12]:
+				block(x+offset,y,2,9,"88603d")
+	courtier(339,79,"485547")
+	bough(9,33,false)
+
+
+# 省厅案前。展开的田图、绳界、朱印与持笏的官员。
+func deeds() -> void:
+	hall(191,57,69,true)
+	for x in [0,67,319,381]:
+		block(x,0,11,90,"452e26")
+		block(x+2,0,6,83,"9d3e2b")
+	for i in 4:
+		block(0,i*3,390,3,"61322a" if i%2==0 else "a55532")
+	for i in 8:
+		block(0,57+i*5,390,5,"986840" if i%2==0 else "8a5c3d")
+		block(0,57+i*5,390,1,"62402f")
+	for x in [26,79,284,340]:
+		courtier(x,70 if x>60 and x<300 else 79,"3c4456" if x<190 else "733f4c")
+	block(108,66,163,24,"50342b")
+	for i in 34:
+		block(131-i/2,53+i,119+i,1,"e8cc90")
+	for i in 6:
+		stroke(149+i*12,58,141+i*13,82,"ad8655")
+		stroke(141,59+i*4,218,59+i*4,"ad8655")
+	stroke(159,54,186,69,"3a7b7e",3)
+	stroke(186,69,182,84,"3a7b7e",3)
+	for i in 4:
+		stroke(229+i*5,57,229+i*5,65+i,"5d4334")
+	block(229,70,12,11,"a63526")
+	block(230,71,10,9,"e2b472")
+	for i in 3:
+		block(231+3*i,72+i,2,7-i,"a63526")
+	for x in [128,250]:
+		stroke(x,53,x+(-17 if x<150 else 17),86,"64472e",5)
+		stroke(x,54,x+(-17 if x<150 else 17),86,"f7ddaa",3)
+
+
+# 国府闭门。堤外追讨使到达，寨上以火把传讯。
+func watch() -> void:
+	block(0,61,390,29,"917854")
+	for i in range(61,90):
+		block(0,i,152+(i-61)*3,1,"828678")
+		stroke(brush.randi_range(0,60),i,brush.randi_range(62,121),i,"727866")
+	hall(285,57,60,false)
+	for x in range(202,390,6):
+		if x>264 and x<310:
+			continue
+		var y:=brush.randi_range(39,44)
+		block(x,y,5,71-y,"4e3931")
+		block(x,y,2,65-y,"946c44")
+		block(x+1,y-2,3,2,"b08754")
+		block(x,55,6,3,"3c302a")
+	block(260,33,54,41,"39252a")
+	for x in range(264,311,4):
+		block(x,36,3,37,"80422e")
+	block(265,49,44,3,"34282a")
+	block(264,57,46,4,"aa7141")
+	block(285,35,4,38,"52362e")
+	for i in 7:
+		block(251-i,24+i,72+2*i,2,"313139" if i%2==0 else "626063")
+	for x in [249,323]:
+		block(x,34,3,41,"45322d")
+		disc(x+1,34,5,"be612e")
+		disc(x+1,31,3,"ecad4b")
+		disc(x+2,30,1,IVORY)
+	for x in [50,111,170]:
+		var y:=74 if x==111 else 69
+		steed(x,y,"583b31" if x==111 else "654b37","3a484d")
+		block(x-7,y-17,11,14,"313543")
+		block(x-5,y-24,9,7,"b5926f")
+		block(x-8,y-27,13,5,"322a2a")
+		stroke(x+7,y,x+9,y-48,"4e3830",2)
+		stroke(x+9,y-48,x+10,y-54,IVORY,2)
+		block(x-17,y-49,2,36,"5c4736")
+		block(x-32,y-49,15,23,"743631")
+		disc(x-25,y-40,3,"d6b782")
+	bough(379,21,false)

@@ -57,6 +57,8 @@ func pages() -> Array:
 		records()
 	elif k==null:
 		note("朝廷离京","book","平安京已失守，朝职和幕府暂时无法运作")
+	elif home and preload("res://scripts/japan_office_panel.gd").new(self).pages():
+		pass
 	elif win.tab==0:
 		court()
 	elif not home:
@@ -84,6 +86,13 @@ func court() -> void:
 	var v:=j.premier()
 	var g:=j.general()
 	if home:
+		var ext:=preload("res://scripts/japan_office_panel.gd").new(self)
+		preload("res://scripts/japan_local_panel.gd").new(self).notices()
+		ext.pending()
+		ext.cadets()
+		for t in j.d.terms.values():
+			if w.people[t.who].house==p.house:
+				ext.duty_link(t)
 		for uid in s.petitions:
 			var t:Dictionary=s.petitions[uid]
 			if r.judge_for(t.kind)==p:
@@ -102,6 +111,8 @@ func court() -> void:
 	if s.petitions.has(p.id):
 		var t:Dictionary=s.petitions[p.id]
 		note("奏请待议","quill",w.people[t.who].name+r.NAMES[t.kind]+"，由"+r.judge_for(t.kind).name+"裁决")
+	if v==null and p==k:
+		nav("任命辅政","throne","比较各家支持，亲自选定辅政人选",1,"regents")
 	if p==k:
 		act("召集诸家","quill","每年一次，花 12 金币。朝权加 9，纷争减 4","今年已召集" if s.restoration.get("next",0)>w.today else ("须有 12 金币" if p.gold<12 else ""),r.restoration,[p,"summon"])
 		if v!=null:
@@ -115,6 +126,7 @@ func court() -> void:
 		if v==null:
 			ask(p,"civil","","请命辅政")
 		act("奉诏拥立","crown","花 25 威望，朝权加 12。幕臣将退出幕府","已奉诏" if s.edicts.get(p.house,0)>w.today else ("须有 25 威望" if p.prestige<25 else ""),r.restoration,[p,"back"])
+	nav("公卿诸家","throne","家格、个人官阶与皇子女教育",1,"houses")
 	nav("皇室与亲族","rings","查阅姻亲，替家人安排婚事",1,"kin")
 	if chief:
 		nav("本家庄园","wheat","朝望 %d    武功 %d    庄园 %d 级"%[a.court,a.arms,j.houses.built(p)],2)
@@ -149,6 +161,7 @@ func marriage(_ev:Array,uid:String) -> Dictionary:
 func office() -> void:
 	if detail=="kin":
 		win.summary="天皇母族或皇室姻亲，奏请出仕与辅政时支持加 16"
+		nav("皇子女授业","book","为皇子女选师，经营师生情分",1,"tutors")
 		for id in [k.mother,k.spouse]:
 			if w.people.has(id):
 				var who:Person=w.people[id]
@@ -165,7 +178,8 @@ func office() -> void:
 		var at:=detail.substr(5)
 		if not j.province(at):
 			return
-		nav(w.by_id[at].name+"国司","quill","改选其他任所",1)
+		var why:=j.fiefs.land_problem(at)
+		nav(w.by_id[at].name+"国司","quill",why if why!="" else "有可授实地，经营得当可向领主请封",1)
 		var candidates:=[]
 		for h in s.houses:
 			if not can and h not in j.houses.allies(p.house):
@@ -181,21 +195,27 @@ func office() -> void:
 		if candidates.is_empty():
 			note("无人可荐","book","本家和盟家暂时没有可赴任的成年成员")
 		return
+	var ext:=preload("res://scripts/japan_office_panel.gd").new(self)
+	ext.pending()
+	ext.cadets()
+	for t in j.d.terms.values():
+		if w.people[t.who].house==p.house:
+			ext.duty_link(t)
+	nav("赴任与考课","quill","处理公文、查账、查看历任考绩",1,"posts")
+	nav("公卿诸家","throne","查看官阶、家格和分家",1,"houses")
 	nav("皇室与亲族","rings","安排本家婚事，查看天皇母族和配偶",1,"kin")
-	for uid in s.office:
-		var who:Person=w.people[uid]
-		var at:String=s.office[uid]
-		if w.service.s.seats.has(at):
-			note(w.by_id[at].name+"国司    "+who.name,"quill",GameDate.text(w.service.s.seats[at].until)+"卸任",who)
 	if can or chief:
 		for c in w.counties_of(k.realm):
-			if j.secure(c.id) and not w.service.s.seats.has(c.id):
+			if j.secure(c.id) and not w.service.s.seats.has(c.id) and not j.d.holds.has(c.id):
 				nav(c.name+"国司出缺","quill","当地领主"+w.people[c.lord].name+"继续管理领地",1,"seat:"+c.id)
 
 
 func manor() -> void:
 	var u:=j.houses
-	win.summary="家财 %d    年租 %d    朝望 %d    武功 %d"%[int(p.gold),u.built(p)*3,a.court,a.arms]
+	win.summary="家财 %d    上年实收 %d    朝望 %d    武功 %d"%[int(p.gold),a.balance,a.court,a.arms]
+	preload("res://scripts/japan_office_panel.gd").new(self).cadets()
+	for at in j.d.locals.get(p.house,{}):
+		preload("res://scripts/japan_local_panel.gd").new(self).enter(at)
 	var letter:Dictionary=s.letters.get(p.house,{})
 	if not letter.is_empty() and letter.stage!="done":
 		var spot:String=w.by_id[letter.at].name
@@ -234,10 +254,12 @@ func manor() -> void:
 		var why:="庄园已满三级" if lv>=3 else ("须有 %d 金币"%fee if p.gold<fee else ("" if j.secure(at) else "当地战事未平"))
 		var name:String=w.by_id[at].name
 		act(name+"庄园    %d 级"%lv,"wheat","扩建花 %d 金币，每级年租 3 金币"%fee if lv<3 else "年租 9 金币",why,u.invest,[p,at])
+		if lv>0:
+			nav(name+"庄簿","wheat","登记田地、委任庄官、分配庄租",2,"plot:"+at)
 		nav("到"+name+"办差","quill","核定庄界或领兵巡守" if w.is_landed(p) else "核定庄界，积累朝望",2,"work:"+at)
 	for at in a.manors:
 		if at not in u.seats(p):
-			note(w.by_id[at].name+"旧庄","wheat","保留家产，战乱时停收租金")
+			nav(w.by_id[at].name+"旧庄","wheat","保留家产，查看庄簿与租金",2,"plot:"+at)
 	if u.seats(p).is_empty():
 		nav("求取任所","quill","有任所可开办庄园",1)
 
@@ -254,7 +276,10 @@ func troops() -> void:
 		rows.append(b.task("招募"+name,"banner",desc,w.troops.recruit_problem(p,code),w.troops.recruit.bind(p,code),true))
 	for id in a.retainers:
 		var q:Person=w.people[id]
-		note("家臣    "+q.name,"banner","武力 %d，办差本领加 2"%q.skill("prowess",w.today),q)
+		nav("家臣    "+q.name,"banner","忠诚 %d    武力 %d    婚事、家职与田禄"%[j.kin.loyal(p,q),q.skill("prowess",w.today)],3,"vow:"+id)
+	for id in a.get("waiting",{}):
+		if w.living.has(id):
+			note("留职    "+w.people[id].name,"book","成年后可接任家职",w.people[id])
 	if a.retainers.size()<3:
 		rows.append(b.task("招来武士","banner","花 %d 金币，请来两位武士"%Troops.INVITE_GOLD,w.troops.invite_problem(p),w.troops.invite.bind(p),true))
 		for q:Person in j.houses.retainers(p):

@@ -94,8 +94,14 @@ func estate_score(p: Person) -> int:
 	return score
 
 
+func disputed(at:String) -> bool:
+	return w.orient!=null and w.orient.jp.d.get("holds",{}).has(at)
+
+
 func _eligible(lord: Person,q: Person) -> bool:
 	if q==null or q==lord or not q.alive or not q.adult(w.today) or q.realm!="" or q.prisoner_of!="" or q.hostage_of!="":
+		return false
+	if lord.realm=="heian_court" and w.orient.jp.defiance.in_charge(q):
 		return false
 	if post(q)!="" or not q.journey.is_empty() or w.east.travelling(q):
 		return false
@@ -137,7 +143,7 @@ func opening(h: Person) -> String:
 	if king==null:
 		return ""
 	for c in w.counties_of(king.realm):
-		if not s.seats.has(c.id) and c.occupier=="" and not w.warfare.sieges.has(c.id):
+		if not s.seats.has(c.id) and not disputed(c.id) and c.occupier=="" and not w.warfare.sieges.has(c.id):
 			return c.id
 	return ""
 
@@ -156,7 +162,7 @@ func eligible_kin(h: Person) -> Array:
 ## 行政制下，国主可公开择优。地方家主能自荐或推举自己的成年亲属。
 func contest(h: Person,at: String,nominee: Person=null) -> Array:
 	var king:=court(h)
-	if king==null or not w.by_id.has(at) or w.by_id[at].holder!=king.realm or s.seats.has(at):
+	if king==null or not w.by_id.has(at) or w.by_id[at].holder!=king.realm or s.seats.has(at) or disputed(at):
 		return []
 	var list:=candidates(king)
 	if nominee!=null:
@@ -177,7 +183,7 @@ func contest_problem(h: Person,at: String,nominee: Person=null) -> String:
 	var king:=court(h)
 	if king==null or not h.alive or not h.adult(w.today) or h.prisoner_of!="" or king.prisoner_of!="":
 		return "须成年并能参与行政朝廷评议"
-	if not w.by_id.has(at) or w.by_id[at].holder!=king.realm or s.seats.has(at) or w.by_id[at].occupier!="" or w.warfare.sieges.has(at):
+	if not w.by_id.has(at) or w.by_id[at].holder!=king.realm or s.seats.has(at) or disputed(at) or w.by_id[at].occupier!="" or w.warfare.sieges.has(at):
 		return "该地已无空缺或战乱未平"
 	if nominee==null:
 		return "" if h==king else "请选择本家人选"
@@ -225,6 +231,8 @@ func appoint(p: Person,id: String,q: Person) -> Dictionary:
 
 
 func _install(p:Person,id:String,q:Person) -> Dictionary:
+	if disputed(id) or (p.realm=="heian_court" and w.orient.jp.defiance.in_charge(q)):
+		return Regencies.result(false,"国府正在争夺，暂不能派任")
 	s.seats[id]={"who":q.id,"realm":p.realm,"until":w.today+3*YEAR,"next":w.today+YEAR}
 	q.remember(p.id,"委以行省职务",15,w.today+3*YEAR,true)
 	return Regencies.result(true,q.name+"赴任三年")
@@ -262,7 +270,7 @@ func depart(p: Person,to: String,which: int) -> Dictionary:
 
 func service(p: Person) -> Dictionary:
 	var a:=camp(p)
-	if a.is_empty() or not a.job.is_empty() or a.done<1 or s.seats.has(a.at) or post(p)!="" or p.prisoner_of!="" or not p.adult(w.today):
+	if a.is_empty() or not a.job.is_empty() or a.done<1 or s.seats.has(a.at) or disputed(a.at) or post(p)!="" or p.prisoner_of!="" or not p.adult(w.today):
 		return Regencies.result(false,"先完成委托，再到有空缺的地方求职")
 	s.seats[a.at]={"who":p.id,"realm":w.by_id[a.at].holder,"until":w.today+3*YEAR,"next":w.today+YEAR}
 	return Regencies.result(true,"受命管理本郡，三年后卸任")
@@ -277,7 +285,7 @@ func available(p: Person) -> Dictionary:
 	if k.id==w.player or not w.grant_problem(k,p,w.today).is_empty() or w.warfare.is_at_war(k.id):
 		return {}
 	for land in w.lands_of(k):
-		if land.id!=w.realms[k.realm].capital and land.occupier=="":
+		if land.id!=w.realms[k.realm].capital and land.occupier=="" and not disputed(land.id):
 			return land
 	return {}
 
@@ -332,6 +340,8 @@ func monthly(events: Array = []) -> void:
 		var c:Dictionary=w.by_id[id]
 		if q==null or q.prisoner_of!="" or c.holder!=x.realm or q.realm!="" or (w.is_landed(q) and w.realm_of_person(q)!=x.realm):
 			s.seats.erase(id)
+			continue
+		if x.realm=="heian_court" and w.orient.jp.d.get("terms",{}).get(q.id,{}).get("at","")==id:
 			continue
 		if w.today>=x.next:
 			x.next+=YEAR

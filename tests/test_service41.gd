@@ -370,6 +370,7 @@ func test_ui_organise_study_and_recall() -> void:
 
 func test_ui_renovate_then_install_governor() -> void:
 	var t:=_play("tang")
+	var before:Dictionary=g.s.seats.duplicate(true)
 	check(t.tap("家族庄园"))
 	check(t.tap("扩建庄园"))
 	check(t.tap("添建藏书楼"))
@@ -379,7 +380,12 @@ func test_ui_renovate_then_install_governor() -> void:
 	check(t.tap("公开择优"))
 	check(t.tap("议定由"))
 	check(t.tap("议定由"))
-	eq(g.s.seats.size(),1)
+	eq(g.s.seats.size(),before.size()+1)
+	for at in g.s.seats:
+		if before.has(at):
+			eq(g.s.seats[at],before[at])
+		else:
+			eq(g.s.seats[at].realm,"tang")
 	t.after_each()
 
 

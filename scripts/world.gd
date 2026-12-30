@@ -1036,8 +1036,11 @@ func advance(days: int, now: int) -> Array:
 			synod.resolve(events)
 		if not crowning.s.rites.is_empty():
 			crowning.daily(events)
-		if not orient.jp.s.is_empty() and not orient.jp.s.petitions.is_empty():
-			orient.jp.rule.petitions(events)
+		if not orient.jp.s.is_empty():
+			if not orient.jp.s.petitions.is_empty():
+				orient.jp.rule.petitions(events)
+			if not orient.jp.d.holds.is_empty():
+				orient.jp.defiance.daily(events)
 		if not service.s.camps.is_empty():
 			service.daily(events)
 		if not east.s.envoys.is_empty():
@@ -1767,6 +1770,8 @@ func is_player_court(p: Person) -> bool:
 		return false
 	if p.id == player:
 		return true
+	if orient!=null and orient.jp.d.get("bonds",{}).has(p.id) and orient.jp.kin.sworn(me(),p):
+		return true
 	var tie: Dictionary = lineage.get("adoptions",{}).get(p.id,{})
 	if not tie.is_empty() and not is_landed(p):
 		if living.has(tie.parent) and (tie.formal or not p.adult(today)):
@@ -2354,8 +2359,9 @@ func income(p: Person, memo: Dictionary = {}) -> Dictionary:
 	var land_levy := 0
 	var used := land.active(p, limit)  # 被敌人占领的、超过上限的不出钱不出兵; 答应过农民少交钱的地出一半 (第 11、15 块)
 	for c in used:
-		land_gold += c.out.gold * (0.5 if int(c.relief_until) > today else 1.0)
-		land_levy += int(c.out.levy)
+		var share:=0.4 if c.holder=="heian_court" and orient!=null and orient.jp.defiance.contested(c.id) else 1.0
+		land_gold += c.out.gold * (0.5 if int(c.relief_until) > today else 1.0) * share
+		land_levy += int(c.out.levy * share)
 	var active := used.size()
 	var more := p.mod("stress_gold") * p.stress_level()  # 重点和技能 (第 12 块): 打仗时、压力大时收入多一些
 	if p.mods.has("war_gold") and warfare != null and warfare.is_at_war(p.id):
@@ -2506,6 +2512,12 @@ func _economy() -> void:
 	for p in living.values():
 		if p.alive and is_landed(p):
 			p.gold += income(p, memo).gold
+	if orient!=null:
+		for at in orient.jp.d.get("holds",{}):
+			if orient.jp.defiance.contested(at):
+				var c:Dictionary=by_id[at]
+				if c in land.active(people[c.lord]):
+					orient.jp.defiance.divert(c,c.out.gold*(0.5 if int(c.relief_until)>today else 1.0)*0.6)
 
 
 ## 电脑的国王: 直辖超过上限, 把多的 (不是都城) 封给家里没领地的成年男人, 没有就封给本地贵族 (平均三个月封一块)
@@ -2518,7 +2530,7 @@ func _ai_grants(day: int, events: Array) -> void:
 		if dom.size() <= Feudal.domain_limit(k, day, rank_bonus(k)):
 			continue
 		var c: Dictionary = dom[dom.size() - 1]
-		if c.id == realms[rid].capital:
+		if c.id == realms[rid].capital or (rid=="heian_court" and orient!=null and orient.jp.d.get("holds",{}).has(c.id)):
 			continue
 		var pick: Person = null
 		for m in house_members(k.house):
@@ -2535,8 +2547,10 @@ func _ai_grants(day: int, events: Array) -> void:
 # ---- 国王 (或者副王) 对人做的事 (第 5 块): 都返回 {ok, text} ----
 
 ## 把直辖的一块领地封给别人 (都城不能封)
-func grant_county(liege: Person, c: Dictionary, target: Person, day: int, events: Array) -> Dictionary:
+func grant_county(liege: Person, c: Dictionary, target: Person, day: int, events: Array, by_order: Person = null) -> Dictionary:
 	var rid := realm_of_person(liege)
+	if rid=="heian_court" and orient!=null and orient.jp.d.get("holds",{}).has(c.id):
+		return {"ok":false,"text":"国府正在争夺，须先解决争议"}
 	if c.lord != liege.id or c.holder != rid or not realms.has(rid):
 		return {"ok": false, "text": "这块领地不是你直辖的"}
 	if realms.has(rid) and c.id == realms[rid].capital:
@@ -2550,11 +2564,12 @@ func grant_county(liege: Person, c: Dictionary, target: Person, day: int, events
 	if target.homeland == "":
 		target.homeland = realm_kingdom(rid)
 	_set_lord(c, target)
-	strain(liege, "grant")
-	target.remember(liege.id, "封给我领地", 40, day + 20 * GameDate.YEAR_DAYS)
-	cultures.bump(liege.culture, target.culture, 1.0)  # 封给别的文化的人, 两族处得好一点 (第 14 块)
+	var patron := by_order if by_order!=null else liege
+	strain(patron, "grant")
+	target.remember(patron.id, "封给我领地", 40, day + 20 * GameDate.YEAR_DAYS)
+	cultures.bump(patron.culture, target.culture, 1.0)  # 封给别的文化的人, 两族处得好一点 (第 14 块)
 	_kin_dirty = true
-	events.append({"type": "grant", "liege": liege.id, "target": target.id, "county": c.id, "day": day})
+	events.append({"type": "grant", "liege": patron.id, "target": target.id, "county": c.id, "day": day})
 	return {"ok": true, "text": "把%s封给了%s, 他现在是%s" % [c.name, target.name, title_of(target)]}
 
 

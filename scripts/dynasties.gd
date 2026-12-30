@@ -868,8 +868,11 @@ func branch(p: Person, day: int, events: Array) -> Dictionary:
 	var why := branch_problem(p)
 	if why != "":
 		return {"ok": false, "text": why}
+	return _found_branch(p,day,events,branch_name(p))
+
+
+func _found_branch(p:Person,day:int,events:Array,name:String) -> Dictionary:
 	var old := p.house
-	var name := branch_name(p)
 	var id := w._new_house(p, "从%s分出来的" % w.house_name(old))
 	var h: Dictionary = w.houses[id]
 	h.name = name

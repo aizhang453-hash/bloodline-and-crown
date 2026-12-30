@@ -51,8 +51,23 @@ func seats(p: Person) -> Array:
 		if j.province(c.id):
 			out.append(c.id)
 	var post := w.service.post(p)
-	if j.province(post) and post not in out:
+	if j.province(post) and post not in out and not j.d.terms.has(p.id):
 		out.append(post)
+	if head(p.house)==p:
+		for at in j.d.locals.get(p.house,{}):
+			if j.province(at) and at not in out:
+				out.append(at)
+		for uid in j.d.terms:
+			var q:Person=w.living.get(uid)
+			if q!=null and q.house==p.house:
+				var station:=j.tenure.stationed(q)
+				if station!="" and station not in out:
+					out.append(station)
+		for q:Person in w.house_members(p.house):
+			if q!=p and w.is_landed(q):
+				for c in w.lands_of(q):
+					if j.province(c.id) and c.id not in out:
+						out.append(c.id)
 	if p==j.throne() or p.house==j.KIN or p==j.premier():
 		if "heian" not in out:
 			out.append("heian")
@@ -96,7 +111,8 @@ func marshal(p: Person, uid: String, ev: Array) -> Dictionary:
 	p.gold-=8
 	q.gold+=8
 	a.retainers.append(q.id)
-	q.court=w.council.key_of(p)
+	j.kin.bind_man(p,q)
+	q.court="p:"+p.id
 	q.remember(p.id,"奉公受赏",25,w.today+5*YEAR)
 	w.troops.dirty()
 	j.note(q.name+"入仕"+w.house_name(p.house)+"，领受家禄",ev,p.house)
@@ -110,7 +126,7 @@ func retainers(p: Person) -> Array:
 	for q: Person in w.household.at_court(p)+w.house_members(p.house):
 		if q==p or q in out or q.id in a.retainers or not q.adult(w.today) or q.clergy or q.hostage_of!="" or q.prisoner_of!="" or w.is_landed(q):
 			continue
-		if q.court in ["",key] and w.service.camp(q).is_empty() and w.service.post(q)=="":
+		if q.court in ["",key] and w.service.camp(q).is_empty() and w.service.post(q)=="" and not w.orient.jp.d.bonds.has(q.id):
 			out.append(q)
 	return out
 
@@ -324,8 +340,9 @@ func clean(ev: Array) -> void:
 			continue
 		for id in a.retainers.duplicate():
 			var q: Person=w.living.get(id)
-			if q==null or w.is_landed(q) or q.court!=w.council.key_of(p) or q.prisoner_of!="" or q.clergy:
+			if q==null or w.is_landed(q) or q.court!="p:"+p.id or q.prisoner_of!="" or q.clergy or q.hostage_of!="":
 				a.retainers.erase(id)
+				j.kin.release(h,id)
 		finish(a,ev)
 
 
@@ -338,7 +355,7 @@ func year(ev: Array) -> void:
 		if not j.local(p):
 			continue
 		var a:=record(p)
-		a.balance=built(p)*3
+		a.balance=j.domains.revenue(p,ev)
 		p.gold+=a.balance
 		if not eligible(p):
 			continue

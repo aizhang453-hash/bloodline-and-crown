@@ -78,6 +78,15 @@ func rows(p: Person) -> Array:
 			cache[painting] = preload("res://scripts/epidemic_art.gd").new().make(scene)
 	elif key=="japan":
 		var scene:=2 if win.tab in [3,4,5,6] else (1 if win.tab in [2,7] else 0)
+		var kind:String=win.get("detail","").get_slice(":",0)
+		if kind in ["duty","posts","seat"]:
+			scene=3
+		elif kind in ["fief","manage"]:
+			scene=4
+		elif kind in ["rise","strife","call"]:
+			scene=5
+		elif kind in ["local","alliance"]:
+			scene=1
 		painting="japan_"+str(scene)
 		if not cache.has(painting):
 			cache[painting]=preload("res://scripts/japan_art.gd").new().make(scene)

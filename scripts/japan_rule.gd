@@ -60,7 +60,7 @@ func mandate(p:Person, kind:String) -> int:
 	var relation:=16 if kin(p)!="" else 0
 	var loyalty:=8 if j.s.edicts.get(p.house,0)>w.today else 0
 	if kind=="province" or kind=="civil":
-		return (26 if kind=="province" else 4)+w.service.ability(p)+mini(32,int(a.court)*4)+help*4+relation+loyalty+approval+clampi(int(p.prestige/15),0,12)
+		return (26 if kind=="province" else 4)+w.service.ability(p)+mini(32,int(a.court)*4)+help*4+relation+j.kin.support(p)+loyalty+approval+clampi(int(p.prestige/15),0,12)
 	var b:=power(p)
 	var trust:=15 if kind=="succeed" and j.s.bakufu.get("house","")==p.house else 0
 	return 15+int(b.houses)*8+mini(20,b.lands.size()*2)+mini(20,int(b.men)/15)+mini(24,int(a.arms)*3)+int(j.s.unrest)/3+approval+trust-int(j.s.right)/3
@@ -81,10 +81,14 @@ func requirements(p:Person,kind:String,at:String) -> String:
 	if not NAMES.has(kind) or not j.able(p) or p==j.throne() or (kind!="province" and not j.houses.eligible(p)):
 		return "须由能亲自出面的臣属家主提出"
 	var a:=j.houses.record(p)
+	if kind in ["civil","province"] and j.defiance.in_charge(p):
+		return "须先交还国府或取得追认"
+	if kind in ["civil","province"] and j.d.careers.get(p.id,{}).get("until",0)>w.today:
+		return "上次考课未过，"+GameDate.text(j.d.careers[p.id].until)+"后可再任"
 	if kind=="province":
-		if not j.secure(at) or w.service.s.seats.has(at):
+		if not j.secure(at) or w.service.s.seats.has(at) or j.d.holds.has(at):
 			return "任所须安定且出缺"
-		if not w.service._eligible(j.throne(),p):
+		if not w.service._eligible(j.throne(),p) and not (p.court.begins_with("p:") and j.local(p) and not j.d.bonds.has(p.id) and w.service.post(p)=="" and p.journey.is_empty() and not w.east.travelling(p)):
 			return "已有任所或暂不能出仕"
 		return ""
 	if kind=="civil":
@@ -111,6 +115,21 @@ func requirements(p:Person,kind:String,at:String) -> String:
 	return ""
 
 
+# 在任时就能查看下一次推举。朝望、外戚和授业的加成与裁定共用同一份计算。
+func rivals() -> Array:
+	var j:=w.orient.jp
+	var out:=[]
+	for h in j.s.houses:
+		var q:=j.houses.head(h)
+		if not j.houses.eligible(q) or q==j.general() or q==j.premier():
+			continue
+		if int(j.houses.record(q).court)<4 or q.prestige<60 or j.d.careers.get(q.id,{}).get("until",0)>w.today:
+			continue
+		out.append({"who":q.id,"score":mandate(q,"civil")})
+	out.sort_custom(func(x,y):return x.score>y.score)
+	return out
+
+
 func request(p:Person,uid:String,kind:String,at:String,ev:Array) -> Dictionary:
 	var j:=w.orient.jp
 	var s:=j.s
@@ -118,8 +137,11 @@ func request(p:Person,uid:String,kind:String,at:String,ev:Array) -> Dictionary:
 	if not j.able(p) or q==null or not NAMES.has(kind):
 		return j.result(false,"当事人无法出面")
 	var judge:=judge_for(kind)
-	if p!=q and (kind!="province" or (p!=judge and (not j.houses.eligible(p) or q.house not in j.houses.allies(p.house)))):
-		return j.result(false,"只能举荐自己或盟家")
+	if p!=q:
+		var official:=p==judge and kind in ["province","civil"]
+		var family:=kind=="province" and j.houses.eligible(p) and q.house in j.houses.allies(p.house)
+		if not official and not family:
+			return j.result(false,"只能举荐自己、本家或盟家")
 	var why:=requirements(q,kind,at)
 	if why!="":
 		return j.result(false,why)
@@ -147,7 +169,7 @@ func judge_request(king:Person,uid:String,id:int,yes:bool,ev:Array) -> Dictionar
 	s.petitions.erase(uid)
 	if not j.able(p) or q==null or w.today>=r.end or requirements(q,r.kind,r.at)!="":
 		return j.result(false,"人选、任所或时局已有变化")
-	if q!=p and king!=p and q.house not in j.houses.allies(p.house):
+	if q!=p and king!=p and q.house!=p.house and q.house not in j.houses.allies(p.house):
 		return j.result(false,"两家已解除盟约")
 	s.next[uid]=w.today+(90 if yes else YEAR)
 	if not yes:
@@ -159,6 +181,9 @@ func judge_request(king:Person,uid:String,id:int,yes:bool,ev:Array) -> Dictionar
 		"province":
 			w.service._install(j.throne(),r.at,q)
 			s.office[q.id]=r.at
+			if not w.is_landed(q):
+				q.court=w.council.key_of(j.throne())
+			j.tenure.start(q,r.at,w.today)
 			j.houses.record(q).court+=1
 			if p!=j.throne():
 				j.houses.settle_pledge(p,q,ev)
@@ -399,10 +424,15 @@ func year(ev:Array) -> void:
 		if not j.houses.eligible(q) or q.id==w.player or s.next.get(q.id,0)>w.today:
 			continue
 		var seats:=j.houses.seats(q)
-		if seats.is_empty():
-			continue
+		var local:String=seats[0] if not seats.is_empty() else ""
 		for choice in ["found","civil","province"]:
-			if requirements(q,choice,seats[0])!="":
+			var seat:String="" if choice=="civil" else local
+			if choice=="province" and not w.is_landed(q) and w.service.post(q)=="":
+				for c in w.counties_of(k.realm):
+					if not w.service.s.seats.has(c.id) and j.fiefs.land_problem(c.id)=="":
+						seat=c.id
+						break
+			if requirements(q,choice,seat)!="":
 				continue
 			var score:=mandate(q,choice)
 			if score<threshold(choice):
@@ -412,7 +442,7 @@ func year(ev:Array) -> void:
 				best=q
 				high=score
 				kind=choice
-				at=seats[0]
+				at=seat
 	if best!=null:
 		request(best,best.id,kind,at,ev)
 
@@ -434,4 +464,20 @@ func petitions(ev:Array) -> void:
 			if q!=null:
 				j.note(q.name+"的奏请失效，朝廷未予任命",ev,q.house)
 		elif w.today>=r.due and j.able(king) and king.id!=w.player:
-			judge_request(king,uid,r.id,mandate(q,r.kind)>=threshold(r.kind),ev)
+			var score:=mandate(q,r.kind)
+			var allowed:=score>=threshold(r.kind)
+			if allowed and r.kind=="civil":
+				for candidate in rivals():
+					if candidate.score<=score:
+						break
+					var rival:Person=w.living[candidate.who]
+					if s.petitions.get(rival.id,{}).get("kind","")=="civil":
+						allowed=false
+						break
+					if rival.id==w.player or s.next.get(rival.id,0)>w.today or s.petitions.has(rival.id):
+						continue
+					allowed=false
+					j.note(rival.name+"得诸家支持，朝廷请他参与辅政之议",ev)
+					request(rival,rival.id,"civil","",ev)
+					break
+			judge_request(king,uid,r.id,allowed,ev)

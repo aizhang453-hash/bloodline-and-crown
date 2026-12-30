@@ -122,6 +122,14 @@ func place(q: Person, field: Dictionary) -> String:
 	for x in w.east.s.envoys:
 		if x.who == q.id:
 			return x.to if int(x.arrive) == w.today else ""
+	if w.orient!=null and w.orient.jp.d.get("terms",{}).has(q.id):
+		var duty:=w.orient.jp.tenure.stationed(q)
+		if duty!="":
+			return duty
+	if w.orient!=null and w.orient.jp.d.get("locals",{}).has(q.house):
+		var village:=w.orient.jp.roots.station(q)
+		if village!="":
+			return village
 	var camp := w.service.camp(q)
 	if not camp.is_empty() and not camp.job.is_empty() and not camp.job.landed:
 		return ""

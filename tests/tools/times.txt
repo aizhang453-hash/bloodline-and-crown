@@ -44,6 +44,10 @@
 40000 steppe_panel52 4
 55000 japan53 10
 36500 japan_panel53 4
+65000 japan54 12
+35000 japan_panel54 4
+72000 japan_roots 15
+18000 japan_local_panel 2
 78000 republic51 15
 32000 civic_panel51 4
 96000 commerce50 13
