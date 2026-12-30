@@ -1045,6 +1045,8 @@ func advance(days: int, now: int) -> Array:
 				orient.jp.defiance.daily(events)
 		if not service.s.camps.is_empty():
 			service.daily(events)
+		if east.s.rivalry.due>0 or not east.s.rivalry.mail.is_empty() or not east.s.rivalry.patents.is_empty():
+			east.struggle.daily(events)
 		if not east.s.envoys.is_empty():
 			east.daily(events)
 		if memory.health.busy():
@@ -1204,6 +1206,8 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	# 先按生前的亲属好感和候选人算好。死亡本身不应改变这一次分家。
 	var division := Succession.distribution(self, p, day) if Succession.local_laws(self) and is_landed(p) else {}
 	var was_head: bool = houses.has(p.house) and houses[p.house].get("head", "") == p.id
+	if p.realm=="abbasid":
+		east.struggle.caliph_died(p)
 	p.alive = false
 	p.death_day = day
 	living.erase(p.id)
@@ -2805,6 +2809,7 @@ func gift(giver: Person, target: Person, day: int) -> Dictionary:
 	if not target.memories.any(func(m: Dictionary) -> bool: return m.who == giver.id and m.text == "收了礼") and dynasties.house_head(giver.house) == giver and dynasties.house_head(target.house) == target:
 		dynasties.good(giver, target, "给%s送礼" % target.name, true)  # 两边都是家长才算, 五年一次
 	target.remember(giver.id, "收了礼", gift_opinion(giver), day + 5 * GameDate.YEAR_DAYS, true)
+	east.struggle.gift(giver,target)
 	bonds.note(target, giver, "gift", "收到赠礼", day)
 	bonds.note(giver, target, "gave", "送出赠礼", day)
 	return {"ok": true, "text": "给%s送了 %d 金币的礼" % [target.name, int(cost)]}

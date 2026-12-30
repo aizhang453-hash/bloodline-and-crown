@@ -107,6 +107,8 @@
 25000 detail_map 3
 47000 regional 6
 79000 history_actions 12
+104000 persia59 15
+26000 persia_panel59 3
 64000 mandala58 14
 21500 mandala_panel58 2
 8000 economy_cache 2

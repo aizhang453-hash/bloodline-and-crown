@@ -2,15 +2,21 @@ class_name EasternAffairs
 extends RefCounted
 ## 政争看实际持地和各家表态。战事仍由原来的宣战与议和系统处理。
 const YEAR := GameDate.YEAR_DAYS
+const Struggle:=preload("res://scripts/persian_struggle.gd")
+var struggle:Struggle
 const END := {"court":"复定总督","local":"诸侯自立","pact":"诸家盟约"}
-const ACT := {"court":"奉诏纳贡","local":"自署官员","pact":"缔结互保约","canal":"疏浚水渠","study":"邀请学者"}
+const ACT := {"court":"奉诏纳贡","local":"自署官员","pact":"倡议互保","canal":"疏浚水渠","study":"邀请学者"}
 var w: World
 var s := {"year":867,"oaths":{"abbasid":"court","tahirid":"court","alavid":"local","saffarid":"local","samanid":"pact"},
-	"next":{},"log":[],"progress":{"court":0,"local":0,"pact":0},"ending":"","envoys":[],"reports":{}}
+	"next":{},"log":[],"progress":{"court":0,"local":0,"pact":0},"ending":"","envoys":[],"reports":{},
+	"rivalry":{"phase":"unrest","meter":0,"since":0,"due":0,"announced":0,"month":-1,"notes":[],"gifts":{},
+		"serial":0,"mail":{},"patents":{},"issued":{},"cool":{}}}
 
 
 func _init(world: World) -> void:
 	w=world
+	struggle=Struggle.new(world)
+	s.rivalry.since=GameDate.to_day(867,1,1)
 
 
 func load_state(state: Dictionary) -> void:
@@ -45,7 +51,7 @@ func record(line: String) -> void:
 
 
 func reason(p: Person, key: String) -> String:
-	if p==null or p.realm=="" or not controls(p.realm) or not ACT.has(key):
+	if p==null or p.realm=="" or not controls(p.realm) or w.ruler(p.realm)!=p or not ACT.has(key):
 		return "须在波斯一带独立执政"
 	if not p.adult(w.today) or p.prisoner_of!="":
 		return "须成年且自由"
@@ -58,12 +64,15 @@ func reason(p: Person, key: String) -> String:
 		return "哈里发已失国"
 	if p.realm=="abbasid" and key=="local":
 		return "本朝不能自立"
-	if key=="local" and p.prestige<30:
-		return "需要 30 威望"
-	if key=="canal" and p.gold<20 or key=="study" and p.gold<15 or key=="court" and p.gold<10:
-		return "金币不足"
-	if key=="pact" and (w.warfare.is_at_war(p.id) or p.prestige<20):
-		return "须和平且有 20 威望"
+	if key in ["local","pact"] and struggle.office.pledged(p.realm):
+		return "已约定纳贡，须先交还敕书"
+	if key=="pact" and w.warfare.is_at_war(p.id):
+		return "须先平息战事"
+	var bill:=struggle.cost(key)
+	if key in ["local","pact"] and p.prestige<bill:
+		return "需要 %d 威望"%bill
+	if key in ["canal","study","court"] and p.gold<bill:
+		return "需要 %d 金币"%bill
 	return ""
 
 
@@ -74,7 +83,7 @@ func act(p: Person,key: String) -> Dictionary:
 	var c: Dictionary=w.by_id[capital(p)]
 	if END.has(key):
 		s.oaths[p.realm]=key
-		s.progress[key]+=4
+		struggle.favor(key,4)
 	match key:
 		"court":
 			p.gold-=10
@@ -86,28 +95,37 @@ func act(p: Person,key: String) -> Dictionary:
 			else:
 				p.piety+=10
 		"local":
-			p.prestige-=30
+			p.prestige-=struggle.cost(key)
 			for v: Person in w.vassals_of(p):
 				v.remember(p.id,"本地任官",12,w.today+5*YEAR,true)
 			c.control=minf(100,c.control+10)
 		"pact":
-			p.prestige-=20
+			p.prestige-=struggle.cost(key)
 			for rid in actors():
 				if rid!=p.realm and s.oaths.get(rid)=="pact":
-					w.ruler(rid).remember(p.id,"签下互保约",20,w.today+8*YEAR,true)
+					w.ruler(rid).remember(p.id,"倡议互保",20,w.today+8*YEAR,true)
 			p.add_stress(-10)
 		"canal":
-			p.gold-=20
+			p.gold-=struggle.cost(key)
 			c.prosper=minf(100,c.prosper+6)
 			c.control=minf(100,c.control+8)
 			w.land.refresh(c)
 		"study":
-			p.gold-=15
+			p.gold-=struggle.cost(key)
 			p.piety+=30
 			p.base_skills.learning=int(p.base_skills.get("learning",0))+1
 	s.next[p.realm]=w.today+3*YEAR
 	record(w.realm_name(p.realm)+"    "+ACT[key])
+	struggle.policy(p,key)
 	return Regencies.result(true,ACT[key]+"，三年后再议")
+
+
+func supports(rid: String,key: String) -> bool:
+	if not struggle.native(rid) or s.oaths.get(rid,"")!=key or not END.has(key):
+		return false
+	if key=="pact":
+		return not w.warfare.is_at_war(w.ruler(rid).id)
+	return key!="court" or w.realms.has("abbasid")
 
 
 func resolve(country: Dictionary) -> void:
@@ -117,24 +135,24 @@ func resolve(country: Dictionary) -> void:
 	var count:={"court":0,"local":0,"pact":0}
 	for rid in country:
 		var key:String=s.oaths.get(rid,"")
-		if not seats.has(key) or (key=="pact" and w.warfare.is_at_war(w.ruler(rid).id)):
-			continue
-		if key=="court" and not w.realms.has("abbasid"):
+		if not supports(rid,key):
 			continue
 		seats[key]+=country[rid]
 		count[key]+=1
+	var total:=local_land().size()
 	for key in seats:
-		var gain:=int(seats[key])/4+int(count[key])
+		var gain:=struggle.gain(key,seats[key],count[key],total)
 		s.progress[key]=clampi(int(s.progress[key])+gain if gain>0 else int(s.progress[key])-3,0,120)
 	if w.today<w.start_day+10*YEAR:
 		return
 	for key in END:
-		if int(s.progress[key])<80 or int(seats[key])*2<=local_land().size() or (key=="pact" and count[key]<3):
+		if int(s.progress[key])<80 or int(seats[key])*2<=total or (key=="pact" and count[key]<3):
 			continue
 		s.ending=key
+		s.rivalry.due=0
 		record(END[key]+"    大局已定")
 		for rid in country:
-			if s.oaths.get(rid)==key:
+			if supports(rid,key):
 				w.ruler(rid).prestige+=100
 		return
 
@@ -182,23 +200,39 @@ func daily(ev: Array) -> void:
 
 
 func monthly(ev: Array) -> void:
-	if "persia" not in w.atlas.ids or s.ending!="":
+	if "persia" not in w.atlas.ids:
 		return
-	var year:=int(GameDate.from_day(w.today)[0])
+	var date:=GameDate.from_day(w.today)
+	var year:=int(date[0])
+	var month:=year*12+int(date[1])
+	if month!=int(s.rivalry.month):
+		s.rivalry.month=month
+		struggle.office.clear_expired()
+		struggle.daily(ev)
+		if date[1]==4 and struggle.ongoing():
+			struggle.office.independent_action(ev,year)
+	if s.ending!="":
+		return
 	if year<=int(s.year):
 		return
 	s.year=year
 	var owners:=actors()
+	struggle.yearly(owners)
 	for rid in owners:
 		var p:=w.ruler(rid)
-		if p.id==w.player or not controls(rid):
+		if p.id==w.player or not controls(rid) or struggle.office.pledged(rid):
 			continue
-		var aim: String=s.oaths.get(rid,"pact")
-		if rid!="abbasid" and (not w.realms.has("abbasid") or p.has_trait("ambitious")):
+		var side:String=s.oaths.get(rid,"")
+		var aim:=side
+		if rid=="abbasid":
+			aim="court" if side=="" else side
+		elif not struggle.native("abbasid") or w.warfare.hostile(p.id,w.ruler("abbasid").id):
 			aim="local"
-		if p.has_trait("just") and not w.warfare.is_at_war(p.id) and rid!="abbasid":
-			aim="pact"
-		if s.oaths.get(rid)!=aim:
+		elif side=="":
+			aim="local" if p.has_trait("ambitious") or not struggle.stable() else "pact"
+		elif side=="court" and p.has_trait("ambitious") and p.opinion_of(w.ruler("abbasid")).total < -35:
+			aim="local"
+		if side!=aim:
 			act(p,aim)
 	resolve(owners)
 	if s.ending!="" and w.me()!=null:

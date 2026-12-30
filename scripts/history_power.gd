@@ -208,6 +208,8 @@ static func organize(w: World, e: Dictionary, v: Person, ev: Array) -> String:
 	e.faction=f.id
 	e.sponsor=v.id
 	e.backers=f.members.size()
+	if e.id=="rh_870_samarra" and w.east.struggle.native(k.realm):
+		w.east.struggle.shift(-4,"萨迈拉军士拥立新主")
 	O.queue(w,e,"audience",14,{})
 	var action: String="接受军士拥立" if e.route=="mutiny" else w.factions.label(f)
 	return "%s，%d 家参与，兵力比 %d%%" % [action,e.backers,roundi(w.factions.power(f)*100)]

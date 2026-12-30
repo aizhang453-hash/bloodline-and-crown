@@ -255,6 +255,8 @@ static func resolve(w: World, e: Dictionary, o: Dictionary, p: Person, ev: Array
 				return "迁治条件已变"
 			p.gold-=o.gold
 			w.realms[p.realm].capital=c.id
+			if e.id=="rh_892_baghdad":
+				w.east.struggle.shift(3,"官署迁回巴格达")
 			return "官署迁至"+c.name
 		"enfeoff":
 			var heir: Person=w.living.get(o.person)

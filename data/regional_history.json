@@ -1,5 +1,7 @@
 {
   "sources": {
+    "ir_amr": "https://www.iranicaonline.org/articles/amr-b-1/",
+    "ir_ismail": "https://www.iranicaonline.org/articles/esmail-b-ahmad-b-asad-samani/",
     "sea_zhou": "https://zh.wikisource.org/zh-hans/%E7%9C%9F%E8%87%98%E9%A2%A8%E5%9C%9F%E8%A8%98",
     "sea_ming": "https://zh.wikisource.org/zh-hans/%E6%98%8E%E5%8F%B2/%E5%8D%B7324",
     "ill_heian": "https://www.jstage.jst.go.jp/article/jbrewsocjapan/106/3/106_146/_pdf#page=4",
@@ -215,10 +217,15 @@
     {"id":"rh_875_changan","region":"orient","date":[875],"kind":"revolt","places":["changan"],"title":"乡里的盐商","fact":"王仙芝与黄巢等人在唐末起兵，战事逐渐波及各道。","scene":"粮队在关外停下，乡民带着减免杂税的联名状进城。","ref":"rh_c3","person":"guest_875_changan"},
     {"id":"rh_876_baghdad","region":"persia","date":[876],"kind":"march","places":["baghdad","zarang"],"title":"底格里斯河畔的防线","fact":"雅各布进逼巴格达，在戴尔阿古勒败于阿拔斯军队。","scene":"河堤决口，沿路的粮车无法前行。","ref":"rh_p4","person":"guest_876_baghdad"},
     {"id":"rh_879_harihara","region":"orient","date":[879],"kind":"abbey","places":["harihara"],"title":"神牛寺落成","fact":"因陀罗跋摩一世在诃里诃罗洛耶奉建神牛寺，供奉先祖。","scene":"石匠把第一对守门神牛送到庙门前。","ref":"rh_a1.1"},
+    {"id":"rh_879_zarang","region":"persia","date":[879],"kind":"pact","places":["zarang","samarra"],"title":"扎兰季的请任书","fact":"879 年，阿姆尔接掌萨法尔军队后，以承诺岁贡换取哈里发对多地总督职位的承认。","scene":"粮饷还要留给军士，能否再拨一笔岁贡，换一纸承认？","ref":"ir_amr"},
     {"id":"rh_881_changan","region":"orient","date":[881],"kind":"succession","places":["changan","chengdu"],"title":"蜀道上的车驾","fact":"黄巢军进入长安，唐僖宗一路入蜀，朝廷在成都接续政务。","scene":"蜀道上的官吏带来没有印信的文书，请求借住府衙。","ref":"rh_c12.1"},
+    {"id":"rh_885_baghdad","region":"persia","date":[885],"kind":"council","places":["baghdad","zarang"],"title":"巴格达的谴责","fact":"885 年，穆瓦法克在巴格达召集呼罗珊朝觐者，公开谴责阿姆尔。朝廷与萨法尔家族的关系破裂。","scene":"有人请在众人前宣读谴责，收回先前的任命。管库的官员提醒，岁贡也会随之断绝。","ref":"ir_amr"},
+    {"id":"rh_885_bukhara","region":"persia","date":[885],"kind":"pact","places":["bukhara","nishapur"],"title":"河中另寻援手","fact":"九世纪八十年代，布哈拉的伊斯玛仪与争夺呼罗珊的拉菲结盟，河中的权力之争进一步激化。","scene":"驿使带来呼罗珊的消息。两家若能暂息边争，便可各自照料后方。","ref":"ir_ismail","approximate":true},
+    {"id":"rh_888_zarang","region":"persia","date":[888],"kind":"pact","places":["zarang","samarra"],"title":"重议锡斯坦岁贡","fact":"约 888 至 889 年，阿拔斯朝廷受到西部压力，萨法尔的阿姆尔以贡赋换回部分地区的任命。","scene":"上次的敕书已经失效。若能再议岁贡，朝廷或许肯重新授任。","ref":"ir_amr","approximate":true},
     {"id":"rh_889_seorabeol","region":"orient","date":[889],"kind":"revolt","places":["seorabeol","sangju"],"title":"州郡不输","fact":"新罗末年赋税征收受阻，沙伐州等地爆发反抗。","scene":"仓门外聚起催粮的官吏与交不起租的农户。","ref":"rh_k1.3"},
     {"id":"rh_889_west_lake","region":"orient","date":[889],"kind":"succession","places":["west_lake","harihara"],"title":"新都与山寺","fact":"耶输跋摩一世继位，随后把宫城重心迁到吴哥一带，并营建东池。","scene":"山脚的村民要求在引水渠边保留旧路。","ref":"rh_a1.3","person":"guest_889_west_lake"},
     {"id":"rh_892_baghdad","region":"persia","date":[892],"kind":"council","places":["baghdad","samarra"],"title":"宫廷重返巴格达","fact":"穆阿台迪德即位前后，阿拔斯宫廷的重心从萨迈拉移回巴格达。","scene":"官署准备搬运税簿，商人盼望重新划定码头。","ref":"rh_p4","person":"guest_892_baghdad"},
+    {"id":"rh_892_bukhara","region":"persia","date":[892],"kind":"charter","places":["bukhara","baghdad"],"title":"钱币上的哈里发","fact":"892 年伊斯玛仪掌握河中，获哈里发承认。他在讲辞和铸币上尊奉哈里发，仍能自行理政。","scene":"铸币匠在等候新钱的铭文。可以请求朝廷承认地方治权，先不许诺岁贡。","ref":"ir_ismail"},
     {"id":"rh_893_talas","region":"steppe","date":[893],"kind":"march","places":["talas","bukhara"],"title":"怛罗斯的城门","fact":"萨曼统治者伊斯玛仪率军进取怛罗斯，七河西部受到影响。","scene":"西路商人希望驻军先腾出一条运粮通道。","ref":"rh_s2","person":"guest_900_balkh"},
     {"id":"rh_894_heian","region":"orient","date":[894],"kind":"pact","places":["heian"],"title":"停派遣唐使","fact":"菅原道真建议停止这次遣唐使计划，海上僧侣与商人的往来仍在继续。","scene":"船已备齐，有人想改载书籍与药材。","ref":"rh_j4.2","person":"guest_894_heian"},
     {"id":"rh_900_balkh","region":"persia","date":[900],"kind":"march","places":["balkh","bukhara"],"title":"巴尔赫的俘虏","fact":"伊斯玛仪击败萨法尔统治者阿姆尔，萨曼家族控制了呼罗珊。","scene":"河岸驻军缺少草料，商队也在等候渡船。","ref":"rh_p1","person":"guest_900_balkh"},

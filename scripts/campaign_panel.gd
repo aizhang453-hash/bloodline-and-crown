@@ -7,7 +7,7 @@ const ServicePanel := preload("res://scripts/service_panel.gd")
 const BOOKS := {
 	"lore":["地方志",["风俗","技艺","信仰","兵种","建筑","人物","年表"],"查阅本地风俗和历代人物，研究技艺，招募兵士","book"],
 	"japan":["武家与朝廷",["朝廷","出仕","庄园","武家","同盟","开府","幕政","史话","纪事"],"经营庄园、举荐国司，与诸家争夺兵权","throne"],
-	"east":["波斯风云",["局势","施政","使者","纪事"],"衡量各地归属，修渠治学，派遣长途使者","banner"],
+	"east":["波斯风云",["局势","施政","使者","纪事"],"查看局势推移，向朝廷请任或与诸家互保","banner"],
 	"health":["疫病与疾病",["疫区","家人","照护","行程","纪事","防疫","病录"],"查看疫情、家人和行程，安排医师或闭门暂避","herbs"],
 	"memory":["亡者传奇",["传记","葬礼","疫年","藏书"],"委托写传、送别家人，赈济疫区","book"],
 	"service":["权力之路",["营地","委托","行省","家业","进修","荐官"],"经营庄园、安排进修、参与荐官，或扎营求职","throne"],
@@ -98,6 +98,11 @@ func rows(p: Person) -> Array:
 		painting="japan_"+str(scene)
 		if not cache.has(painting):
 			cache[painting]=preload("res://scripts/japan_art.gd").new().make(scene)
+	elif key=="east" and int(win.tab) in [0,1]:
+		var peaceful:=w.east.struggle.stable()
+		painting="persia_stable" if peaceful else "persia_unrest"
+		if not cache.has(painting):
+			cache[painting]=preload("res://scripts/persia_art.gd").new().make(peaceful)
 	elif key=="orient" and int(win.tab)==4:
 		painting="mandala"
 		if not cache.has(painting):
@@ -177,32 +182,19 @@ func east() -> Array:
 	var e:=w.east
 	var s:=e.s
 	var rows:=[]
-	var actors:=e.actors()
+	var g:=e.struggle
 	match int(win.tab):
 		0:
-			win.summary="萨迈拉与诸侯    "+e.END.get(s.ending,"诸家竞逐")
-			var tag:=["朝廷","自立","互保"]
-			var i:=0
-			for key in e.END:
-				var count:=0
-				var lands:=0
-				for rid in actors:
-					if s.oaths.get(rid)==key and (key!="pact" or not w.warfare.is_at_war(w.ruler(rid).id)):
-						count+=1
-						lands+=actors[rid]
-				rows.append(note(e.END[key]+"    "+str(int(s.progress[key]))+" / 80","crown","%s    %d 家支持，掌握 %d 郡"%[tag[i],count,lands]))
-				i+=1
-			rows.append(note("定局条件","book","十年后，声望达 80 且持地过半。盟约还需三家太平"))
-			for rid in actors:
-				var row:=note(w.realm_name(rid),"throne",w.ruler(rid).name+"    "+str(actors[rid])+" 郡    "+e.ACT.get(s.oaths.get(rid,""),"未表态"))
-				row.person=w.ruler(rid)
-				rows.append(row)
+			return preload("res://scripts/persian_panel.gd").new(self).rows()
 		1:
-			win.summary="三年可议一次    "+e.ACT.get(s.oaths.get(h.realm,""),"尚未表态")
-			var help:={"court":"10 金币，威望 +18，支持朝廷","local":"30 威望，首府掌控 +10，封臣好感 +12","pact":"20 威望，压力 -10，互保诸侯好感 +20",
-				"canal":"20 金币，首府繁荣 +6，掌控 +8","study":"15 金币，学识 +1，虔诚 +30"}
+			var phase:String=g.NAMES[g.state().phase] if g.ongoing() else e.END[s.ending]
+			win.summary=phase+"    施政三年可议一次    "+g.SIDES.get(s.oaths.get(h.realm,""),"尚未表态")
+			var help:={"court":"威望增加 18，支持朝廷","local":"首府掌控增加 10，封臣好感增加 12",
+				"pact":"公开支持互保，压力降低 10。另邀诸家才可停战",
+				"canal":"首府繁荣增加 6，掌控增加 8","study":"学识增加 1，虔诚增加 30"}
 			for key in e.ACT:
-				rows.append(button(e.ACT[key],"quill" if key!="canal" else "wheat",help[key],e.reason(h,key),_east.bind(key,"")))
+				var cost:="%d "%g.cost(key)+("威望" if key in ["local","pact"] else "金币")
+				rows.append(button(e.ACT[key],"wheat" if key=="canal" else "quill",cost+"，"+help[key],e.reason(h,key),_east.bind(key,"")))
 		2:
 			win.summary="使者走长途驿路    抵达时好感 +20，返回时威望 +25"
 			for x in s.envoys:
@@ -217,7 +209,7 @@ func east() -> Array:
 					var why:String="已有使者在路上" if e.travelling(h) else ("需要 10 金币" if h.gold<10 else "")
 					rows.append(button("出使"+w.by_id[id].name,"banner","10 金币    单程 %d 天    往返 %d 天"%[d,2*d],why,_east.bind("send",id)))
 		3:
-			win.summary="诸家表态与地方建设"
+			win.summary="诸家表态、局势推移和敕书往来"
 			for x in s.log:
 				rows.append(note(GameDate.text(int(x[0])),"book",x[1]))
 			if rows.is_empty():

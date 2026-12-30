@@ -170,6 +170,19 @@ func handle_events(events: Array) -> void:
 				if hud.player_id==e.person and hold.get("id",-1)==e.id and hold.get("stage","")=="march":
 					clock.paused=true
 					hud.show_popup({"kind":"info","icon":"banner","title":world.by_id[e.at].name+"追讨军在途","lines":[e.text,"到武家与朝廷查看双方兵力，可动员乡兵或交还税簿。"]})
+			"persian_phase":
+				if hud.player_id==e.person:
+					hud.notify(e.text)
+				if hud.window.get("book","")=="east":
+					hud.refresh_campaign()
+			"persian_letter":
+				var letter:Dictionary=world.east.s.rivalry.mail.get(str(int(e.id)),{})
+				if hud.player_id==e.person and letter.get("to","")==hud.player_id:
+					clock.paused=true
+					hud.refresh_campaign()
+					hud.show_popup({"kind":"ask","icon":"quill","title":"波斯驿使抵达",
+						"lines":[e.text+"。","请在 "+GameDate.text(letter.due)+" 前答复。","稍后可在「王朝纪事」的「波斯风云」查阅国书。"],
+						"yes":"查看国书","no":"稍后答复","on_yes":_persian_reply.bind(int(e.id))})
 			"mandala_reply":
 				if hud.player_id==e.person and world.orient.s.missions.letters.has(str(e.id)):
 					clock.paused=true
@@ -380,7 +393,13 @@ func handle_events(events: Array) -> void:
 		hud.refresh_person()
 
 
-## 打仗的事 (第 6 块): 跟你有关的弹窗或者写消息, 别国国王之间的大事写消息。返回地图要不要重新上色
+## 打开国书前再核对本局的收信人和答复状态。
+func _persian_reply(id:int) -> void:
+	var m:Dictionary=world.east.s.rivalry.mail.get(str(id),{})
+	if m.get("to","")==hud.player_id and m.get("stage","")=="reply":
+		hud._open_window("campaign",0,{"book":"east","detail":"reply:"+str(id)})
+
+
 func _open_letter(id:int) -> void:
 	var m:Dictionary=world.orient.s.missions.letters.get(str(id),{})
 	if m.get("to","")==hud.player_id and m.get("stage","")=="answer":

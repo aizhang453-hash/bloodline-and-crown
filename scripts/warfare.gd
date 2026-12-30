@@ -1508,6 +1508,7 @@ func declare(att: Person, opt: Dictionary, day: int, events: Array, forced := fa
 	next_id += 1
 	wars.append(war)
 	_rebuild_rebels()
+	w.east.struggle.conflict(war,"start",att.realm,def.realm)
 	def.remember(att.id, "向我宣战", -30, day + 10 * GameDate.YEAR_DAYS)
 	w.dynasties.bad(att, def, "%s向%s宣战" % [att.name, def.name], false)
 	events.append({"type": "war", "war": war.id, "attacker": att.id, "defender": def.id, "cb": opt.cb, "label": opt.label, "day": day})
@@ -1606,6 +1607,7 @@ func end_war(war: Dictionary, result: String, day: int, events: Array, price := 
 	var def: Person = w.people.get(war.defender)
 	var ra := w.realm_of_person(att) if att != null else ""
 	var rd := w.realm_of_person(def) if def != null else ""
+	w.east.struggle.conflict(war,result,ra,rd)
 	var years := War.TRUCE_YEARS + w.frontier.settlement(war, ra, rd, result, day)
 	var gained := []
 	if war.has("f"):
@@ -1695,6 +1697,7 @@ func start_revolt(f: Dictionary, k: Person, day: int, events: Array) -> void:
 	_rebuild_rebels()
 	for id in f.members:
 		k.remember(id, "造我的反", -40, day + 10 * GameDate.YEAR_DAYS, true)
+	w.east.struggle.conflict(war,"start","",k.realm)
 	events.append({"type": "war", "war": war.id, "attacker": f.leader, "defender": k.id, "cb": war.cb, "label": war.label, "day": day})
 	_call_allies(war, -1, day, events)
 

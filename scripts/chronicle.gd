@@ -34,6 +34,7 @@ var entries: Array = []
 var cursor := 0
 # 史料在 timeline，未发生的原因单独存放。只有发生的事才计入编年史。
 const STORIES := {
+	"persia": preload("res://scripts/history_persia.gd"),
 	"mandala": preload("res://scripts/history_mandala.gd"),
 	"japan": preload("res://scripts/history_japan.gd"),
 	"england": preload("res://scripts/history_england.gd"),
@@ -42,6 +43,7 @@ const STORIES := {
 	"silk": preload("res://scripts/history_silk.gd"),
 }
 const EPISODES := {
+	"rh_879_zarang":"persia", "rh_885_baghdad":"persia", "rh_885_bukhara":"persia", "rh_888_zarang":"persia", "rh_892_bukhara":"persia",
 	"rh_1296_west_lake":"mandala", "rh_1371_mekong_t":"mandala", "rh_1383_guangzhou":"mandala", "rh_1414_harihara":"mandala",
 	"jp_gate":"japan", "jp_wave":"japan", "jp_ako":"japan", "jp_east":"japan",
 	"jp_hogen":"japan", "jp_yoshino":"japan", "jp_iyo":"japan", "rh_1086_heian":"japan", "rh_1167_heian":"japan", "rh_1185_nagato":"japan",
