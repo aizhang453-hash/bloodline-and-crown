@@ -207,7 +207,7 @@ func compete(h: Person,at: String,nominee: Person,winner: String) -> Dictionary:
 
 func candidates(p: Person) -> Array:
 	var result:=[]
-	for q:Person in w.regency.council(p)+w.vassals_of(p)+w.household.at_court(p)+w.children_of(p):
+	for q:Person in w.regency.council(p)+w.vassals_of(p)+w.household.at_court(p)+w.legal_children(p):
 		if _eligible(p,q) and not result.has(q):
 			result.append(q)
 	result.sort_custom(func(a:Person,b:Person)->bool:return ability(a)>ability(b))
@@ -359,7 +359,9 @@ func kin(p:Person) -> Person:
 		for q:Person in w.living.values():
 			if q.house!=p.house or w.is_landed(q) or q.prisoner_of!="" or q.hostage_of!="" or not camp(q).is_empty():
 				continue
-			var value:=(400 if p.id in [q.father,q.mother] else 0)+(200 if q.adult(w.today) else 0)+q.age(w.today)
+			if Succession._moved(w,p,q):
+				continue
+			var value:=(400 if w.legal_child(p,q) else 0)+(200 if q.adult(w.today) else 0)+q.age(w.today)
 			if value>score:
 				best=q
 				score=value

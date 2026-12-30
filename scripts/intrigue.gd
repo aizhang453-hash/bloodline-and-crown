@@ -3,6 +3,10 @@ extends RefCounted
 ## 阴谋的过程 (第 7 块): 暗杀和拉拢 (每人每种同时只能搞一个)、内应、走漏和被发现、秘密 (揭发、勒索)、把柄、电脑搞阴谋、史料里的阴谋。
 ## 规矩和数字在 Schemes。阴谋是字典 (存档方便); 秘密和把柄记在人身上 (Person.secrets / hooks)。
 
+const Operations := preload("res://scripts/plot_ops.gd")
+const PlotPanel := preload("res://scripts/plot_panel.gd")
+var plots: Operations
+var panel: PlotPanel
 var w: World
 var schemes := {}          # 编号 -> {id, kind, owner, target, start, agents, progress, advantages, breaches, revealed}
 var history_done: Array = []
@@ -11,6 +15,12 @@ var next_id := 1
 
 func _init(p_world: World) -> void:
 	w = p_world
+	plots = Operations.new(w)
+	panel = PlotPanel.new(w)
+
+
+func plot_rows(m: Person, s: Dictionary, day: int) -> Array:
+	return panel.rows(m,s,day)
 
 
 # ---- 查 ----
@@ -61,7 +71,7 @@ func phase_days(s: Dictionary) -> float:
 	var guard := _disrupt(s)
 	if guard > 0:
 		days += Councils.DISRUPT_DAYS + Councils.DISRUPT_PER * guard
-	return days
+	return plots.timing(s,days,w.today)
 
 
 ## 保护目标的密探头子在「破坏阴谋」的本事 (0 = 没有)
@@ -96,10 +106,11 @@ func potential(s: Dictionary) -> Dictionary:
 	var t: Person = w.people[s.target]
 	var parts := [["你的密谋 %d" % _skill(p, "intrigue"), minf(Schemes.OWN_POTENTIAL_MAX, _skill(p, "intrigue") * Schemes.OWN_POTENTIAL_PER)]]
 	for id in s.agents:
-		if w.people.has(id):
+		if plots.enlisted(s,id):
 			var ag: Person = w.people[id]
 			var cl: Array = closeness(ag, t)
-			parts.append(["内应%s%s" % [ag.name, (" (%s)" % cl[0]) if cl[0] != "" else ""], agent_value(ag, t)])
+			var job := plots.role(s,id)
+			parts.append([ag.name+plots.ROLE[job]+("（%s）"%cl[0] if cl[0]!="" else ""), plots.value(s,ag,job)])
 	var total := 0.0
 	for x in parts:
 		total += x[1]
@@ -117,6 +128,7 @@ func success(s: Dictionary) -> Dictionary:
 		if adv >= int(b[0]):
 			parts.append(["机会攒到 %d 次" % int(b[0]), b[1]])
 			break
+	parts.append_array(plots.parts(s,w.today))
 	var ti := _skill(t, "intrigue")
 	if ti > 0:
 		parts.append(["%s的密谋 %d" % [t.name, ti], -minf(20.0, ti * Schemes.TARGET_INTRIGUE)])
@@ -156,8 +168,10 @@ func secrecy(s: Dictionary) -> float:
 	if p.mod("local_secret") > 0 and w.home_realm(p) != "" and w.home_realm(p) == w.home_realm(t):
 		v += p.mod("local_secret")
 	for id in s.agents:
-		if w.people.has(id):
+		if plots.enlisted(s,id):
 			var ag: Person = w.people[id]
+			if plots.role(s,id)=="cover":
+				v += plots.cover_points(s,ag)
 			if ag.has_trait("deceitful") or ag.has_trait("paranoid"):
 				v += 5.0
 			if ag.has_trait("honest"):
@@ -254,7 +268,7 @@ func agent_candidates(s: Dictionary) -> Array:
 	var p: Person = w.people[s.owner]
 	var out := []
 	var add := func(q: Person) -> void:
-		if q != null and q.alive and q != p and q != t and q.adult(w.today) and q.prisoner_of == "" and not out.has(q) and not s.agents.has(q.id):
+		if q != null and q.alive and q != p and q != t and q.adult(w.today) and q.prisoner_of == "" and not out.has(q) and not s.agents.has(q.id) and not s.get("departed",[]).has(q.id):
 			out.append(q)
 	for id in [t.spouse, t.father, t.mother] + t.secondary:
 		add.call(w.people.get(id))
@@ -269,6 +283,15 @@ func agent_candidates(s: Dictionary) -> Array:
 				add.call(q)
 		for q in w.living.values():
 			if q.liege_realm == realm and not w.is_landed(q):
+				add.call(q)
+	# 对方宫中无人可用时，也可派自己的廷臣。没有亲缘加成。
+	for q in w.vassals_of(p) + w.house_members(p.house):
+		if w.council.at_court(p,q):
+			add.call(q)
+	var court := w.council.key_of(p)
+	if court!="":
+		for q: Person in w.living.values():
+			if q.court==court:
 				add.call(q)
 	out.sort_custom(func(a: Person, b: Person) -> bool: return agent_value(a, t) > agent_value(b, t))
 	return out.slice(0, 24)
@@ -305,22 +328,28 @@ func agent_accept(s: Dictionary, q: Person) -> Dictionary:
 
 ## 拉他入伙: 他自己肯就免费; 不肯但送钱肯就收买; 你攥着他的强把柄就逼他
 func invite(s: Dictionary, q: Person, day: int) -> Dictionary:
+	if not plots.active(s) or q==null or not agent_candidates(s).has(q):
+		return {"ok":false,"text":"不能再邀此人"}
 	var p: Person = w.people[s.owner]
 	if s.agents.size() >= Schemes.MAX_AGENTS:
 		return {"ok": false, "text": "内应最多 %d 个" % Schemes.MAX_AGENTS}
 	var acc: int = agent_accept(s, q).total
 	var how := ""
+	var deal := "free"
 	if acc > 0:
 		how = "他答应了"
 	elif acc + Schemes.BRIBE_ACCEPT > 0 and p.gold >= Schemes.BRIBE:
+		deal = "bribe"
 		p.gold -= Schemes.BRIBE
+		q.gold += Schemes.BRIBE
 		how = "花 %d 金币收买了他" % Schemes.BRIBE
 	elif hook_ready(p, q, day):
+		deal = "hook"
 		use_hook(p, q, day)
 		how = "用把柄逼他入伙"
 	else:
 		return {"ok": false, "text": "%s不肯 (肯不肯 %+d)" % [q.name, acc]}
-	s.agents.append(q.id)
+	plots.join(s,q,deal)
 	w.strain(p, "agent")
 	return {"ok": true, "text": "%s成了内应: %s" % [q.name, how]}
 
@@ -352,6 +381,8 @@ func daily(day: int, events: Array) -> void:
 		if not p.alive or not t.alive or p.prisoner_of != "":
 			schemes.erase(id)
 			continue
+		if s.kind in Schemes.HOSTILE and not s.agents.is_empty():
+			plots.prune(s)
 		s.progress += 1.0
 		if s.progress < phase_days(s):
 			continue
@@ -368,10 +399,12 @@ func daily(day: int, events: Array) -> void:
 			if w.lifestyle.scheme_problem(p, t, s.kind) == "":
 				w.lifestyle.finish(p, t, s.kind, day, events)
 			continue
-		s.advantages = mini(Schemes.MAX_ADVANTAGES, int(s.advantages) + 1)
-		if int(s.advantages) == Schemes.READY and s.owner == w.player:
+		var before := int(s.advantages)
+		s.advantages = mini(Schemes.MAX_ADVANTAGES, before+1)
+		plots.advance(s,day,events)
+		if before<Schemes.READY and int(s.advantages) >= Schemes.READY and s.owner == w.player:
 			events.append({"type": "scheme_ready", "scheme": s.id, "owner": s.owner, "target": s.target, "kind": s.kind, "day": day})
-		if s.owner != w.player and int(s.advantages) >= Schemes.READY:
+		if s.owner != w.player and int(s.advantages) >= Schemes.READY and day>=int(s.get("reprieve",0)):
 			# 电脑: 成功率够一半就动手; 攒满了还不到四分之一就算了, 够了就硬着头皮上
 			var ch: float = success(s).total
 			if ch >= 50.0:
@@ -398,6 +431,9 @@ func _finish_sway(s: Dictionary, day: int, events: Array) -> void:
 
 ## 动手: 掷成功率; 保密不够就被发现 (他和他家人知道是谁干的)
 func execute(s: Dictionary, day: int, events: Array) -> Dictionary:
+	if not plots.active(s):
+		return {"ok":false,"text":"阴谋已终止"}
+	plots.prune(s)
 	if int(s.advantages) < Schemes.READY:
 		return {"ok": false, "text": "机会还没攒够 (%d/%d)" % [int(s.advantages), Schemes.READY]}
 	var p: Person = w.people[s.owner]
@@ -496,10 +532,7 @@ func monthly(day: int, events: Array) -> void:
 		if w.rng.randf() * 1000.0 < 100.0 - secrecy(s):
 			s.breaches = int(s.breaches) + 1
 			if not s.revealed and w.rng.randf() < Schemes.REVEAL_ON_BREACH:
-				s.revealed = true
-				var t: Person = w.people[s.target]
-				t.remember(s.owner, "在密谋害我", -40, day + 10 * GameDate.YEAR_DAYS, true)
-				events.append({"type": "scheme_revealed", "scheme": s.id, "owner": s.owner, "target": s.target, "kind": s.kind, "day": day})
+				plots.expose(s,day,events)
 			if int(s.breaches) >= Schemes.MAX_BREACHES:
 				schemes.erase(id)
 				var t2: Person = w.people[s.target]
@@ -532,7 +565,7 @@ func _history_schemes(day: int, events: Array) -> void:
 			continue
 		var r := start(p, t, hs.kind, day, events)
 		if r.ok:
-			_ai_agents(schemes[r.scheme], day)
+			_ai_agents(schemes[r.scheme], day, "history")
 
 
 ## 电脑搞阴谋 (很少): 狠的人暗杀很恨的人 (好感 -60 以下), 野心大的人暗杀挡在他和王位之间的继承人; 会说话的封臣拉拢国王
@@ -567,7 +600,7 @@ func _ai_schemes(day: int, events: Array) -> void:
 			if w.rng.randf() < 1.0 / 240.0 * _fear_factor(q, k) and start_problem(q, h, "murder") == "" and q.opinion_of(h).total < 10:
 				var r := start(q, h, "murder", day, events)
 				if r.ok:
-					_ai_agents(schemes[r.scheme], day)
+					_ai_agents(schemes[r.scheme], day, "inherit")
 	for rid in w.realm_order:
 		if not w.realms.has(rid):
 			continue
@@ -587,15 +620,9 @@ func _fear_factor(p: Person, t: Person) -> float:
 	return 1.0
 
 
-## 电脑开始阴谋时拉两个肯来的内应
-func _ai_agents(s: Dictionary, day: int) -> void:
-	var n := 0
-	for q in agent_candidates(s):
-		if n >= 2:
-			break
-		if agent_accept(s, q).total > 0:
-			s.agents.append(q.id)
-			n += 1
+## 家仇、争位和史料事件有不同的用人倾向。
+func _ai_agents(s: Dictionary, day: int, motive := "revenge") -> void:
+	plots.recruit(s,day,motive)
 
 
 ## 电脑知道别人的秘密: 记仇或者很讨厌他的就揭发, 别的拿来勒索 (玩家被勒索时弹窗问你)
@@ -784,13 +811,13 @@ func on_death(p: Person) -> void:
 		if s.owner == p.id or s.target == p.id:
 			schemes.erase(id)
 		else:
-			s.agents.erase(p.id)
+			plots.leave(s,p.id)
 
 
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"schemes": schemes.values(), "history_done": history_done, "next_id": next_id}
+	return {"schemes": schemes.values(), "history_done": history_done, "next_id": next_id, "plot_rng": str(plots.rng.state)}
 
 
 func from_save(d: Dictionary) -> void:
@@ -800,6 +827,10 @@ func from_save(d: Dictionary) -> void:
 		s.start = int(s.start)
 		s.advantages = int(s.advantages)
 		s.breaches = int(s.breaches)
+		if s.kind in Schemes.HOSTILE:
+			plots.prune(s)
 		schemes[s.id] = s
+	if d.has("plot_rng"):
+		plots.rng.state = int(d.plot_rng)
 	history_done = d.get("history_done", []).map(func(x: Variant) -> int: return int(x))
 	next_id = int(d.get("next_id", 1))

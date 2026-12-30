@@ -71,7 +71,12 @@ func _process(delta: float) -> void:
 		var before_ward: Dictionary = world.regency.current(hud.me())
 		var old_agent: String = before_ward.get("agent","")
 		var shared: bool = before_ward.get("delayed",false)
+		var sick_before: int = world.memory.s.sick.size()
+		var ships_before: int = world.merchants.s.shipments.size()
+		var meeting_due := int(world.synod.s.council.get("due", 0))
 		handle_events(world.advance(days, clock.day))
+		if meeting_due > 0 and clock.day >= meeting_due and hud.window.get("book", "") == "synod":
+			hud.refresh_campaign()
 		var after_ward: Dictionary = world.regency.current(hud.me())
 		if old_agent != after_ward.get("agent","") or shared != after_ward.get("delayed",false):
 			hud.refresh_wards()
@@ -84,9 +89,20 @@ func _process(delta: float) -> void:
 			hud._open_window("army", 0)
 			hud.window.page = mini(page, hud._win_pages() - 1)
 			hud._make_window_spots()
-		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty():
-			map.overlay.queue_redraw()  # 军队在走
+		if not world.warfare.armies.is_empty() or not world.warfare.sieges.is_empty() or sick_before != world.memory.s.sick.size() or (sick_before > 0 and int(GameDate.from_day(clock.day)[2]) <= days):
+			map.overlay.queue_redraw()
 		var ym: Array = GameDate.from_day(clock.day)
+		if int(ym[2]) > days and hud.window.get("book","")=="merchant" and ships_before!=world.merchants.s.shipments.size():
+			hud.refresh_campaign()
+		if int(ym[2]) > days and (hud.window.get("book","") == "health" or (hud.window.get("book","") == "memory" and hud.window.get("tab",-1) == 2)):
+			hud.refresh_campaign()
+		if hud.window.get("kind") == "act_route":
+			if hud.window.get("tracking", false):
+				Hud.RoutePanel.track(hud)
+			elif hud.popup.is_empty() and (sick_before != world.memory.s.sick.size() or int(ym[2]) <= days):
+				Hud.RoutePanel.refresh(hud)
+		if sick_before != world.memory.s.sick.size() and hud.window.get("kind","") in ["act_place","act_plan"] and hud.popup.is_empty():
+			hud._open_window(hud.window.kind)
 		if int(ym[2]) <= days:
 			hud.refresh_hall()
 			hud.refresh_frontier()
@@ -96,6 +112,7 @@ func _process(delta: float) -> void:
 			hud.refresh_wards()
 			hud.refresh_exchange()
 			Hud.PartitionPanel.refresh(hud)
+			Hud.KinPanel.refresh(hud)
 		var half: int = int(ym[0]) * 2 + (1 if int(ym[1]) >= 7 else 0)
 		if half != _year:
 			var new_year: bool = int(ym[0]) != _year / 2
@@ -235,6 +252,9 @@ func handle_events(events: Array) -> void:
 					hud.notify("你的家人%s%s, 享年 %d 岁" % [p.name, e.get("cause", "") if e.get("cause", "") != "" else "去世了", p.age(e.day)])
 			"war", "war_end", "battle", "raid", "siege", "ally_call", "peace_offer", "realm_gone", "independent", "crowned", "vassalized", "army_lost", "reinforce":
 				map_changed = _on_war_event(e) or map_changed
+			"plot_notice", "line_notice":
+				if e.viewer == hud.player_id:
+					hud.notify(e.text)
 			"scheme_ready", "scheme_revealed", "scheme_failed", "murder", "abduct", "martyr", "sway", "exposed", "blackmail", "blackmail_ask", \
 					"seduce", "seduce_ask", "dumped", "affair_found", "child_ask", "secret_child":
 				_on_scheme_event(e)
@@ -556,7 +576,7 @@ func _on_scheme_event(e: Dictionary) -> void:
 				clock.paused = true
 				hud.show_popup({"kind": "info", "icon": "p_dagger", "bad": true, "title": "有人要%s你" % Schemes.scheme_name(e.get("kind", "murder")),
 						"lines": ["你发现%s %s在密谋%s你。" % [world.title_of(owner), owner.name, Schemes.scheme_name(e.get("kind", "murder"))],
-							"他在你的国家里的话, 可以照他的罪把他关起来 (不算暴政)。", "阴谋窗口 (右边一列「阴谋」) 里能看到。"]})
+							"打开「阴谋」可以反间。", "走漏 %d 次后密谋失败，主谋获罪。" % Schemes.MAX_BREACHES]})
 			elif e.owner == me:
 				hud.notify("糟了: %s知道你在密谋害他" % target.name)
 			elif _mine(target):
@@ -1095,6 +1115,9 @@ func _on_army_clicked(id: int) -> void:
 
 ## 右键点了一块地: 选中了自己的军队就让它走过去
 func _on_county_right_clicked(index: int) -> void:
+	if hud.window.get("kind") == "act_route":
+		Hud.RoutePanel.undo(hud)
+		return
 	var a: Dictionary = world.warfare.armies.get(map.selected_army, {})
 	if a.is_empty() or a.owner != hud.player_id:
 		map.selected_army = -1
@@ -1110,6 +1133,10 @@ func _on_county_right_clicked(index: int) -> void:
 
 
 func _on_county_clicked(index: int) -> void:
+	if hud.window.get("kind") == "act_route":
+		if index > 0:
+			Hud.RoutePanel.toggle(hud, world.county_at(index).id)
+		return
 	if index == 0:
 		close_panel()
 		return
@@ -1160,6 +1187,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if hud.show_help:
 				hud._toggle_help()
+			elif hud.window.get("kind") == "act_route":
+				Hud.RoutePanel.finish(hud, false)
 			elif map.selected_army >= 0:
 				map.selected_army = -1
 				map.overlay.queue_redraw()

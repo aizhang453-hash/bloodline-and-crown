@@ -373,7 +373,10 @@ func test_murder() -> void:
 		var a := {"id": 90 + i, "kind": "feast", "host": k.id, "place": ac.home(k), "site": "", "style": 0, "phase": "on", "guests": [{"id": q.id, "here": true, "asked": false, "intent": "relax", "target": ""}],
 				"host_here": true, "game": "", "lines": [], "intent": "murder", "target": q.id}
 		check(ac.murder_chance(k, q) > 0.0)
-		ac._intent(k, a, a, w.today, [], [])
+		var ev := []
+		ac._intent(k, a, a, w.today, ev, [])
+		eq(ev.filter(func(e: Dictionary) -> bool: return e.type == "murder").size(),1)
+		check(w.intrigue.scheme_on(k.id,"murder",q.id).is_empty())
 		died += 0 if q.alive else 1
 	check(died > 0 and died < 30, "三十个里死了 %d 个" % died)
 

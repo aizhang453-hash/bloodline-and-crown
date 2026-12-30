@@ -23,7 +23,7 @@ func different(first: Dictionary, second: Dictionary) -> void:
 
 func test_opening() -> void:
 	var state := w.rng.state
-	eq(Sites.NOTES.size(),12)
+	eq(Sites.NOTES.size(),22)
 	for id in Sites.NOTES:
 		var d := view(id,867)
 		eq(d,Town.details(w,w.by_id[id],w.today))

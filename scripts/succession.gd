@@ -52,7 +52,7 @@ static func enact(w: World, p: Person) -> Dictionary:
 
 ## 长支在前。已故长子的合资格子女排在次子之前。沿用本国性别法与家族资格。
 static func _branch(w: World, parent: Person, eligible: Dictionary, ordered: Array, visited: Dictionary, male_only: bool) -> void:
-	var children := w.children_of(parent)
+	var children := w.legal_children(parent)
 	children.sort_custom(func(a: Person, b: Person) -> bool:
 		return a.birth_day < b.birth_day if a.birth_day != b.birth_day else a.id < b.id)
 	for child in children:
@@ -80,19 +80,23 @@ static func candidates(w: World, realm_id: String, ruler: Person, day: int) -> A
 	return candidates_for(w, ruler, realm_law(w, realm_id), day, w.gender_law(realm_id))
 
 
-## 照 law 这种继承法, 谁来接 holder 的东西 (国王的国家, 或者封臣的领地; 第 5 块)
-## gender: 性别法 (照三代): male_only 只有男人 (开局都是, 照史实); male_pref 男人优先 (家里没有能继承的男人, 女人也能继承); equal 男女平等
+## 同家过继不能从生亲名下再以旁系身份补进候选名单。
+static func _moved(w: World,ruler: Person,p: Person) -> bool:
+	return ruler.id in [p.father,p.mother] and not w.legal_child(ruler,p)
+
+
+## 国王与封臣都按继承法和性别法排序，预览与实际交接共用。
 static func candidates_for(w: World, ruler: Person, law: String, day: int, gender := "male_only") -> Array:
 	var house: String = ruler.house
 	var pool: Array = w.house_members(house).filter(func(p: Person) -> bool:
-		return p.alive and p.id != ruler.id and house != "" and p.can_inherit())
+		return p.alive and p.id != ruler.id and house != "" and p.can_inherit() and not _moved(w,ruler,p))
 	var men: Array = pool.filter(func(p: Person) -> bool: return not p.female)
 	if gender == "equal" or (men.is_empty() and gender == "male_pref"):
 		men = pool  # 男女平等; 或者男人优先, 一个能继承的男人都没有 (女人的排法跟男人一样)
 	if men.is_empty() and house != "" and w.dynasties != null and not Dynasties.off:
 		# 自己家族没人能继承了: 同一个王朝别的家族来接 (第 16 块)
 		men = w.dynasties.members(w.dynasties.dyn_of(house)).filter(func(p: Person) -> bool:
-			return p.alive and p.house != house and p.can_inherit() and (not p.female or gender == "equal"))
+			return p.alive and p.house != house and p.can_inherit() and not _moved(w,ruler,p) and (not p.female or gender == "equal"))
 	match law:
 		"seniority":
 			men.sort_custom(func(a: Person, b: Person) -> bool: return a.birth_day < b.birth_day)
@@ -107,8 +111,8 @@ static func candidates_for(w: World, ruler: Person, law: String, day: int, gende
 		_:
 			# 平分: 先儿子 (大的在前), 再兄弟, 再家族里别的男人 (都是年纪大的在前)
 			men.sort_custom(func(a: Person, b: Person) -> bool:
-				var ra := _partition_rank(a, ruler)
-				var rb := _partition_rank(b, ruler)
+				var ra := _partition_rank(w,a, ruler)
+				var rb := _partition_rank(w,b, ruler)
 				return ra < rb if ra != rb else a.birth_day < b.birth_day)
 	if law == "primogeniture":
 		var eligible := {}
@@ -133,8 +137,8 @@ static func tanist_score(p: Person, day: int) -> int:
 	return score + mini(p.age(day), 50) / 5
 
 
-static func _partition_rank(p: Person, ruler: Person) -> int:
-	if p.father == ruler.id or p.mother == ruler.id:
+static func _partition_rank(w: World,p: Person, ruler: Person) -> int:
+	if w.legal_child(ruler,p):
 		return 0
 	if ruler.father != "" and p.father == ruler.father:
 		return 1
@@ -182,9 +186,9 @@ static func distribution(w: World, p: Person, day: int, show := false) -> Dictio
 	return a
 
 
-static func _juniors(a: Dictionary, p: Person) -> Array:
+static func _juniors(w: World,a: Dictionary, p: Person) -> Array:
 	return a.heirs.filter(func(h: Person) -> bool:
-		return h != a.heir and h.realm == "" and (h.father == p.id or h.mother == p.id) and not a.groups.has(h.id))
+		return h != a.heir and h.realm == "" and w.legal_child(p,h) and not a.groups.has(h.id))
 
 
 ## 氏族亲近时，主继承人保留原本会分出的最后一份。若没有可分的产业，团结不凭空添地。
@@ -234,9 +238,9 @@ static func _vassal(w: World, p: Person, a: Dictionary) -> void:
 		a.owners[c.id] = a.heir
 	if a.law != "partition" or a.lands.size() < 2:
 		return
-	var juniors := _juniors(a, p)
+	var juniors := _juniors(w,a, p)
 	if not local_laws(w):
-		juniors = juniors.filter(func(q: Person) -> bool: return q.father == p.id)
+		juniors = juniors.filter(func(q: Person) -> bool: return q.father == p.id or w.lineage.get("adoptions",{}).get(q.id,{}).get("parent","")==p.id)
 	var shares: Array = a.lands.slice(1).map(func(c: Dictionary) -> String: return c.id)
 	var n := _count(a, juniors, shares)
 	for i in n:
@@ -280,7 +284,7 @@ static func _crown(w: World, p: Person, a: Dictionary, day: int, show: bool) -> 
 			nlands += 1
 	if votes:
 		_ballots(w, p, a, held, occupied, day, merging)
-	var juniors := _juniors(a, p) if not merging and a.law == "partition" and heir != null else []
+	var juniors := _juniors(w,a, p) if not merging and a.law == "partition" and heir != null else []
 	if not juniors.is_empty():
 		var shares := []
 		for d in a.duchies:
@@ -296,7 +300,7 @@ static func _crown(w: World, p: Person, a: Dictionary, day: int, show: bool) -> 
 	for c in a.lands:
 		a.owners[c.id] = a.duchies.get(c.duchy, heir)
 	if a.use_unity and a.unity < UNITY_DIVIDED and not juniors.is_empty():
-		_extra(w, p, a, _juniors(a, p))
+		_extra(w, p, a, _juniors(w,a, p))
 
 
 ## 哪些次要头衔能推举，取决于本国实际控制的当地领地。每处领地一票。

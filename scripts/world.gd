@@ -55,7 +55,9 @@ var factions: Factions             # 派系、最后通牒、民心、农民起�
 var history_schemes: Array = []    # 史料里的阴谋 [{year, month, schemer, target, kind, note}] (872 年阿特加尔被杀)
 const Chronicle := preload("res://scripts/chronicle.gd")
 var chronicle := Chronicle.new()
-var lineage := {}  # 偏爱的子孙与本次继位选择，不改头衔归属
+const FamilyLaw := preload("res://scripts/family_law.gd")
+const Dispute := preload("res://scripts/succession_dispute.gd")
+var lineage := {}  # 偏爱、接管选择、过继文书和在议的继承争议
 var rules := Rules.defaults()  # 开局设置 (照三代的游戏规则; 开局前选好)
 var generated_by := {}         # 开局生成的家人: 一家之主的 id -> [妻子、孩子的 id] (「只给电脑」时玩家选的人要拿掉)
 var player := ""         # 玩家这个人的 id (电脑不替玩家家里的人说亲, 不收回玩家的地); main 每一帧同步
@@ -73,6 +75,7 @@ var merchants: MerchantHouses
 var synod: Synod
 var orient: EasternCourts
 var crowning: Crowning
+var house_politics: HousePolitics
 var steppe: Pastures
 var east: EasternAffairs
 var atlas := RegionAtlas.new()
@@ -325,6 +328,7 @@ func _load(data: Dictionary, map: Dictionary, p_names: Dictionary, name_seed: in
 	synod = Synod.new(self)
 	orient = EasternCourts.new(self)
 	crowning = Crowning.new(self)
+	house_politics = HousePolitics.new(self)
 	steppe = Pastures.new(self)
 	memory = Remembrance.new(self)
 	frontier = Frontier.new(self)
@@ -460,7 +464,7 @@ func to_save() -> Dictionary:
 	var cs := []
 	for c in counties:
 		cs.append([c.holder, c.lord, c.occupier, c.garrison, c.mood, c.mood_bonus, c.mood_until, c.relief_until, c.rite, Land.save_of(c), c.folk])
-	return {"lineage":lineage, "steppe":steppe.s, "crowning":crowning.s, "orient":orient.s, "synod":synod.s, "merchants":merchants.s, "service":service.s, "memory":memory.s, "east":east.s, "regions":atlas.ids, "atlas_version":atlas.revision, "chronicle": chronicle.entries, "history_state":chronicle.history_save(), "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
+	return {"house_politics":house_politics.s,"lineage":lineage, "steppe":steppe.s, "crowning":crowning.s, "orient":orient.s, "synod":synod.s, "merchants":merchants.s, "service":service.s, "memory":memory.s, "east":east.s, "regions":atlas.ids, "atlas_version":atlas.revision, "chronicle": chronicle.entries, "history_state":chronicle.history_save(), "name_seed": name_seed, "today": today, "player": player, "rules": rules, "warfare": warfare.to_save(), "intrigue": intrigue.to_save(),
 			"dejure": dejure_changes, "story": story.to_save(), "council": council.to_save(), "hall": hall.to_save(), "frontier": frontier.to_save(), "grand": grand.to_save(), "regency": regency.to_save(), "wards": wards.to_save(), "letters": bonds.letters, "vows": bonds.vows, "household": household.to_save(), "love": love.to_save(), "factions": factions.to_save(), "faith": faith.to_save(), "dynasties": dynasties.to_save(), "troops": troops.to_save(), "activities": activities.to_save(), "lifestyle": lifestyle.to_save(), "land": land.to_save(), "trade": trade.to_save(), "cultures": cultures.to_save(), "church": church.to_save(),
 			"next_index": _next_index, "next_id": _next_id, "rng_seed": str(rng.seed), "rng_state": str(rng.state),
 			"realm_order": realm_order, "realms": rs, "houses": hs, "counties": cs, "people": ps}
@@ -570,10 +574,12 @@ static func from_save(s: Dictionary) -> World:
 	w.east.load_state(s.get("east",{}))
 	w.memory.s.merge(s.get("memory",{}),true)
 	w.service.s.merge(s.get("service",{}),true)
-	w.merchants.s.merge(s.get("merchants",{}),true)
+	w.merchants.restore(s.get("merchants",{}))
 	w.synod.s.merge(s.get("synod",{}),true)
+	w.synod.prepare_accounts()
 	w.orient.s.merge(s.get("orient",{}),true)
 	w.crowning.s.merge(s.get("crowning",{}),true)
+	w.house_politics.s.merge(s.get("house_politics",{}),true)
 	w.steppe.s.merge(s.get("steppe",{}),true)
 	return w
 
@@ -883,6 +889,25 @@ func children_of(p: Person) -> Array:
 	return kids_of.get(p.id, []).map(func(id: String) -> Person: return people[id])
 
 
+## 生物学家谱仍走 children_of。继嗣、宣称与分家只用这一份法定亲子关系。
+func legal_child(parent: Person, child: Person) -> bool:
+	var record: Dictionary=lineage.get("adoptions",{}).get(child.id,{})
+	if record.get("formal",false):
+		return record.parent==parent.id
+	return child.father==parent.id or child.mother==parent.id
+
+
+func legal_children(p: Person) -> Array:
+	var result:=children_of(p)
+	if not lineage.has("adoptions"):
+		return result
+	result=result.filter(func(q: Person)->bool: return legal_child(p,q))
+	for id in lineage.get("families",{}).get(p.id,[]):
+		if people.has(id) and legal_child(p,people[id]) and people[id] not in result:
+			result.append(people[id])
+	return result
+
+
 func siblings_of(p: Person) -> Array:
 	var ids := {}
 	for pid in [p.father, p.mother]:
@@ -897,6 +922,10 @@ func siblings_of(p: Person) -> Array:
 
 ## other 是 p 的什么人 (父亲、妻子、弟弟……), 不是家人返回空的
 func relation(p: Person, other: Person) -> String:
+	if lineage.has("adoptions"):
+		var bond:=FamilyLaw.relation(self,p,other)
+		if not bond.is_empty():
+			return bond
 	if other.id == p.father:
 		return "父亲"
 	if other.id == p.mother:
@@ -1005,6 +1034,8 @@ func advance(days: int, now: int) -> Array:
 			service.daily(events)
 		if not east.s.envoys.is_empty():
 			east.daily(events)
+		if memory.health.busy():
+			memory.health.daily(events)
 	today = now
 	story.watch(events)
 	_indexing_holders = false
@@ -1061,7 +1092,7 @@ func _monthly(month: int, events: Array) -> void:
 			p.prestige += prestige_gain(p).total
 		if not p.pregnant.is_empty() and day >= int(p.pregnant.due):
 			_give_birth(p, day, events)
-		var monthly := 1.0 - pow(1.0 - p.yearly_death_chance(day), 1.0 / 12.0)
+		var monthly: float = p.monthly_death_chance(day)
 		if p.alive and p.doom > 0:
 			if day >= p.doom:
 				kill(p, day, events)
@@ -1107,10 +1138,16 @@ func _monthly(month: int, events: Array) -> void:
 	factions.monthly(day, events)
 	trade.monthly(day, events)
 	land.monthly(day, events)
+	# 地方结过上月的粮食与用料后再开新账，先到的货不会在结算前被清空。
+	if not merchants.s.companies.is_empty() or not trade.freight.is_empty():
+		merchants.competition.open_month(events)
 	cultures.monthly(day, events)
 	if month % 12 == 0:
 		Feudal.annual(self, day, events)
 	dynasties.monthly(day, events)
+	Dispute.monthly(self,day,events)
+	FamilyLaw.monthly(self,day,month,events)
+	house_politics.monthly(day,events)
 	lifestyle.monthly(day, events)
 	Decisions.ai_monthly(self, day, events)
 	frontier.monthly(day, events)
@@ -1201,7 +1238,7 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 	elif was_realm == "":
 		for c in lands:
 			titles.append("county:" + c.id)
-	for child in children_of(p):
+	for child in legal_children(p):
 		if not child.alive or not child.can_inherit():
 			continue  # 修士、阉人、没立为合法的私生子没有宣称
 		for t: String in titles:
@@ -1211,11 +1248,14 @@ func kill(p: Person, day: int, events: Array, cause := "") -> void:
 		for t in p.claims:
 			if not child.claims.has(t) and not child.weak_claims.has(t):
 				child.weak_claims.append(t)
+	Dispute.begin(self,p,heir,was_realm,day,events)
 	dynasties.on_death(p, heir, day, events)
+	house_politics.on_death(p,heir)
 	bonds.on_death(p, heir, was_head, day, events)
 	cultures.exchange.succession(p,heir,events)
 	merchants.on_death(p,heir,events)
 	synod.on_death(p,events)
+	memory.health.on_death(p)
 	service.lose_camp(p,events)
 	_grieve(p)
 	love.on_death(p)
@@ -1253,9 +1293,12 @@ const GRIEF_PARENT := 15.0  # 父母死了, 成年的子女
 ## 家里人去世, 亲人难过 (压力涨): 仁慈的多一半, 冷酷、残忍的少一半
 func _grieve(p: Person) -> void:
 	var hit := {}
-	for id in [p.father, p.mother]:
+	for id in [p.father, p.mother,lineage.get("adoptions",{}).get(p.id,{}).get("parent","")]:
 		if id != "" and people.has(id) and people[id].alive:
 			hit[id] = GRIEF_CHILD
+	for id in lineage.get("families",{}).get(p.id,[]):
+		if living.has(id) and people[id].adult(today):
+			hit[id] = GRIEF_PARENT
 	for id in [p.spouse] + p.secondary:
 		if id != "" and people.has(id) and people[id].alive:
 			hit[id] = GRIEF_SPOUSE
@@ -1702,6 +1745,12 @@ func is_player_court(p: Person) -> bool:
 		return false
 	if p.id == player:
 		return true
+	var tie: Dictionary = lineage.get("adoptions",{}).get(p.id,{})
+	if not tie.is_empty() and not is_landed(p):
+		if living.has(tie.parent) and (tie.formal or not p.adult(today)):
+			return tie.parent==player
+		if tie.formal:
+			return is_player_family(p)
 	if not is_player_family(p) or is_landed(p):
 		return false
 	var dad: Person = people.get(p.father)
@@ -1993,9 +2042,9 @@ func _kin_map() -> Dictionary:
 					if people.has(gid):
 						close.append(people[gid])
 		close.append_array(siblings_of(r))
-		for c in children_of(r):
+		for c in legal_children(r):
 			close.append(c)
-			close.append_array(children_of(c))
+			close.append_array(legal_children(c))
 		for p in close:
 			if p.alive:
 				if not _kin.has(p.id):

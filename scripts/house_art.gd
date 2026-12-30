@@ -1,5 +1,6 @@
 extends "res://scripts/atlas_art.gd"
 ## 学舍看实际求学地，庄园看本家的设施。小景绘制独立取色，不推进世界的随机数。
+const Ware := preload("res://scripts/period_goods.gd")
 const LANDSCAPE := {
 	"arabic":"arches","persian":"arches","tabari":"arches",
 	"oghuz":"pasture","qarluq":"pasture","kimek_folk":"pasture","yenisei":"pasture","shiwei_folk":"pasture",
@@ -24,7 +25,11 @@ static func setting(w: World, p: Person, win: Dictionary) -> Array:
 	var scene: String = branch+":"+str(era) if Cultures.LocalLore.LINES.has(branch) else "islands"
 	# 只在题材切换时改缓存键，避免每年缓存一份相同的画。
 	var year:=w.today/GameDate.YEAR_DAYS
-	if branch=="khmer" and year>=880:
+	if tab==3 and Ware.DATES.has(branch) and year>=Ware.DATES[branch]:
+		scene+=":"+str(Ware.DATES[branch])
+	elif tab==3 and branch=="arabic" and year>=1000:
+		scene+=":1000"
+	elif branch=="khmer" and year>=880:
 		scene+=":880"
 	elif branch=="han" and year>=886:
 		scene+=":886"
@@ -36,6 +41,7 @@ func make(scene: String,tab: int,wings: Array,year:=867) -> Texture2D:
 	brush.seed = 867 + absi(hash(scene.get_slice(":",0)))
 	img.fill(Color("554336"))
 	var folk:=scene.get_slice(":",0)
+	var scene_key:=scene
 	if Cultures.LocalLore.LINES.has(folk):
 		_skyline(folk,int(scene.get_slice(":",1)),int(scene.get_slice(":",2)) if scene.count(":")>=2 else year)
 		scene=LANDSCAPE.get(folk,"islands")
@@ -67,6 +73,9 @@ func make(scene: String,tab: int,wings: Array,year:=867) -> Texture2D:
 	_tabletop()
 	if tab == 3:
 		_estate(wings,folk)
+		var ware:=Ware.piece(folk,int(scene_key.get_slice(":",2)) if scene_key.count(":")>=2 else year)
+		if ware!="":
+			Ware.put(self,88,81,ware)
 	elif tab == 4 and folk=="khmer":
 		_leaf_bundle()
 		_leaves(108,57,true)

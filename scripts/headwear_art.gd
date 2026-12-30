@@ -20,6 +20,8 @@ static func apply(p) -> void:
 	var cut := posmod(int(p.dna.style) + (int(p.seed) >> 3) + int(p.garb), 4)
 	var metal := Color("bd9a5c") if p.rank == "king" else (Color("b9ac92") if p.rank == "noble" else Color("906945"))
 	var cloth: Color = THREAD[posmod(int(p.dna.cloth) + int(p.seed) + int(p.garb), THREAD.size())]
+	if _local_hair(p,folk,cut,metal,cloth):
+		return
 	if folk == "khmer":
 		_khmer_knot(p,cut,metal)
 		return
@@ -467,3 +469,96 @@ static func _court(p, folk: String, metal: Color, cloth: Color) -> void:
 			var w := (6 if king else 4)-j/4
 			_stroke(p,x-w,24-j,x+w,24-j,metal if j in [0,h-1] else cloth)
 		_gem(p,x,24-h/2,metal)
+
+
+static func _local_hair(p,folk:String,cut:int,metal:Color,cloth:Color) -> bool:
+	var x:=60+int(p.turn)
+	if not p.female and folk in WEST:
+		if folk=="arabic" and p.rank=="king" and p.year<950:
+			_round_cap(p,x,Color("393943"),metal,true)
+			return true
+		if folk=="tabari" and p.rank=="":
+			_round_cap(p,x,Color("544135"),cloth,false)
+			return true
+	if folk=="han" and p.female and p.year>=1050 and p.year<1279 and p.age<33 and p.rank!="king":
+		for s:int in [-1,1]:
+			var at:=x+s*(roundi(p.rx)+4)
+			_stroke(p,at,38,at,74,p.hair[2])
+			_bun(p,at,78,7,9,-s*2)
+			for j in 22:
+				var r:=6.0-j*0.24
+				p.px(at+roundi(cos(j*0.51)*r),78+roundi(sin(j*0.51)*r),p.hair[0])
+			_stroke(p,at-4,70,at+3,70,cloth)
+		_flower(p,x+18,24,metal,Color("ba6357"))
+		return true
+	if p.rank=="":
+		if not p.female and p.year>=1350 and folk not in EAST and folk not in WEST and folk not in STEPPE:
+			_wool(p,x,cloth)
+			return true
+		if folk=="yamato" and p.female and p.year>=1185:
+			_bun(p,x-4,22,12,7,cut-2)
+			_stroke(p,x-16,24,x+12,21,cloth)
+			return true
+		if folk=="dali" and p.female:
+			_wrap(p,folk,cut,Color("7087a5"),cloth)
+			for i in range(-19,21,5):
+				var y:=26+absi(i)/5
+				_stroke(p,60+i-1,y,60+i+1,y,Color("ece2c7"))
+				_stroke(p,60+i,y-1,60+i,y+1,Color("ece2c7"))
+			return true
+	if p.year>=1270 and p.rank!="" and folk in ["persian","tabari","shiwei_folk","qarluq","oghuz","kimek_folk","yenisei"]:
+		if folk in STEPPE:
+			_felt(p,folk,cut,metal)
+		else:
+			_wrap(p,folk,cut,metal,cloth)
+		if p.female:
+			for s:int in [-1,1]:
+				_gem(p,x+s*18,27,metal)
+				for j in 6:
+					var pos:=x+s*(20+j)
+					var y:=30+j*3
+					_stroke(p,pos,y,pos+1,y+1,Color("e6dcbf"))
+		else:
+			var at:=x+17
+			for j in range(21):
+				var w:=mini(3,mini(j,20-j)/2)
+				var u:=at+j/2
+				var y:=24-j
+				_stroke(p,u-w,y,u+w,y,Color("d7cab0") if j%4 else cloth)
+				p.px(u,y,Color("60473b"))
+			_gem(p,at,25,metal)
+		_court(p,folk,metal,cloth)
+		return true
+	return false
+
+
+static func _round_cap(p,x:int,c:Color,thread:Color,tall:bool) -> void:
+	for i in range(-30,31):
+		var upper:=4+i*i/58 if tall else 11+i*i/42
+		var lower:=35+absi(i)/8
+		for y in range(upper,lower):
+			var k:=c.darkened(0.21) if i>10 else c
+			if i in [-14,-13,-4]:
+				k=c.lightened(0.10)
+			if y==upper or y==lower-1 or absi(i)==30:
+				k=c.darkened(0.58)
+			elif y>=lower-6:
+				k=thread if tall and y==lower-4 else c.lightened(0.17 if y==lower-6 else 0.04)
+			p.px(x+i,y,k)
+
+
+static func _wool(p,x:int,cloth:Color) -> void:
+	var half:=roundi(p.rx)+7
+	for j in range(8,112):
+		var w:=mini(half,9+(j-8)*2)+maxi(0,j-87)/2
+		var opening:=0 if j<33 else (maxi(19,half-10) if j<45 else half-6)
+		if j>77:
+			opening=maxi(9,opening-(j-77)/2)
+		for i in range(-w,w+1):
+			if absi(i)<opening: continue
+			var edge:=w-absi(i)
+			var c:=cloth.darkened(0.19 if i>0 else 0.0)
+			if edge==0 or absi(i)==opening: c=Color("302829")
+			elif absi(i)==opening+2 or edge==5: c=cloth.lightened(0.24)
+			elif edge<5 or j<12: c=cloth.darkened(0.39)
+			p.px(x+i,j,c)

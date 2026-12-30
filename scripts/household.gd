@@ -126,6 +126,10 @@ func fit(owner: Person, pos: String, q: Person) -> Dictionary:
 	for t in d.bad:
 		if q.has_trait(t):
 			parts.append([Traits.get_trait(t).name, -int(d.bad[t])])
+	var speech := w.hall.speech.fit(owner, pos, q) if w.hall != null else 0
+	if speech != 0:
+		var lang: String = Cultures.LANGUAGES[w.hall.speech.current(owner)]
+		parts.append([("通晓" if speech > 0 else "尚不会") + lang, speech])
 	if w.is_landed(q):
 		parts.append(["是封臣, 没空常来", VASSAL])
 	if pos != "seneschal" and level(owner, "seneschal") > 0:

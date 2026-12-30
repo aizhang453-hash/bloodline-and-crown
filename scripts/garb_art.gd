@@ -112,6 +112,8 @@ class Garment:
 					_flower(60+s*36,132,trim)
 		elif not rich and garb==2:
 			_round(3,4,main.lightened(0.15))
+		if not young:
+			_local_finish()
 
 	## 底衣保留颈部，儿童肩宽收窄。背光一边加深，袖缝与衣褶随姿态偏移。
 	func _base() -> void:
@@ -511,6 +513,9 @@ class Garment:
 					_band(70,110,89,116,2,main.darkened(0.3))
 					_clasp(77,112,1)
 			"yamato":
+				if not rich:
+					_cross(1,15,coat.lightened(0.19))
+					return
 				if female:
 					var layers := 2 if year<950 or not rich else 3
 					for i in range(layers):
@@ -525,6 +530,9 @@ class Garment:
 				_band(70,110,70,135,width,coat,true)
 				_tie(71,118,trim)
 			"dali":
+				if not rich:
+					_cross(1,17,Color("395372"))
+					return
 				_cloak(-1,7)
 				_cloak(1,7)
 				_round(11,width,IVORY.darkened(0.2))
@@ -533,6 +541,9 @@ class Garment:
 				_clasp(60,131,4 if rich else 2)
 			"khmer":
 				_band(29,109,80,139,10+garb,coat,true)
+				if not rich:
+					_tie(47,119,IVORY.darkened(0.22))
+					return
 				_round(6,width,trim.darkened(0.23))
 				_chain(22,120,trim)
 				if rich:
@@ -549,3 +560,101 @@ class Garment:
 				_flower(60+dx*21,130,trim)
 		if garb == 2 and royal and folk != "khmer":
 			_band(48,134,72,134,4,coat,true)
+
+
+	## 贴近领口和肩头的小件在最后落笔，避免被外披盖住。
+	func _local_finish() -> void:
+		if folk in ["gaelic","pictish","norse_gael"] and year<1100:
+			if folk=="pictish" and rich:
+				_terminals(69,120)
+			elif folk=="norse_gael" and not female:
+				_ring_pin(60+(-16 if phase%2 else 16),116)
+			elif not rich and folk=="gaelic":
+				_ring_pin(60+(-16 if (phase%2==1)!=female else 16),116)
+		if not rich and not female and folk in ["norse","norse_gael","anglo_saxon","welsh","cumbric","cornish","pictish","danelaw","gaelic"] and year>=1350:
+			_hood()
+		if folk=="dali":
+			_indigo()
+		if folk=="tabari" and not rich:
+			# 两片斜门襟，领口折回露出麻布里子。
+			_band(44,106,57,119,6,IVORY.darkened(0.14))
+			_band(75,105,45,137,6,coat,true)
+			_tie(48,132,trim)
+		if folk in ["kimek_folk","yenisei","shiwei_folk","qarluq","oghuz"] and not rich:
+			var s:= -1 if folk in ["qarluq","yenisei"] else 1
+			for j in range(3):
+				var x:=60+s*(5+j*6)
+				var y:=115+j*8
+				_band(x-5,y+1,x+6,y,2,Color("6c442b"))
+				_clasp(x+4*s,y,1)
+		if folk in ["persian","qarluq","shiwei_folk","oghuz","kimek_folk","yenisei","tabari"] and rich and year>=1300:
+			_brocade()
+		if folk=="sillan" and not rich:
+			_band(45,104,73,133,3,IVORY.darkened(0.07))
+			_tie(74,130,coat)
+		if folk=="bohai" and not rich:
+			_round(8,3,coat.darkened(0.18))
+			_band(74,109,87,137,4,coat)
+		if folk=="han" and female and year>=1050 and year<1279:
+			for s:int in [-1,1]:
+				_band(60+s*15,104,60+s*10,139,6,coat,rich)
+
+
+	func _terminals(x:int,y:int) -> void:
+		var gilt:=Color("ceb378")
+		_clasp(x,y,8,true)
+		for s:int in [-1,1]:
+			for j in 7:
+				var at:=x+s*5
+				_band(at-j/2,y+4+j,at+j/2,y+4+j,1,gilt)
+			_flower(x+s*5,y+9,IVORY)
+		_band(x+6,y-7,x-1,y+12,2,gilt)
+
+
+	func _ring_pin(x:int,y:int) -> void:
+		_band(x-4,y,x+6,y+16,3,coat)
+		_band(x,y,x+6,y+16,2,Color("ce975e"))
+		for i in range(-5,6):
+			for j in range(-5,6):
+				var d:=i*i+j*j
+				if d<26:
+					_dot(x+i,y+j,coat if d<10 else (INK if d>20 else Color("c08652").lightened(0.24 if j<0 else 0.0)))
+
+
+	func _hood() -> void:
+		for x in range(10,111):
+			var a:=absi(60-x)
+			var depth:=19+mini(7,a/3)-maxi(0,a-19)/2
+			for j in range(-3,depth):
+				var shade:=coat.lightened(0.09) if x<56 else coat.darkened(0.12)
+				var fold:=posmod(2*a-j,19)
+				if fold<4: shade=shade.darkened(0.21)
+				if j==depth-1 or j==-3: shade=INK
+				if j==depth-2: shade=trim
+				_dot(x,104+j,shade)
+
+
+	func _indigo() -> void:
+		for s:int in [-1,1]:
+			var ink:=Color("364d74") if s<0 else Color("2e405f")
+			_band(60+s*19,105,60+s*36,139,10,ink,true)
+			for i in 4:
+				var x:=60+s*(21+4*i)
+				var y:=111+i*8
+				for d:int in [-1,1]:
+					_dot(x+d,y,IVORY)
+					_dot(x,y+d,IVORY)
+					_dot(x+2*d,y+2,IVORY.darkened(0.22))
+					_dot(x+2*d,y-2,IVORY.darkened(0.22))
+
+
+	func _brocade() -> void:
+		for s:int in [-1,1]:
+			for j in 3:
+				var x:=60+s*(24+9*(j%2))
+				var y:=116+j*10
+				for i in range(-5,6):
+					for k in range(-5,6):
+						var d:=k*k+i*i
+						if d<32 and (d>=21 or d<9 and (absi(i)==absi(k) or i==0)):
+							_dot(x+i,y+k,trim.lightened(0.2) if royal else trim.darkened(0.13))

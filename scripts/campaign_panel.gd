@@ -7,14 +7,15 @@ const ServicePanel := preload("res://scripts/service_panel.gd")
 const BOOKS := {
 	"lore":["地方志",["风俗","技艺","信仰","兵种","建筑","人物","年表"],"查阅本地风俗和历代人物，研究技艺，招募兵士","book"],
 	"east":["波斯风云",["局势","施政","使者","纪事"],"衡量各地归属，修渠治学，派遣长途使者","banner"],
+	"health":["疫病与疾病",["疫区","家人","照护","行程","纪事","防疫","病录"],"查看疫情、家人和行程，安排医师或闭门暂避","herbs"],
 	"memory":["亡者传奇",["传记","葬礼","疫年","藏书"],"委托写传、送别家人，赈济疫区","book"],
 	"service":["权力之路",["营地","委托","行省","家业","进修","荐官"],"经营庄园、安排进修、参与荐官，或扎营求职","throne"],
 	"tour":["漫游贵族",["见闻","远行","游记"],"登高望远，沿途访人问事，编写游记","book"],
 	"steppe":["草原可汗",["牧帐","转场","会盟","汗庭"],"随季节转场，储草越冬，争取各部拥戴","banner"],
 	"crown":["加冕",["大典","见证","誓约","赴礼"],"请封臣见证加冕，三年后检验誓言","crown"],
 	"orient":["天下",["天命","科举","朝政","诸家","贡使","门生"],"察看中原天命、开科取士、经营庙城与诸家","quill"],
-	"synod":["教会与宗教大会",["教座","大会","分歧","选举"],"管理教产、召开宗教大会、调解东西教会争端","cross"],
-	"merchant":["商人共和国",["商号","商路","议会","账本"],"建分号，调运各地货物，以家族身份竞选执政官","coins"]
+	"synod":["教会与宗教大会",["教座","大会","分歧","选举","会录"],"管理教产、召开宗教大会、调解东西教会争端","cross"],
+	"merchant":["商人共和国",["商号","商路","议会","账本","管事","同行","专营"],"建分号，调运各地货物，以家族身份竞选执政官","coins"]
 }
 var ui: Hud
 var w: World
@@ -34,6 +35,9 @@ func open(book: String,tab:=0,detail:="") -> void:
 
 func _go(ev: Array, cb: Callable) -> Dictionary:
 	var result: Dictionary=cb.call(ev)
+	if win.get("book","") == "health":
+		ui.map.overlay.queue_redraw()
+		ui.refresh_person()
 	ui.refresh_campaign()
 	return result
 
@@ -61,7 +65,22 @@ func rows(p: Person) -> Array:
 	win.labels=list[1]
 	var region: String = w.atlas.sheets[ui.map.sheet].id if key == "lore" else ""
 	var painting := "%s_%s_%d" % [key,region,win.tab] if key == "lore" else key
-	if key == "service" and int(win.tab) in [3,4,5]:
+	if key == "health" or (key == "memory" and win.tab == 2):
+		var scene := "road" if key == "memory" or int(win.tab) in [0,3] else ("room" if win.tab == 1 else "desk")
+		if key == "health" and int(win.tab)==5:
+			var county: String = win.get("detail","")
+			if not w.by_id.has(county):
+				county = w.activities.home(h)
+			scene = "shelter_" + (w.memory.plagues.sheet(w.by_id[county]) if w.by_id.has(county) else "west")
+		painting = "health_" + scene
+		if not cache.has(painting):
+			cache[painting] = preload("res://scripts/epidemic_art.gd").new().make(scene)
+	elif key == "synod" and (int(win.tab) in [1,4] or str(win.get("detail","")).ends_with(":ledger")):
+		var scene := "meeting" if win.tab == 1 else ("records" if win.tab == 4 else "ledger")
+		painting = "synod_" + scene
+		if not cache.has(painting):
+			cache[painting] = preload("res://scripts/synod_art.gd").new().make(scene)
+	elif key == "service" and int(win.tab) in [3,4,5]:
 		var scene := HouseArt.setting(w,h,win)
 		painting = "service_"+str(scene)
 		if not cache.has(painting):
@@ -73,9 +92,10 @@ func rows(p: Person) -> Array:
 	match key:
 		"lore":return preload("res://scripts/regional_book.gd").new().rows(self)
 		"east":return east()
+		"health":return preload("res://scripts/epidemic_panel.gd").new(self).rows()
 		"memory":return memories()
 		"service":return offices()
-		"merchant":return company()
+		"merchant":return preload("res://scripts/merchant_panel.gd").new(self).rows()
 		"synod":return convocation()
 		"orient":return under_heaven()
 		"crown":return coronation()
@@ -307,13 +327,7 @@ func memories() -> Array:
 		1:
 			return _funerals()
 		2:
-			win.summary="疫区    %d 郡    未赈济的地方可能波及邻郡"%s.sick.size()
-			for id in s.sick:
-				var c:Dictionary=w.by_id[id]
-				var why:String="已赈济" if s.aid.has(id) else ("不在治下" if c.lord!=h.id and c.holder!=h.realm else ("需要 7 金币" if h.gold<7 else ""))
-				rows.append(task("赈济"+c.name,"wheat","7 金币    民心 +10，繁荣 +2，缩短灾期",why,m.relief.bind(h,id)))
-			if rows.is_empty():
-				rows.append(note("各地平安","wheat","若有郡县遭灾，可在这里开仓赈济"))
+			return preload("res://scripts/epidemic_panel.gd").new(self)._areas("")
 		3:
 			win.summary="藏书    "+w.house_name(h.house)
 			var library:Array=s.books.get(h.house,[])
@@ -524,6 +538,7 @@ func coronation() -> Array:
 			if h.realm=="":
 				r.append(link("查看请帖","book","只有独立统治者可以举行大典。封臣可受邀赴礼","crown",3))
 			elif not d.is_empty():
+				r.append(link("查看见证人的答复","banner","公开支持另加 10 威望，拒绝或未谈拢减 5 威望","crown",1))
 				r.append(link("查看誓约","crown",g.OATHS[d.kind][1],"crown",2))
 				r.append(note(w.by_id[d.place].name,"banner","%s    %d 位见证人"%["盛典" if d.grand else "简仪",d.get("count",d.attend.size())]))
 			else:
@@ -535,9 +550,11 @@ func coronation() -> Array:
 						var price:=35 if big else 12
 						r.append(task(o[0]+("    盛典" if big else "    简仪"),"crown","%d 金币，威望 +%d    "%[price,80 if big else 35]+o[1],why if why!="" else ("金币不足" if h.gold<price else ""),g.start.bind(h,oath,big),true))
 		1:
+			if not d.is_empty():
+				return preload("res://scripts/accord_crown_panel.gd").host(self,d)
 			for p:Person in g.guests(h):
 				var posted:bool=invited.has(p.id)
-				var row:=task(("收回请帖    " if posted else "邀请    ")+p.name,"banner",w.title_of(p)+"    好感 %d，好感低于 -20 可能缺席"%p.opinion_of(h).total,"典礼已经安排" if not d.is_empty() else "",g.invite.bind(h,p))
+				var row:=task(("收回请帖    " if posted else "邀请    ")+p.name,"banner",w.title_of(p)+"    好感 %+d，可能提出条件"%p.opinion_of(h).total,"典礼已经安排" if not d.is_empty() else "",g.invite.bind(h,p))
 				row.person=p
 				r.append(row)
 			if r.is_empty():
@@ -550,13 +567,7 @@ func coronation() -> Array:
 			for o in g.OATHS.values():
 				r.append(note(o[0],"quill",o[1]))
 		3:
-			for id in g.s.rites:
-				var x:Dictionary=g.s.rites[id]
-				if x.state!="prepare" or not x.attend.has(h.id) or g.s.guests.has(id+"|"+h.id):
-					continue
-				r.append(note(w.people[id].name+"的请帖","book",GameDate.text(int(x.day))+"    "+w.by_id[x.place].name))
-				r.append(task("承诺出席","banner","和平、在家且未被囚时出席，威望 +10，相互好感 +15","",g.decide.bind(h,w.people[id],0)))
-				r.append(task("谢绝邀请","quill","不参加典礼","",g.decide.bind(h,w.people[id],1)))
+			r.append_array(preload("res://scripts/accord_crown_panel.gd").guest(self))
 			for x in g.s.records:
 				r.append(note("礼典记录","book",x))
 			if r.is_empty():
@@ -630,45 +641,11 @@ func under_heaven() -> Array:
 func convocation() -> Array:
 	var g:=w.synod
 	var s:=g.s
-	var a:Dictionary=s.council
 	var r:=[]
 	var key:=g.seat(h)
-	var christian:=h.faith()=="christian"
 	match int(win.tab):
-		0:
-			win.summary=(g.SEES.get(key,"各地教座") as String)+"    教产 %d    每年收入 12"%int(s.funds)
-			if s.sees.is_empty():
-				r.append(note("教会开局","cross","新局可直接选主教或教皇。基督徒君主也可提请宗教大会"))
-			for id in s.sees:
-				var q:Person=w.people[s.sees[id]]
-				var row:=note(g.SEES[id],"cross",q.name+"    "+Rites.rite_name(q.own_rite()))
-				row.person=q
-				r.append(row)
-			if key!="":
-				r.append(note("教座事务","book","罗马与东方教座在图外，旅途从坎特伯雷出发"))
-				for id in Church.PLACES:
-					var at:String=Church.PLACES[id].county
-					if w.by_id.has(at) and Rites.faith_of(w.by_id[at].rite)=="christian":
-						r.append(task("济助"+w.by_id[at].name,"wheat","8 教产，民心 +15，繁荣 +2，虔诚 +20","本年办过了" if s.outreach.get(at,0)>w.today else "",g.outreach.bind(h,at)))
-		1:
-			win.summary="各席过半赞成方可通过    每两年可召开一次"
-			if a.is_empty():
-				for id in g.ISSUES:
-					var why:String="须为基督徒" if not christian else (GameDate.text(int(s.next))+"可召开" if s.next>w.today else ("教会仍共融" if id=="union" and s.schism=="" else ""))
-					r.append(task(g.ISSUES[id][0],"cross","35 虔诚，九十天后表决    "+g.ISSUES[id][1],why,g.hold.bind(h,id),true))
-			else:
-				win.summary=g.ISSUES[a.topic][0]+"    "+GameDate.text(int(a.due))+"表决"
-				if a.ids.has(h.id) and not a.votes.has(h.id):
-					for yes in [true,false]:
-						r.append(task("支持议案" if yes else "反对议案","quill","投票后无法改意","",g.vote.bind(h,yes)))
-				for id in a.ids:
-					if not w.living.has(id):
-						continue
-					var p:Person=w.living[id]
-					var why:String="已经表决" if a.votes.has(id) else ("本人" if p==h else "")
-					var row:=task(p.name+"    "+("支持" if g.willing(p,a) else "反对"),"banner",w.title_of(p)+"    花 15 虔诚争取支持",why,g.intervene.bind(h,p))
-					row.person=p
-					r.append(row)
+		0, 1, 4:
+			return preload("res://scripts/synod_panel.gd").new(self).rows()
 		2:
 			win.summary="东西分歧 %d / 100    "%int(s.tension)+("共融中" if s.schism=="" else "已分裂")
 			r.append(note("东西教会","book","分歧达 85 会分裂，东方教座另立教派，地方可自行选择"))
@@ -687,69 +664,17 @@ func convocation() -> Array:
 				if not w.living.has(id):
 					continue
 				var p:Person=w.living[id]
-				var row:=task("支持"+p.name,"quill","评议 %d    花 25 虔诚，评议 +15"%g.score(p),"已经表态" if s.patron.has(h.id) else "",g.support.bind(h,p))
+				var backers := []
+				for voter in s.patron:
+					if s.patron[voter] == p.id and w.living.has(voter):
+						backers.append(w.people[voter].name)
+				var why := "已经表态" if s.patron.has(h.id) else ("需要 25 虔诚" if h.piety < 25 else "")
+				if h.faith() != "christian" or p.faith() != "christian" or p.prisoner_of != "" or h.prisoner_of != "":
+					why = "暂不符合资格"
+				var row:=task("支持"+p.name,"quill","评议 %d    已有 %d 人支持    花 25 虔诚，评议 +15"%[g.score(p),backers.size()],why,g.support.bind(h,p),true)
+				row.tip = "学识 %d，外交 %d" % [p.skill("learning", w.today) * 2,p.skill("diplomacy", w.today)] + ("。支持者有" + "、".join(backers) if not backers.is_empty() else "")
 				row.person=p
 				r.append(row)
 			if r.is_empty():
-				r.append(note("候选席位","book","教会开局或首次召开宗教大会后公布人选"))
-	return r
-
-
-func company() -> Array:
-	var g:=w.merchants
-	var f:=g.shop(h)
-	var r:=[]
-	if f.is_empty():
-		win.summary="家族商号    每家可开一号"
-		var why:String="同族已有商号" if g.s.companies.has(h.house) else ("神职人员不能开设商号" if h.clergy else ("需要 15 金币" if h.gold<15 else ""))
-		r.append(task("开设商号","coins","15 金币，在落脚处经营商号。新局也可直接选择当商人",why,g.establish.bind(h),true))
-		return r
-	var d:Dictionary=g.s.cities[f.home]
-	win.summary="%s    仓库 %d 级    在途 %d / %d    交割 %d 笔    净收 %+d"%[w.by_id[f.home].name,f.lv,f.active,f.lv,f.trade,f.net]
-	match int(win.tab):
-		0:
-			r.append(link("挑选商路","coins","按每日预计净收排列，可比较每个市场的十二种货物","merchant",1))
-			r.append(task("扩建仓库","tower","20 金币，增加一队与每队载货量。至多三级","已满级" if f.lv>=3 else ("金币不足" if h.gold<20 else ""),g.expand.bind(h,f.home)))
-			r.append(link(d.name,"banner","执政    "+d.chief+"    "+GameDate.text(int(d.term))+"改选","merchant",2))
-			for x in g.s.shipments:
-				if x.house==h.house:
-					r.append(note("运往"+w.by_id[x.at].name,Trade.GOODS[x.key].icon,GameDate.text(int(x.due))+"    "+Trade.GOODS[x.key].name+"    交割收 %d 金币"%x.sales))
-			for at in f.posts:
-				r.append(note(w.by_id[at].name+"分号","tower","到此少付 1 运费，额外收入 2 金币"))
-		1:
-			var at:String=win.detail
-			if at=="":
-				for x in g.offers(h):
-					var label:String=w.by_id[x.at].name+"    "+Trade.GOODS[x.key].name
-					r.append(link(label,Trade.GOODS[x.key].icon,"%d 天    成本 %d    净收 %+d 金币    查看全部货物"%[x.days,x.cost,x.profit],"merchant",1,x.at))
-			else:
-				win.summary=w.by_id[f.home].name+"    至    "+w.by_id[at].name+"    遇占领退还货款，损失运费"
-				r.append(link("返回各地市场","book","报价按当地供需计算，签约后不随市价浮动","merchant",1))
-				var why:String="已建成" if f.posts.has(at) else ("先完成一笔生意" if f.trade<1 else ("金币不足" if h.gold<12 else ""))
-				r.append(task("设立分号","tower","12 金币，在此少付运费，多收 2 金币",why,g.expand.bind(h,at)))
-				var options:=[]
-				for key in Trade.GOODS:
-					var x:=g.offer(h,at,key)
-					if not x.is_empty():
-						options.append(x)
-				options.sort_custom(func(a:Dictionary,b:Dictionary)->bool:return a.profit>b.profit)
-				for x in options:
-					var blocked:String="商队全在途中" if f.active>=f.lv else ("金币不足" if h.gold<x.cost else "")
-					r.append(task("发运"+Trade.GOODS[x.key].name+"    净收 %+d"%x.profit,Trade.GOODS[x.key].icon,"%d 天    成本 %d（含运费 %d）    交割收 %d 金币"%[x.days,x.cost,x.freight,x.sales],blocked,g.ship.bind(h,at,x.key),true))
-				if options.is_empty():
-					r.append(note("商路暂停","banner","出发地或目的地遭占领"))
-		2:
-			var votes:=g.board(h)
-			win.summary=d.name+"    公库 %d 金币    商誉 %d / 45"%[d.coffers,f.standing]
-			r.append(note("执政    "+d.chief,"banner",GameDate.text(int(d.term))+"改选。每届三年，落选仍保留商号"))
-			r.append(task("参选执政官","quill","5 金币，交割、分号、外交与仓库等级影响选票","已参选" if f.election else "",g.campaign.bind(h)))
-			r.append(note("九席议会    预计票数","book","本家 %d    港商会 %d    行栈会 %d    单独领先当选"%votes))
-			for id in g.WORKS:
-				var why:String="须当选" if not f.office else ("已建成" if d.works.has(id) else ("公库不足" if d.coffers<15 else ""))
-				r.append(task(g.WORKS[id][0],"tower","15 公库金币，"+g.WORKS[id][1],why,g.works.bind(h,id)))
-		3:
-			for line in f.log:
-				r.append(note("商号记录","book",line))
-			if r.is_empty():
-				r.append(note("账本未开","quill","完成第一笔交割后，这里会记下净收"))
+				r.append(note("候选席位","book","联络教座或召开宗教大会后公布人选"))
 	return r

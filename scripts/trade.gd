@@ -1,8 +1,8 @@
 class_name Trade
 extends RefCounted
 ## 市场、货物、调货和路 (第 15 块第二版 v1.9, 用户 2026-12-26 说「都按推荐」)。
-## 照三代 1.21 (官方百科 Market): 每个公国一个市场, 市场里的货大家共用, 多了便宜缺了贵; 国王能连自己的市场调货; 路走得多了自己升级。
-## 三代 37 种货, 我们做十二种 (铅是照史料加的); 商号的实际报价与运费由 merchants.gd 读取本地市场计算。
+## 公国市场、境内调拨与道路参考三代。供需直接改变价格、商队逐日交割为本作设计。
+## 十二种货物。货物先满足地方与境内调拨，再由商号争取剩下的货源与订单。
 ## 不铸钱的地方卖货的钱打七折 (用户选的「按史料」): 867 年只有英格兰的王国铸钱; 爱尔兰约 997 年、威尔士约 946 年、苏格兰 1136 年以后才有。
 ## 每月 compute 算一遍: 每块地出什么、用什么、卖了多少, 记在 county.trade 里 (要存档: 收入要用); 市场的数记在 markets 里 (现算的)。
 
@@ -45,7 +45,7 @@ const USES := {"loom": {"wool": 4.0}, "smith": {"iron": 1.0, "wood": 1.0}, "kiln
 const PER_LEVEL := {"salt": 0.4, "cloth": 0.4, "leather": 0.4, "wood": 0.8, "honey": 0.3}   # 聚落每级每月用多少
 
 const SCALE := 0.42                  # 卖货的钱再乘这么多 (调平衡用: 平均每块地还是 1 金币左右)
-const CHEAP := 0.6                   # 价钱最低、最高是平常的几成 (照三代: 看多了缺了)
+const CHEAP := 0.6                   # 价钱最低、最高是平常的几成 (按本作供需计价)
 const DEAR := 1.8
 const MARKET_PROSPER := 0.005        # 照三代: 市场平均繁荣每点, 卖价 +0.5%
 const SUPPLIED := [0.8, 1.2]         # 区和楼的钱: 用料一点没有 ×0.8, 齐了 ×1.2
@@ -72,6 +72,7 @@ var tolls := {}                      # 公国 -> 市场税 (%)
 var links: Array = []                # 调货: [{realm, a, b, moved}]
 var roads := {}                      # "甲|乙" -> {lv, months}
 var markets := {}                    # 公国 -> {goods: {货: {make, use, price}}, prosper, value, owner} (现算的)
+var freight := {}  # 当月已提货、交货和退货。跨月仍在途的货单独记在商号。
 var _adj := {}                       # 公国 -> 挨着的公国
 var _output := {}                    # 每郡一条，楼宇或生产修正变化时替换
 var _routes := {}                    # 只保留上一月仍有货运的公国对
@@ -270,11 +271,17 @@ func _production(c: Dictionary) -> Dictionary:
 	return result
 
 
+# 当月领地明细，与市场一起重建，不写入存档。
+var sell := {}
+var short := {}
+var need := {}
+
+
 func compute() -> void:
 	markets = {}
-	var sell := {}    # 领地 -> {货: 卖几份}
-	var short := {}   # 领地 -> 缺几份吃的
-	var need := {}    # 领地 -> 用什么
+	sell = {}
+	short = {}
+	need = {}
 	for d in w.duchies:
 		var m := {"goods": {}, "prosper": 0.0, "value": 0.0, "short": 0.0}
 		for g in GOODS:
@@ -310,23 +317,38 @@ func compute() -> void:
 		m.road = road_at(_lands[d][0])
 		markets[d] = m
 	_move_goods()
-	# 吃的: 缺粮的地跟市场里别的地买
-	for d in w.duchies:
-		var m: Dictionary = markets[d]
-		var food := 0.0
-		for g in FOOD:
-			food += m.goods[g].make
-		var fill := clampf(food / m.short, 0.0, 1.0) if m.short > 0.0 else 1.0
-		for g in FOOD:
-			if food > 0.0:
-				m.goods[g].use += m.short * m.goods[g].make / food
-		m.fill = fill
-		for g in GOODS:
-			var item: Dictionary = m.goods[g]
-			item.price = rate(item.make, item.use)
-			m.value += (item.make + item.use) * GOODS[g].price * item.price * SCALE
-	for c in w.counties:
-		var m: Dictionary = markets[c.duchy]
+	# 保存调货后的供求。商号收发时只重算相关市场，重开面板不重复结算。
+	for d in markets:
+		for item in markets[d].goods.values():
+			item.base_make = item.make
+			item.base_use = item.use
+		_settle(d)
+
+
+func _settle(d: String, refresh := false) -> void:
+	var m: Dictionary = markets[d]
+	var ledger: Dictionary = freight.get(d,{})
+	m.value = 0.0
+	for key in m.goods:
+		var item: Dictionary = m.goods[key]
+		item.use = item.base_use
+		item.make = item.base_make
+		if ledger.has(key):
+			var flow: Dictionary = ledger[key]
+			item.make = maxf(0.0, item.make - flow.sent) + flow.incoming + flow.returned
+	var food := 0.0
+	for g in FOOD:
+		food += m.goods[g].make
+	var fill := clampf(food / m.short, 0.0, 1.0) if m.short > 0.0 else 1.0
+	for g in FOOD:
+		if food > 0.0:
+			m.goods[g].use += m.short * m.goods[g].make / food
+	m.fill = fill
+	for g in GOODS:
+		var item: Dictionary = m.goods[g]
+		item.price = rate(item.make, item.use)
+		m.value += (item.make + item.use) * GOODS[g].price * item.price * SCALE
+	for c in _lands[d]:
 		var t := {"sales": 0.0, "toll": 0.0, "food": short[c.id] * FOOD_UNIT * m.fill, "supplied": 1.0, "road": m.road}
 		var coin := 1.0 if m.coin else NO_COIN
 		if c.coastal and w.cultures.has_tradition(c.folk, "merchants"):
@@ -347,9 +369,18 @@ func compute() -> void:
 		if want > 0.0:
 			t.supplied = got / want
 		c.trade = t
-	for d in w.duchies:
-		if hub(d).occupier == "":
-			hub(d).trade.toll = markets[d].value * int(tolls[d]) * 0.01
+	if hub(d).occupier == "":
+		hub(d).trade.toll = m.value * int(tolls[d]) * 0.01
+	if refresh:
+		for c in _lands[d]:
+			w.land.refresh(c)
+
+
+func clear_freight() -> void:
+	var affected := freight.keys()
+	freight.clear()
+	for d in affected:
+		_settle(d,true)
 
 
 ## 连起来的市场: 这边多的补那边缺的 (照三代); 顺路走, 路就有人用
@@ -376,6 +407,33 @@ func _move_goods() -> void:
 					from.goods[g].use += n
 					to.goods[g].make += n
 					l.moved += n
+
+
+## 从本月可用量中提货。退货放回原地，到货在目的地分配。
+func cargo(d: String, key: String, field: String, qty: int) -> void:
+	if not freight.has(d):
+		freight[d] = {}
+	if not freight[d].has(key):
+		freight[d][key] = {"sent":0,"incoming":0,"returned":0}
+	freight[d][key][field] += qty
+	_settle(d,true)
+
+
+func supply(d: String, key: String) -> int:
+	var item: Dictionary = markets[d].goods[key]
+	# 到货留给本地买主，原地退回的部分可再次发运。
+	var incoming := int(freight.get(d,{}).get(key,{}).get("incoming",0))
+	return maxi(0, floori(item.make - item.use - incoming + 0.00001))
+
+
+func orders(d: String, key: String) -> Dictionary:
+	var item: Dictionary = markets[d].goods[key]
+	var flow: Dictionary = freight.get(d,{}).get(key,{})
+	var incoming := int(flow.get("incoming",0))
+	# 除建筑原料缺口外，市集按规模收购少量异地货。送来一份只冲抵一次。
+	var local := maxi(0, ceili(item.use - item.make - int(flow.get("sent",0)) + incoming - 0.00001))
+	var retail := clampi(2 + int(_lands[d].size()/3),2,5)
+	return {"local":local, "retail":retail, "arrived":incoming, "remaining":maxi(0,local+retail-incoming)}
 
 
 # ---- 调货 ----
@@ -549,7 +607,7 @@ func _would_move(a: String, b: String) -> float:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"hubs": hubs, "tolls": tolls, "links": links, "roads": roads}
+	return {"hubs": hubs, "tolls": tolls, "links": links, "roads": roads, "freight":freight}
 
 
 func from_save(d: Dictionary) -> void:
@@ -557,6 +615,7 @@ func from_save(d: Dictionary) -> void:
 		# 读旧档时可能已经增加了离岸聚落，要把这些市场也算进去。
 		compute()
 		return
+	freight = d.get("freight", {})
 	hubs = d.hubs
 	links = d.links
 	for k in d.tolls:

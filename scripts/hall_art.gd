@@ -5,6 +5,7 @@ var rng := RandomNumberGenerator.new()
 const DARK := "211e1d"
 const GOLD := "b39a6d"
 const WOOD := "644936"
+const Ware := preload("res://scripts/period_goods.gd")
 
 
 func interior(w: World, p: Person, cap: Dictionary) -> Texture2D:
@@ -86,7 +87,7 @@ func paint(stone: bool, tribal: bool, rank: int, heritage: String, patron: Strin
 			_arcades(folk,stone)
 		else:
 			_felt(folk,stone)
-		_furnish(folk,rank,display,grandeur,host)
+		_furnish(folk,rank,display,grandeur,host,year)
 		return
 	var hue: String = {"goidelic":"485548", "north_germanic":"404e57", "brythonic":"65513f"}.get(heritage, "663d36")
 	hue = DYES.get(folk,hue)
@@ -638,7 +639,7 @@ func _felt(f:String, stone:bool) -> void:
 		cloth(x,32,44,63,hue)
 
 
-func _furnish(f:String,rank:int,display:Array,grandeur:int,patron:String) -> void:
+func _furnish(f:String,rank:int,display:Array,grandeur:int,patron:String,year:int) -> void:
 	var hue:String = DYES[f]
 	var seat:String = DYES.get(patron, hue)
 	_paving(hue,f in WEST or f=="khmer",f!="yamato")
@@ -673,7 +674,10 @@ func _furnish(f:String,rank:int,display:Array,grandeur:int,patron:String) -> voi
 		block(x-24,115,48,2,"94714c")
 		for s:int in [-1,1]:
 			block(x+s*19-2,121,6,13,"302521")
-		if x==352 and "book" in display and f in ["han","yamato","sillan"]:
+		var ware := Ware.piece(f,year)
+		if x==38 and ware!="":
+			Ware.put(self,x,114,ware)
+		elif x==352 and "book" in display and f in ["han","yamato","sillan"]:
 			for j in 2:
 				var l:=x-13+j*4
 				var t:=109-j*6

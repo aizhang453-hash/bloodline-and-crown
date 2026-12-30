@@ -76,6 +76,8 @@ const GAME := {"hare": ["野兔和野鸡", 3, 0.0, 0.0], "deer": ["一头大鹿"
 const FEATS := {"walk": "walker", "hunt": "hunter", "feast": "reveler", "pilgrim": "pilgrim"}
 const FEAT_STEPS := [2, 5, 9]
 
+const TravelRoutes := preload("res://scripts/travel_routes.gd")
+var routes: TravelRoutes
 var roam: Roaming
 var w: World
 var rng := RandomNumberGenerator.new()
@@ -88,6 +90,7 @@ var fair_year := 0               # 塔尔蒂大会上回哪年办成的
 func _init(p_world: World) -> void:
 	w = p_world
 	roam = Roaming.new(w)
+	routes = TravelRoutes.new(w)
 
 
 # ---- 看一看 ----
@@ -185,6 +188,8 @@ func fair_host() -> Person:
 func free_problem(p: Person, kind := "") -> String:
 	if not p.alive:
 		return "已经去世了"
+	if w.memory != null and w.memory.health.protected_at_home(p):
+		return "正在闭门暂避，可在疫病页提前结束"
 	if kind == "peers":
 		if not Roaming.peer(p, w.today):
 			return "要满 4 岁, 还没满 14 岁"
@@ -404,7 +409,7 @@ func pick_guests(p: Person, kind: String, place: String, style: int) -> Array:
 
 
 ## 办一个: site 是圣地 (朝圣), 不然 place 是领地
-func host(p: Person, kind: String, place: String, style: int, kit: Array, guests: Array, day: int, events: Array) -> Dictionary:
+func host(p: Person, kind: String, place: String, style: int, kit: Array, guests: Array, day: int, events: Array, plan := {}, expected := {}) -> Dictionary:
 	if kind in GrandGatherings.KINDS:
 		return GrandGatherings.fail("请从盛会中筹备")
 	var site := place if kind == "pilgrim" else ""
@@ -418,20 +423,28 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 	if kind == "peers" and not guests.any(func(id: String) -> bool:
 			return w.people.has(id) and guest_problem(p, w.people[id], kind) == "" and willing(p, w.people[id], kind, place).days <= FAR):
 		return {"ok": false, "text": "没有能来的小伙伴"}
-	var gold := cost(p, kind, place, style, kit)
-	if p.gold < gold:
-		return {"ok": false, "text": "钱不够 (有 %d, 要 %d)" % [int(p.gold), gold]}
 	var at: String = place if site == "" else (Church.PLACES[site].county if Church.PLACES[site].county != "" else site)
 	var origin := home(p)
-	if at != "rome" and origin != at and w.warfare.route(origin, at).is_empty():
+	var gold := cost(p, kind, place, style, kit)
+	var trip := {}
+	if not plan.is_empty() or not expected.is_empty():
+		trip = routes.book(p, at, kit, plan)
+		if not trip.ok:
+			return {"ok": false, "text": trip.why}
+		gold += int(trip.fee)
+		if not expected.is_empty() and (expected.total != gold or expected.trip != trip):
+			return {"ok": false, "text": "旅况有变，请重新确认"}
+	elif at != "rome" and origin != at and w.warfare.route(origin, at).is_empty():
 		return {"ok": false, "text": "走不到那里"}
+	if p.gold < gold:
+		return {"ok": false, "text": "钱不够 (有 %d, 要 %d)" % [int(p.gold), gold]}
 	p.gold -= gold
 	p.decision_used["trip:" + site if site != "" else kind] = day
 	var a := {"id": next_id, "kind": kind, "host": p.id, "place": at, "site": site, "style": style, "start": day, "phase": "coming", "begin": 0, "end": 0, "next": 0,
 			"host_here": false, "guests": [], "intent": "relax", "target": "", "game": "", "lines": []}
 	next_id += 1
 	list.append(a)
-	_set_out(p, a, kit)
+	_set_out(p, a, kit, trip)
 	var asked := 0
 	for id in guests:
 		var q: Person = w.people.get(id)
@@ -444,13 +457,13 @@ func host(p: Person, kind: String, place: String, style: int, kit: Array, guests
 			events.append({"type": "act_ask", "act": a.id, "day": day})
 			a.guests.append({"id": q.id, "here": false, "asked": true, "intent": "relax", "target": ""})
 		elif willing(p, q, kind, at).total + rng.randi_range(-10, 10) >= 0:
-			join(q, a)
+			join(q, a, trip if kind == "inspect" and home(q) == origin else {})
 	if kind in ["feast", "blot", "fair"]:
 		w.strain(p, "party")
 	events.append({"type": "act_new", "act": a.id, "host": p.id, "kind": kind, "site": site, "asked": asked, "coming": a.guests.size(), "day": day})
 	if kind == "pilgrim":
 		events.append({"type": "pilgrim", "person": p.id, "to": site, "day": day})
-	var text := "你上路去%s朝圣, 大约 %d 天" % [place_name(a), int(trip_days(p, at))] if kind == "pilgrim" else "请帖发出去了: %d 个人里有 %d 个肯来" % [asked, a.guests.size()]
+	var text := "你上路去%s朝圣, 大约 %d 天" % [place_name(a), remaining(p)] if kind == "pilgrim" else "请帖发出去了: %d 个人里有 %d 个肯来" % [asked, a.guests.size()]
 	if kind in ["inspect", "sights"]:
 		text = "去%s%s" % [place_name(a), KINDS[kind].name]
 	return {"ok": true, "text": text, "act": a.id}
@@ -464,7 +477,7 @@ func trip_days(p: Person, at: String, kit := []) -> float:
 
 
 ## 去参加 (电脑肯了, 或者玩家点了去)
-func join(q: Person, a: Dictionary) -> void:
+func join(q: Person, a: Dictionary, escort := {}) -> void:
 	if a.kind in ["peers", "inspect"] and (not Roaming.peer(q, w.today) or not q.alive or q.prisoner_of != "" or q.hostage_of != "" or not q.journey.is_empty()):
 		return
 	var g := _guest(a, q.id)
@@ -473,7 +486,10 @@ func join(q: Person, a: Dictionary) -> void:
 		a.guests.append(g)
 	g.asked = false
 	_ai_intent(q, g, a)
-	_set_out(q, a, [])
+	_set_out(q, a, [], escort)
+	if not escort.is_empty():
+		q.journey.escort = a.host
+		q.journey.escort_kit = w.people[a.host].journey.kit.duplicate()
 
 
 func decline(q: Person, a: Dictionary, day: int) -> void:
@@ -556,11 +572,13 @@ func _path(from: String, to: String) -> Array:
 	return w.warfare.route(from, to).map(func(e: Array) -> Array: return [e[0], float(e[1]), e[2]])
 
 
-func _set_out(p: Person, a: Dictionary, kit: Array) -> void:
+func _set_out(p: Person, a: Dictionary, kit: Array, trip := {}) -> void:
 	var from: String = a.origin if a.kind == "study" else home(p)
 	if from == "" and a.kind == "wedding":
 		from = home(w.people[a.host])
-	p.journey = {"act": a.id, "away": from != a.place, "to": a.site if a.site != "" else a.place, "path": _path(from, a.place), "leg": 0.0, "at": from, "back": false, "kit": kit.duplicate(), "kind": a.kind}
+	p.journey = {"act": a.id, "away": from != a.place, "to": a.site if a.site != "" else a.place, "path": _path(from, a.place) if trip.is_empty() else trip.out.path.duplicate(true), "leg": 0.0, "at": from, "back": false, "kit": kit.duplicate(), "kind": a.kind}
+	if not trip.is_empty() and not trip.back.path.is_empty():
+		p.journey.home_path = trip.back.path.duplicate(true)
 	if a.kind == "study":
 		p.journey.origin = from
 	roads[p.id] = true
@@ -579,7 +597,7 @@ func _arrive(p: Person, a: Dictionary) -> void:
 
 
 ## 往家走 (就在家里的话马上到)
-func go_home(p: Person) -> void:
+func go_home(p: Person, finished := false) -> void:
 	if p.journey.is_empty():
 		return
 	var j := p.journey
@@ -587,8 +605,15 @@ func go_home(p: Person) -> void:
 	if to == "" and j.kind == "study":
 		to = j.origin
 	var from: String = j.at
-	# 走了一半多的那一段先走完, 不然掉头
-	j.path = _path(from, to) if to != "" else []
+	# 正常散场才按计划返程。中途折返或家已搬迁，从当前位置重新找路。
+	var planned: Array = j.get("home_path", [])
+	if finished and not planned.is_empty() and to == planned[-1][0]:
+		j.path = planned
+	else:
+		j.path = _path(from, to) if to != "" else []
+		j.erase("escort")
+		j.erase("escort_kit")
+	j.erase("home_path")
 	j.leg = 0.0
 	j.back = true
 	j.act = -1
@@ -626,7 +651,10 @@ func cancel(a: Dictionary, why: String, day: int, events: Array) -> void:
 
 ## 这一段路多危险
 func danger(p: Person, e: Array) -> float:
-	var kit: Array = p.journey.get("kit", [])
+	return danger_with(p, e, p.journey.get("kit", []))
+
+
+func danger_with(p: Person, e: Array, kit: Array) -> float:
 	var d := 0.0
 	var c: Dictionary = w.by_id.get(e[0], {})
 	if e[2]:
@@ -648,11 +676,27 @@ func danger(p: Person, e: Array) -> float:
 	return maxf(0.0, d - p.mod("road_safe"))
 
 
+func _pace(p: Person) -> float:
+	if not p.journey.has("escort"):
+		return speed(p, p.journey.kit)
+	var leader: Person = w.people.get(p.journey.escort)
+	if leader != null and leader.alive and leader.journey.get("act") == p.journey.act:
+		return speed(leader, leader.journey.kit)
+	# 家长先在同一天到家时，其旅程已清空。
+	if leader != null and leader.alive and p.journey.back and leader.journey.is_empty():
+		return speed(leader, p.journey.get("escort_kit", []))
+	return speed(p, p.journey.kit)
+
+
+func remaining(p: Person) -> int:
+	return TravelRoutes.duration(p.journey.path, _pace(p), p.journey.leg)
+
+
 func _walk(p: Person, day: int, events: Array) -> void:
 	var j := p.journey
 	if j.path.is_empty():
 		return
-	j.leg = float(j.leg) + speed(p, j.kit)
+	j.leg = float(j.leg) + _pace(p)
 	if j.leg < float(j.path[0][1]):
 		return
 	var e: Array = j.path.pop_front()
@@ -875,7 +919,7 @@ func _finish(a: Dictionary, day: int, events: Array) -> void:
 			_intent(q, g, a, day, events, lines)
 	for id in members(a):
 		if w.people[id].journey.get("act", -1) == a.id:
-			go_home(w.people[id])
+			go_home(w.people[id], true)
 	if a.host == w.player or not _guest(a, w.player).is_empty():
 		events.append({"type": "act_end", "kind": a.kind, "host": a.host, "place": place_name(a), "lines": lines, "day": day})
 
@@ -977,8 +1021,13 @@ func _intent(p: Person, g: Dictionary, a: Dictionary, day: int, events: Array, l
 		"murder":
 			var s := w.intrigue.scheme_on(p.id, "murder", t.id)
 			if s.is_empty():
+				if not w.living.has(p.id) or p.prisoner_of != "":
+					return
 				p.add_stress(Intrigue.start_stress(p, "murder"))
-				s = {"id": -1, "kind": "murder", "owner": p.id, "target": t.id, "start": day, "agents": [], "progress": 0.0, "advantages": Schemes.READY, "breaches": 0, "revealed": false}
+				# 活动中临时起意也登记一次，结算后由 execute 移除，沿用对过期命令的检查。
+				s = {"id": w.intrigue.next_id, "kind": "murder", "owner": p.id, "target": t.id, "start": day, "agents": [], "progress": 0.0, "advantages": Schemes.READY, "breaches": 0, "revealed": false}
+				w.intrigue.next_id += 1
+				w.intrigue.schemes[s.id] = s
 			else:
 				s.advantages = maxi(Schemes.READY, int(s.advantages) + 1)
 			var r := w.intrigue.execute(s, day, events)

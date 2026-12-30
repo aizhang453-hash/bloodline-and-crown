@@ -1,19 +1,67 @@
 extends RefCounted
 ## 史料描述、显示条件、绘制分开。年代只筛选可用画样，绝不写入地块或触发历史事件。
+## 每条记录依次为地标、景物、生活侧写与可见的画样。资料和断代另见 docs。
 const NOTES := {
-	"changan": ["大明宫含元殿","主殿下有三层台基。翔鸾阁、栖凤阁分立两翼，廊道与正殿相连。","867 年仍存。886 年起改用地方殿堂。只在都城画这组建筑，檐色与坡道走向据画幅推定。","文化和旅游部、盘锦市住建局"],
-	"heian": ["朱雀大路南端的罗城门","京都市记载，门楼约宽三十五米，高二十一米。980 年毁于暴风，此后未再建。","门楼两侧只画一段墙。980 年起留出道路和沟渠。后来加筑的城防另画。","京都市历史资料馆"],
-	"seorabeol": ["庆州瞻星台","方基上砌二十七层石材，腰部开方窗，顶部石梁交叠。建筑可上溯到七世纪。","西侧圆台按石层逐行绘制，略放大窗洞。周围房屋的位置和色彩是示意。","韩国国家遗产门户、韩国观光公社"],
-	"sanggyeong": ["渤海宫城","遗址中轴上有五座殿基，宫墙用石砌成。正南门中央不开门，只在两侧通行。","都城近景压缩了五殿间距。926 年起改用地方殿堂。屋顶高度和瓦色是推定。","黑龙江省文化和旅游厅"],
-	"taihe": ["洱海西岸的千寻塔","崇圣寺千寻塔塔身方正，十六层密檐。南北两座小塔的平面与层数都不同。","本地建佛寺后借用主塔式样。寺址与太和城分处两地，小塔的年代未定，画面只取主塔。","文化和旅游部、云南省资料"],
-	"harihara": ["巴空寺的五层台基","巴空寺于 881 年奉献。现存塔顶中央祠属于更晚的营造阶段，可追溯到十二世纪。","当地建印度教寺院后，881 年起可见五层台基。为免过早出现，现存式样的中央祠从 1200 年起才画。","吴哥古迹保护与管理局"],
-	"samarra": ["大清真寺的螺旋塔","大清真寺约于 860 年建成。塔与礼拜殿相隔，方台之上，外坡道绕塔身盘旋上升。","远处保留砖塔与带凸堡的院墙。塔身为便于辨认而放大，不占本局的建筑栏位。","阿迦汗建筑档案 Archnet"],
-	"bukhara": ["卡兰宣礼塔","十二世纪的砖塔向上收窄，多道砖纹环绕塔身，顶层开有一圈拱窗。","采用 1129 年作为画面分界。本地建清真寺后才会画这座塔，正面只露出部分拱窗。","阿迦汗建筑档案 Archnet"],
-	"samarkand": ["比比哈努姆清真寺","这组建筑兴建于 1399 至 1405 年间。巨大拱门、穹顶与两侧高塔围绕庭院布置。","1405 年起，本地建有清真寺时才借用这一式样。近景把门廊和远处的穹顶压在同一视线上。","阿迦汗建筑档案 Archnet"],
-	"orkhon": ["两座草原古城","回鹘都城在九世纪中叶已成废墟。十三世纪的哈剌和林另选新址，两地相距约三十公里。","左侧留旧城残墙。1235 年起，已有城防和市集时，远处才另画新城。两城同框是对河谷的缩绘。","德国考古研究院、联合国教科文组织"],
-	"york": ["铜门街的住宅","考古发掘发现早期住宅以立柱和枝条编墙。十世纪六七十年代，有地下室的木屋逐渐取代旧屋。","左前街屋从 960 年起画下沉入口，1050 年起回到地方民居。867 年的房子也据邻近年代推绘。","约维克维京中心"],
-	"london": ["伦敦塔的白塔","白塔的四座角塔中有三座方塔，东北角为圆塔。塔楼原型建于十一世纪后期。","1100 年起，须有三级城墙或边防设施，或有城堡技术和既有工事。画面只露出三座角塔，塔顶和窗距作了简化。","英国历史皇家宫殿管理局"],
+	"changan":["大明宫含元殿","殿前分出三层高台，两翼是翔鸾阁与栖凤阁。沿廊道而行，可以从两阁通往正殿。","从殿前回望，重重屋脊沿着长街向远处铺开。",["hanyuan"]],
+	"heian":["罗城门","朱雀大路通向城南，南端横着一座宽大的门楼。","穿过门洞，开阔的大路直向城中延伸。",["rajo"]],
+	"seorabeol":["瞻星台","方形台基上叠砌二十七层石材。台身上窄下宽，方窗开在半腰。","抬头细看，顶上还有两层交错的石梁。",["cheomseongdae"]],
+	"sanggyeong":["渤海宫城","沿着中轴望去，五座殿堂前后相接，宫墙由石块砌成。","走到正南门前，须从两侧的门洞通行。",["balhae"]],
+	"taihe":["洱海西岸","佛塔平面方正，塔身高而瘦。层层密檐向上收拢。","从檐角往上数，一直能数到第十六层。",["qianxun"]],
+	"harihara":["层台上的寺院","石阶沿着五层台基直上，两旁各有一段宽阔的平台。","登上高处，木屋和水岸尽在脚下。",["terraces","bakong"]],
+	"samarra":["螺旋塔","方台托起高耸的砖塔。坡道从塔外绕行，一圈圈通向顶端。","塔与礼拜殿相隔一段空地，远处的院墙上凸堡相间。",["malwiya"]],
+	"bukhara":["卡兰宣礼塔","砖塔由下而上逐渐收窄，一道道砖纹环绕塔身。","越过街边的低屋，能望见塔顶一圈通风的拱窗。",["kalan"]],
+	"samarkand":["庭院与穹顶","从高耸的拱门望进去，庭院深处露出一座蓝色穹顶。","沿着院墙往两侧走，还能看到高塔。",["bibi"]],
+	"orkhon":["鄂尔浑河谷","旧城的残墙还立在草地上。沿河行走，能辨出从前的城垣。","营帐之间留出了车马穿行的空地。",["ruins","karakorum"]],
+	"york":["铜门街","沿街的宅地窄而深，临街的屋子一座紧挨着一座。","木柱撑着屋顶，枝条交错编成墙面。",["wattle","cellar"]],
+	"london":["白塔","厚重的石墙围成方形主楼，四角各有一座角塔。","其中三座角塔方正，东北角却是一座圆塔。",["white_tower"]],
+	"dumbarton":["双岩之间","两座高低不同的岩峰在水边拔地而起。岩壁陡峭，山脊之间只有一道狭窄的凹口。","沿着凹口往上走，可以望见山脚下的聚落。",["twin_rock"]],
+	"tintagel":["海边的岬角","沿岸的峭壁伸进海里，岩岬与陆地之间隔着一道深沟。","崖下浪花翻涌，崖顶的草却长得密密匝匝。",["headland","tintagel_keep"]],
+	"arfon":["石砌角楼","城墙两端的塔楼折出好几道棱角。颜色深浅不一的石料沿墙砌成横带。","近看一座塔的墙面，窄窗藏在向外突起的棱角之间。",["seiont"]],
+	"glendalough":["谷中的圆塔","高挑的石塔上窄下宽，塔壁开着几道小窗。塔门高出地面一截。","塔里用木板分层，上下要靠梯子。",["round_tower"]],
+	"dublin":["河边的编墙屋","屋里留出一条过道，两侧铺台略高。柱间交错编入枝条，再把墙缝糊紧。","沿着狭长的屋舍往里走，能见到纺线和缝衣用的工具。",["quay_house"]],
+	"baghdad":["圆城的绿穹顶","圆城中央，高大的门廊后面露出绿色穹顶。城墙围成两圈，路从四方的城门通向中心。","从街巷间抬头望去，圆顶上还有一尊小小的骑士像。",["green_dome"]],
+	"siraf":["西拉夫的商宅","沿着岸边的街巷，商宅一重接着一重。高墙内留有院落，楼上开着成排的小窗。","远行归来的商旅从海边上岸，带回各地的货物。",["port_houses"]],
+	"gurgan":["山丘上的砖塔","塔身由砖砌成，一道道凸棱沿塔壁升到尖顶之下。","阳光照过塔身，棱与棱之间的阴影格外分明。",["qabus"]],
+	"suyab":["河谷中的城垣","城内还有一道围墙，墙后能望见覆瓦的屋顶。沿外墙行走，可以看清城内外的高差。","驮马穿过城门，歇脚的商旅在屋前卸货。",["suyab_walls"]],
+	"preah_vihear":["山道上的神庙","山坡上铺着笔直的石道。几重门楼依山而建，每一段石阶都通往更高一层的平台。","登到上层，脚下的来路尽收眼底。",["hill_shrine"]]
 }
+
+
+static func local_note(name: String, county_id: String, d: Dictionary, dwelling: String) -> Array:
+	var item: Array = NOTES.get(county_id,[])
+	if not item.is_empty() and d.motif in item[3]:
+		var last: String = item[2]
+		match d.motif:
+			"tintagel_keep":
+				last = "高处城墙依着岩石修筑，狭道把前后两座院落连在一起。"
+			"karakorum":
+				last = "沿河走远些，又能望见新城。商贩带着货物赶往城里的市集。"
+			"cellar":
+				last = "临街的木屋下还有一层。推开低门，顺着台阶就能走进地下室。"
+			"bakong":
+				last = "沿石阶向上看，中央的祠堂立在最高一层台基上。"
+		return [item[0],item[1],last]
+	if d.motif=="suzaku":
+		return ["朱雀大路","门楼已不在了。宽阔的道路通向城南，两旁仍能看到沟渠。",dwelling]
+	var sights := PackedStringArray()
+	if d.port>0:
+		sights.append("船只沿码头停靠")
+	elif d.coast:
+		sights.append("从岸边可以望见海面")
+	if d.town:
+		sights.append("街上搭着商贩的摊棚")
+	if d.forge:
+		sights.append("作坊的炉烟飘过屋脊")
+	if d.work:
+		sights.append("工匠正在脚手架旁忙碌")
+	if d.fort>0:
+		sights.append("守卫在围墙边巡视")
+	if sights.is_empty():
+		sights.append("小路在住处之间穿行")
+		sights.append("几户人家沿路而居")
+	return [name+"人家","，".join(sights.slice(0,3))+"。",dwelling]
+
+
 const BRICK := Color("be8b60")
 const LIGHT := Color("edc18b")
 const SHADE := Color("855438")
@@ -24,6 +72,24 @@ const BLUE := Color("30516b")
 
 static func choose(id: String, year: int, d: Dictionary) -> String:
 	match id:
+		"dumbarton": return "twin_rock"
+		"tintagel": return "tintagel_keep" if year>=1250 and d.fort>=3 else "headland"
+		"arfon":
+			if year>=1330 and d.fort>=3: return "seiont"
+		"glendalough":
+			if year>=1120 and d.cult=="christian": return "round_tower"
+		"dublin":
+			if year>=917 and year<1170 and d.folk in ["gaelic","norse_gael","norse"]: return "quay_house"
+		"baghdad":
+			if year<941 and d.folk=="arabic": return "green_dome"
+		"siraf":
+			if year<1000 and d.folk in ["persian","arabic"]: return "port_houses"
+		"gurgan":
+			if year>=1006: return "qabus"
+		"suyab":
+			if year<1100 and d.folk=="qarluq": return "suyab_walls"
+		"preah_vihear":
+			if year>=1050 and d.cult=="hindu": return "hill_shrine"
 		"changan":
 			if d.seat and d.folk=="han" and year<886:
 				return "hanyuan"
@@ -66,6 +132,10 @@ static func choose(id: String, year: int, d: Dictionary) -> String:
 
 static func backdrop(p, motif: String) -> bool:
 	match motif:
+		"twin_rock","headland","tintagel_keep","seiont","round_tower","port_houses","qabus","suyab_walls","hill_shrine":
+			_later_sites(p,motif)
+		"green_dome":
+			pass
 		"hanyuan","balhae":
 			pass # 让出中轴和两翼，不重叠画一组通用楼阁。
 		"brick","bibi","kalan","sogd":
@@ -166,6 +236,9 @@ static func backdrop(p, motif: String) -> bool:
 
 
 static func palace(p, motif: String, x: int) -> bool:
+	if motif=="green_dome":
+		_round_city(p,x)
+		return true
 	if p.folk=="khmer" and p.place.seat:
 		# 高床木构，栋下和两侧廊柱留空。
 		for k in range(-21,22,6):
@@ -359,6 +432,18 @@ static func entrance(p, motif: String, x: int) -> bool:
 
 
 static func street_house(p, motif: String, x: int, y: int) -> bool:
+	if motif=="quay_house":
+		p.box(x-11,y-14,22,14,p.TIMBER)
+		for i in 6:
+			for j in 7:
+				p.box(x-10+j*3,y-12+2*i,3,1,p.CLOTH if (i+j)%2 else SHADE)
+		for s:int in [-1,1]:
+			p.box(x+9*s,y-14,2,14,p.DARK)
+		p._eaves(x,y-13,25,12,Color("8b704e"),false)
+		p.box(x-3,y-10,7,10,p.INK)
+		p.box(x-6,y-2,12,2,p.CLOTH)
+		p.box(x-3,y-2,6,2,p.TIMBER)
+		return true
 	if motif!="cellar" and motif!="wattle":
 		return false
 	p.box(x-12,y-12,25,12,p.TIMBER)
@@ -376,3 +461,163 @@ static func street_house(p, motif: String, x: int, y: int) -> bool:
 		for i in 4:
 			p.box(x-5-i,y+i,10+i*2,1,p.DARK if i%2 else p.CLOTH)
 	return true
+
+
+static func _round_city(p,x:int) -> void:
+	# 从城门朝宫殿望去，前后两道弧墙在街区中错开。
+	p._flat(x,57,56,22,false)
+	p.box(x-17,29,34,23,BRICK)
+	p.box(x+10,29,7,23,SHADE)
+	p.oval(x,29,15,14,BLUE)
+	p.oval(x-3,29,12,14,Color("3c7762"))
+	p.oval(x-7,24,4,5,Color("548b70"))
+	p.box(x-18,29,37,3,LIGHT)
+	p.box(x-16,32,33,5,SHADE)
+	for i in range(-14,16,5):
+		p.box(x+i,33,3,4,p.DARK)
+	p.box(x,9,1,6,p.INK)
+	p.box(x-3,10,7,2,p.INK)
+	p.box(x+2,8,2,3,p.INK)
+	p.box(x-1,7,2,4,p.INK)
+	p.line(x-3,7,x+6,5,p.INK)
+	for k in 2:
+		for i in range(-51,52):
+			var y:=42+k*11-i*i/360
+			p.box(x+i,y,1,12,BRICK if k==0 else SHADE)
+			p.dot(x+i,y,LIGHT)
+			if i%5==0: p.box(x+i,y-2,3,2,BRICK)
+	for i in [-42,-26,26,42]:
+		p._flat(x+i,53,13,7,false)
+	p.box(x-11,40,23,20,LIGHT)
+	p.box(x-8,42,17,19,SHADE)
+	p.oval(x,49,5,6,p.INK)
+	p.box(x-5,49,11,13,p.INK)
+	p.box(x-12,39,25,2,BRICK)
+
+
+static func _later_sites(p,motif:String) -> void:
+	match motif:
+		"twin_rock","headland","tintagel_keep":
+			var inland:=motif=="twin_rock"
+			for i in range(8,86):
+				var h:=0
+				if inland:
+					h=maxi(42-(i-34)*(i-34)/16,32-(i-64)*(i-64)/11)
+				else:
+					h=30-absi(i-26)/5 if i<49 else 22-absi(i-70)/4
+					if i>45 and i<60: h-=maxi(0,22-absi(i-53)*3)
+				h=maxi(1,h+i%3)
+				var shade:=Color("646163") if i%13>7 else Color("7d746a")
+				p.box(i,58-h,1,h,shade)
+				p.box(i,58-h,1,3,p.HERB)
+				if i%6==0:
+					p.box(i,61-h,1,h*2/3,p.DARK)
+				if h>9:
+					p.box(i,61-h+i%5,1,2,Color("918b73"))
+					if i%4==0:
+						p.line(i,65-h,i-2,62-h+h/2,p.ROCK)
+					if i%5<2:
+						p.box(i,54-i%5,1,i%5+5,p.LEAVES)
+				p.dot(i,57-h,p.LEAVES)
+			if inland and p.place.fort>0:
+				for i in range(27,43,2):
+					p.box(i,11+i%3,1,9,p.TIMBER)
+				p.box(26,14,17,2,p.DARK)
+			if not inland:
+				p.box(49,55,10,4,p.TEAL)
+				p.line(47,56,58,57,p.SUN)
+			if motif=="tintagel_keep":
+				for x:int in [27,69]:
+					var y:=27 if x<40 else 35
+					p.box(x-13,y-8,27,11,STONE)
+					p.box(x-13,y+1,27,3,p.ROCK)
+					p.box(x+3,y-8,11,11,p.ROCK)
+					p.box(x-8,y-13,13,11,p.ROCK)
+					p._eaves(x-2,y-13,15,4,p.TILE,false)
+					for j in range(-11,12,4):
+						p.box(x+j,y-8,1,5,p.TIMBER)
+						p.box(x+j,y-10,3,2,STONE)
+					p.box(x-4,y-4,4,7,p.DARK)
+		"seiont":
+			p.box(12,33,70,25,STONE)
+			for x:int in [25,54]:
+				var y:=21 if x==25 else 16
+				p.box(x-12,y,25,42,p.ROCK)
+				p.box(x-7,y,15,42,STONE)
+				p.box(x-12,y,5,42,p.CLOTH)
+				for j in range(0,37,8):
+					p.box(x-12,y+j,25,2,p.TIMBER)
+					p.box(x-7,y+j,15,2,SHADE)
+				for j in range(-12,13,5):
+					p.box(x+j,y-3,3,4,STONE)
+				for j in range(6,34,10):
+					p.box(x-1,y+j,2,5,p.DARK)
+			p.box(75,28,8,32,STONE)
+		"round_tower","qabus":
+			var brick:=motif=="qabus"
+			var x:=44
+			var radius:=11 if brick else 7
+			for y in range(19,58):
+				var r:=radius+(y-19)/17
+				p.box(x-r,y,2*r+1,1,SHADE if brick else p.ROCK)
+				p.box(x-r+1,y,r+3,1,BRICK if brick else STONE)
+				if brick:
+					for k in [-2,-1,0,1,2]:
+						var at:int=x+k*r/3
+						p.dot(at,y,SHADE)
+						p.dot(at-1,y,LIGHT if k<=0 else BRICK)
+				elif y%3==0:
+					p.box(x-r+3+y%7,y,4,1,p.ROCK)
+			if brick:
+				for y in [24,48]:
+					p.box(x-11,y,23,2,p.TIMBER)
+					for j in range(-10,10,3):
+						p.dot(x+j,y,BRICK)
+			else:
+				for y in [24,32,39]:
+					p.box(x-2,y,2,3,p.DARK)
+				p.box(x-3,45,4,7,p.DARK)
+			for i in range(-radius-1,radius+2):
+				var h:=15-absi(i)*14/(radius+1)
+				var color:Color=BRICK if brick else p.TILE
+				p.box(x+i,20-h,1,h,color if i<0 else color.darkened(0.32))
+		"suyab_walls":
+			for k in 2:
+				var y:=30+k*15
+				for i in 3:
+					p._frame(24+i*21,y+6,21,9,p.CLOTH,p.TIMBER)
+					p._eaves(24+i*21,y-3,22,6,p.TILE,true)
+				p.box(10,y,73,12,BRICK)
+				for x in range(10,83,19):
+					p.box(x,y-3,9,15,SHADE)
+					p.box(x,y-3,6,14,BRICK)
+					p.box(x-1,y-4,10,2,LIGHT)
+				p.box(10,y,73,1,LIGHT)
+				p.box(37,y+4,9,8,p.DARK)
+		"port_houses":
+			for j in 3:
+				for k in 2:
+					var x:=26+j*21+5*k
+					var y:=40+k*16+j%2*3
+					p._flat(x,y,20,18,false)
+					for u in range(-7,9,5):
+						p.box(x+u,y-14,3,5,p.TIMBER)
+						p.box(x+u,y-14,2,4,p.DARK)
+		"hill_shrine":
+			for i in 4:
+				var x:=26+i*15
+				var y:=29+i*9
+				for j in range(0,60-y,3):
+					p.box(x-18,y+j,35,3,p.ROCK)
+					p.box(x-18+j%4,y+j,31,1,STONE)
+					for k in range(-14+j%5,17,7):
+						p.box(x+k,y+j,1,3,p.DARK)
+				p.box(x-18,y,35,2,p.CLOTH)
+				p.box(x-8,y-8,17,8,STONE)
+				p._eaves(x,y-8,20,9,p.ROCK,true)
+				p.box(x-3,y-7,7,7,p.INK)
+				for s:int in [-1,1]:
+					p.box(x+s*5,y-7,2,7,p.CLOTH)
+					p.box(x+s*4,y-11,1,3,p.INK)
+				for j in 5:
+					p.box(x-4+j*2,y+j*2,10,1,p.PARCH)

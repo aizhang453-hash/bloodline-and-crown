@@ -1,12 +1,23 @@
 class_name Remembrance
 extends RefCounted
-## 家谱中的传说与纪念。疫年用棋盘事件表示，结算只看领地与民心。
+## 家族纪事和各地疫年。
+const Locations := preload("res://scripts/court_locations.gd")
+var locations: Locations
+const Epidemics := preload("res://scripts/epidemics.gd")
+var plagues: Epidemics
+const Health := preload("res://scripts/court_health.gd")
+var health: Health
 var w: World
-var s:={"tales":{},"books":{},"rites":{},"sick":{},"aid":{},"safe":{},"next":0,"stones":{},"friends":{}}
+var s:={"tales":{},"books":{},"rites":{},"sick":{},"aid":{},"safe":{},"next":0,"stones":{},"friends":{},
+	"exposed":{}, "patients":{}, "shelter":{}, "journal":[], "moving":{},
+	"charity":{}, "watches":{}, "regional":{}, "calamity":{}, "recent_local":{}}
 const YEAR:=GameDate.YEAR_DAYS
 
 func _init(world: World) -> void:
 	w=world
+	locations = Locations.new(w)
+	health = Health.new(w)
+	plagues = Epidemics.new(w)
 	s.next=w.start_day+YEAR*3+int(w.name_seed%220)
 
 
@@ -115,30 +126,43 @@ func funeral(p: Person,q: Person,public: bool) -> Dictionary:
 	return result(true,text)
 
 
-func strike(id: String,level:=2,already:=false) -> void:
-	if not w.by_id.has(id) or s.sick.has(id) or s.safe.get(id,0)>w.today:
-		return
-	var c:Dictionary=w.by_id[id]
-	s.sick[id]={"level":level,"end":w.today+180,"move":w.today+60}
-	if not already:
-		c.prosper=maxf(0,c.prosper-3)
-		c.mood=maxf(-100,c.mood-6)
-		w.land.refresh(c)
+func strike(id: String,level:=2,already:=false,disease:="时疫",severe:=false,day:=-1,tier:=-1,district:=false) -> void:
+	plagues.begin(id,level,already,disease,severe,w.today if day<0 else day,tier,district)
+
+
+func affected(id: String) -> bool:
+	return w.by_id.has(id) and int(s.sick.get(id, {}).get("end",0)) > w.today
+
+
+func aid_problem(p: Person, id: String) -> String:
+	if not affected(id):
+		return "当地疫情已过"
+	if s.aid.has(id):
+		return "已开仓赈济"
+	if p == null or not p.alive or p.prisoner_of != "":
+		return "无法调拨粮食"
+	var c: Dictionary = w.by_id[id]
+	if c.lord != p.id and (p.realm == "" or c.holder != p.realm):
+		return "不在治下"
+	if p.gold < 7:
+		return "需要 7 金币"
+	return ""
 
 
 func relief(p: Person,id: String) -> Dictionary:
-	if not w.by_id.has(id) or not s.sick.has(id) or s.aid.has(id) or p.gold<7:
-		return result(false,"受灾郡只需救助一次，需要 7 金币")
+	var why := aid_problem(p, id)
+	if why != "":
+		return result(false, why)
 	var c:Dictionary=w.by_id[id]
-	if c.lord!=p.id and c.holder!=p.realm:
-		return result(false,"不在治下")
 	p.gold-=7
 	c.mood=minf(100,c.mood+10)
 	c.prosper=minf(100,c.prosper+2)
 	s.aid[id]=true
 	s.sick[id].end=mini(s.sick[id].end,w.today+45)
 	w.land.refresh(c)
-	return result(true,"已开仓救济，民心 +10")
+	if p == w.me():
+		health.record(c.name + "开仓赈济，花 7 金币",p.id,id)
+	return result(true,"已开仓救济，民心 +10，繁荣 +2")
 
 
 func monthly(ev: Array) -> void:
@@ -159,22 +183,10 @@ func monthly(ev: Array) -> void:
 		if not pool.is_empty():
 			heard.append(pool.front())
 		t.due=w.today+(35 if t.scribe else 90)
-	if w.today>=s.next:
-		var c:Dictionary=w.counties[(w.name_seed+w.today)%w.counties.size()]
-		strike(c.id)
-		s.next=w.today+(8+(w.name_seed+w.today)%8)*YEAR
+	health._clear(ev)
+	plagues.monthly(ev)
 	for id in s.sick.keys():
-		var status:Dictionary=s.sick[id]
-		if w.today>=status.end:
-			s.sick.erase(id)
-			s.aid.erase(id)
-			s.safe[id]=w.today+2*YEAR
-		elif not s.aid.has(id) and status.level>0 and w.today>=status.move:
-			for near in w.by_id[id].neighbors:
-				if not s.sick.has(near) and s.safe.get(near,0)<=w.today:
-					strike(near,int(status.level)-1)
-					break
-			status.level=0
+		plagues.expand(id)
 	if GameDate.from_day(w.today)[1]==1:
 		for id in s.stones:
 			w.people[w.by_id[id].lord].prestige+=5

@@ -36,6 +36,8 @@ var mode := Mode.REALM
 var hovered := 0
 var selected := 0
 var focus_person := ""         # 选中的人 (他的地亮起来); 空 = 没选
+var _sea_bends := {}
+var travel_preview := {}  # 只有旅行筹备界面接管地图点选
 var plan_county := ""  # 筹备活动时圈出目的地, 保留玩家原先的选中状态
 var march_stops := []        # 尚未下达的途经地只属于本次选择
 var add_stop := false
@@ -90,6 +92,7 @@ func switch_sheet(index: int) -> void:
 	if index < 0 or index>=world.atlas.sheets.size():
 		return
 	sheet = index
+	_sea_bends.clear()
 	clear_hover()
 	set_selected(0)
 	pmap.page(world.atlas,index)
@@ -100,6 +103,34 @@ func switch_sheet(index: int) -> void:
 	_material.set_shader_parameter("first_id",pmap.after)
 	_material.set_shader_parameter("id_shift",pmap.shift)
 	show_all()
+
+
+## 安排旅行时，右侧留给行程单。跨图只取当前分区的地标。
+func frame_trip(stop := "") -> void:
+	if travel_preview.is_empty():
+		return
+	var route: Dictionary = travel_preview.route
+	var points: Array = [route.origin] + route.path.map(func(e: Array) -> String: return e[0])
+	if stop == "rome":
+		stop = Activities.ROME_GATE
+	if stop != "" and world.by_id.has(stop):
+		var page: int = world.by_id[stop].get("sheet", 0)
+		if sheet != page:
+			switch_sheet(page)
+		points = [stop]
+	var bounds := Rect2()
+	var found := false
+	for id in points:
+		var c: Dictionary = world.by_id.get(id, {})
+		if c.is_empty() or c.get("sheet", 0) != sheet:
+			continue
+		bounds = bounds.expand(c.seat) if found else Rect2(c.seat, Vector2.ZERO)
+		found = true
+	if not found:
+		bounds = Rect2(pmap.origin, Vector2(pmap.size()))
+	var z := clampf(minf(755.0 / maxf(1.0, bounds.size.x), 630.0 / maxf(1.0, bounds.size.y)), ZOOM_MIN, 2.15)
+	camera.position = bounds.get_center() + Vector2(414, 46) / z
+	set_zoom(z)
 
 
 func show_all() -> void:
@@ -245,13 +276,39 @@ func occupier_color(c: Dictionary) -> Color:
 
 ## 军队的小牌子在屏幕上的位置 (屏幕坐标)
 ## 出门的人在哪 (在两块地中间)
+## 用地图上的海面给港口连线找弧度。这里只画示意线，不改变航程。
+func sea_position(a: Vector2, b: Vector2, t: float) -> Vector2:
+	var key := Rect2(a, b-a)
+	if not _sea_bends.has(key):
+		var bend := Vector2.ZERO
+		var best := INF
+		for amount in [0.0, 0.17, -0.17, 0.34, -0.34, 0.52, -0.52]:
+			var offset: Vector2 = (b-a).orthogonal() * amount
+			var score := absf(amount) * 2.0
+			for i in range(1, 16):
+				var f := i / 16.0
+				if pmap.index_at(a.lerp(b, f) + offset * (4*f*(1-f))) != 0:
+					score += 1.0
+			if score < best:
+				best = score
+				bend = offset
+			if score == 0:
+				break
+		_sea_bends[key] = bend
+	return a.lerp(b, t) + _sea_bends[key] * (4*t*(1-t))
+
+
 func traveller_pos(p: Person) -> Vector2:
 	var j := p.journey
 	var here: String = j.at if world.by_id.has(j.at) else Activities.ROME_GATE
 	var from: Vector2 = world.by_id[here].seat
 	if j.path.is_empty() or not world.by_id.has(j.path[0][0]) or not world.by_id.has(j.at):
 		return from
-	return from.lerp(world.by_id[j.path[0][0]].seat, clampf(float(j.leg) / maxf(1.0, float(j.path[0][1])), 0.0, 1.0))
+	if world.by_id[here].get("sheet", 0) != world.by_id[j.path[0][0]].get("sheet", 0):
+		return from
+	var t := clampf(float(j.leg) / maxf(1.0, float(j.path[0][1])), 0.0, 1.0)
+	var to: Vector2 = world.by_id[j.path[0][0]].seat
+	return sea_position(from, to, t) if j.path[0][2] and world.by_id[here].get("sheet", 0) == sheet else from.lerp(to,t)
 
 
 func army_rect(a: Dictionary) -> Rect2:
@@ -325,7 +382,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_dragging = false
 				if mb.button_index == MOUSE_BUTTON_LEFT and _drag_moved < CLICK_SLOP:
-					var aid := army_at(mb.position)
+					var aid := army_at(mb.position) if travel_preview.is_empty() else -1
 					if aid >= 0:
 						army_clicked.emit(aid)
 					else:
@@ -365,7 +422,7 @@ func _active_county(screen_pos: Vector2) -> int:
 
 
 func _update_hover(screen_pos: Vector2) -> void:
-	var ha := army_at(screen_pos)
+	var ha := army_at(screen_pos) if travel_preview.is_empty() else -1
 	if ha != hovered_army:
 		hovered_army = ha
 		overlay.queue_redraw()
@@ -388,6 +445,9 @@ func _clamp_camera() -> void:
 	var size := Vector2(pmap.size())
 	var p := camera.position-pmap.origin
 	for axis in 2:
+		if axis == 0 and (not travel_preview.is_empty() or plan_county != ""):
+			p.x = clampf(p.x, half.x * 0.24, size.x + half.x * 0.65)
+			continue
 		if half[axis] * 2.0 >= size[axis]:
 			p[axis] = size[axis] / 2.0
 		else:
@@ -465,6 +525,8 @@ class MapOverlay:
 					occupied.append(Rect2(c.seat - Vector2.ONE * (3 / z), Vector2.ONE * (6 / z)))
 					draw_circle(c.seat, 2.6 / z, Color(0.12, 0.1, 0.07, 0.9))
 				names.append([label, c.name])
+		if not w.memory.s.sick.is_empty():
+			_outbreaks(z, occupied)
 		if z >= MapView.SHIELD_ZOOM and view.mode in [MapView.Mode.REALM, MapView.Mode.HOUSE]:
 			for sh in shields():
 				var crest := _shield(sh,z,occupied)
@@ -487,6 +549,74 @@ class MapOverlay:
 				if size * z >= 11.0:
 					_label(g.pos, g.text, clampi(roundi(size * z), 15, 44), z, true, occupied)
 		_war_marks(z)
+		if not view.travel_preview.is_empty():
+			_trip_marks(z)
+
+	## 金色为陆路，蓝色为水路。跨图在两头各画驿站，不能用屏幕直线代替航线。
+	func _trip_marks(z: float) -> void:
+		var w := view.world
+		var q: Dictionary = view.travel_preview.route
+		var via: Array = view.travel_preview.via
+		var points: Array = [q.origin] + q.path.map(func(e: Array) -> String: return e[0])
+		var pins := {}
+		var k := 1.0 / z
+		for i in points.size():
+			var id: String = points[i]
+			var c: Dictionary = w.by_id.get(id, {})
+			if c.is_empty() or c.get("sheet", 0) != view.sheet:
+				continue
+			var at: Vector2 = c.seat
+			var mark := ""
+			if i > 0:
+				var prev: Dictionary = w.by_id.get(points[i-1], {})
+				var leg: Dictionary = q.legs[i-1]
+				if prev.get("sheet", 0) == view.sheet and not prev.is_empty():
+					var a: Vector2 = prev.seat
+					if i == 1 and view.travel_preview.get("tracking", false) and w.me() != null and not w.me().journey.is_empty():
+						a = view.traveller_pos(w.me())
+					var ink := Color("99d8f4") if leg.sea else Color("ffe39c")
+					if leg.sea:
+						var t := 0.0
+						if i == 1 and view.travel_preview.get("tracking", false):
+							t = float(w.me().journey.get("leg", 0)) / float(q.path[0][1])
+						_sailing(prev.seat, at, t, ink, k, true)
+					else:
+						draw_line(a, at, Color("211d1cda"), 7 * k, true)
+						draw_line(a, at, ink, 3 * k, true)
+					if not leg.sea and at.distance_to(a) > 54 * k:
+						var d := a.direction_to(at)
+						var m := a.lerp(at, 0.55)
+						for side in [-1, 1]:
+							draw_line(m, m - d.rotated(0.60 * side) * 10 * k, ink, 3 * k, true)
+				else:
+					mark = "驿"
+			if i + 1 < points.size() and (not w.by_id.has(points[i+1]) or w.by_id[points[i+1]].get("sheet", 0) != view.sheet):
+				mark = "驿"
+			if via.has(id):
+				mark = str(via.find(id) + 1)
+			if id == q.origin or id == q.end:
+				mark = "起" if id == q.origin else "终"
+			if id == q.origin and view.travel_preview.get("tracking", false):
+				continue
+			if not pins.has(id) or mark != "":
+				pins[id] = mark
+		var font := Look.font("sans")
+		for id in pins:
+			var at: Vector2 = w.by_id[id].seat
+			var mark: String = pins[id]
+			var risk := w.activities.routes.sick(id)
+			var edge := Color("ff997c") if risk else Color("ffe1a0")
+			var fill := Color("872f27") if risk else (Color("295349") if via.has(id) else Color("382e25"))
+			draw_set_transform(at, 0.0, Vector2.ONE * k)
+			var radius := 14 if mark != "" else (7 if risk or q.sights.has(id) else 5)
+			draw_circle(Vector2.ZERO, radius + 2, Color("201912"))
+			draw_circle(Vector2.ZERO, radius, fill)
+			draw_circle(Vector2.ZERO, radius, edge, false, 2, true)
+			if mark != "":
+				draw_string(font, Vector2(-12, 6), mark, HORIZONTAL_ALIGNMENT_CENTER, 24, 17, Look.TEXT)
+			elif q.sights.has(id):
+				draw_circle(Vector2.ZERO, 3, Color("ffe1a0"))
+			draw_set_transform(Vector2.ZERO)
 
 	## 底纹随地图移动, 固定格点加小偏移, 不动世界随机数。图块四角都在同一块地上才画。
 	func _terrain(z: float) -> void:
@@ -587,18 +717,40 @@ class MapOverlay:
 			if p.journey.is_empty() or not p.journey.has("act") or p.journey.path.is_empty():
 				continue
 			var at := view.traveller_pos(p)
-			if p == m:
+			if p == m and view.travel_preview.is_empty():
 				var last := at
+				var here: String = p.journey.at
 				for e in p.journey.path:
 					if not w.by_id.has(e[0]):
 						break
-					_dashed(last, w.by_id[e[0]].seat, Color(0.95, 0.9, 0.75, 0.9), 2.5 * k, 8.0 * k)
+					if w.by_id.has(here) and w.by_id[here].get("sheet", 0) == view.sheet and w.by_id[e[0]].get("sheet", 0) == view.sheet:
+						if e[2]:
+							var portion := float(p.journey.leg) / float(e[1]) if e == p.journey.path[0] and here == p.journey.at else 0.0
+							_sailing(w.by_id[here].seat, w.by_id[e[0]].seat, portion, Color("bcdeed"), k, false)
+						else:
+							_dashed(last, w.by_id[e[0]].seat, Color(0.95, 0.9, 0.75, 0.9), 2.5 * k, 8.0 * k)
+					here = e[0]
 					last = w.by_id[e[0]].seat
 			var r := (15.0 if p == m else 11.0) * k
 			draw_circle(at, r, Color(0.08, 0.08, 0.09, 0.95))
 			draw_circle(at, r * 0.82, view.house_color(p.house) if p.house != "" else Color("6a6e78"))
 			Icons.draw(self, "bust", at, r * 1.25, Icons.PARCHMENT)
 			draw_arc(at, r, 0, TAU, 24, Icons.GOLD if p == m else Color(0.6, 0.55, 0.45), 2.0 * k, true)
+
+	func _sailing(a: Vector2, b: Vector2, start: float, ink: Color, k: float, planning: bool) -> void:
+		var n := maxi(4, ceili(a.distance_to(b) * (1.0 - start) / (9.0 * k)))
+		var shape := PackedVector2Array()
+		for i in range(n+1):
+			shape.append(view.sea_position(a, b, lerpf(start, 1.0, float(i)/n)))
+		if planning:
+			draw_polyline(shape, Color("1b2833e6"), 6*k, true)
+		for i in range(0,n,2):
+			draw_line(shape[i],shape[i+1],ink,3*k,true)
+		if planning and n > 15:
+			var middle: Vector2 = shape[n/2]
+			draw_circle(middle,14*k,Color("162d39"))
+			draw_circle(middle,14*k,ink,false,1.3*k,true)
+			Icons.draw(self,"ship",middle,20*k,ink)
 
 	func _dashed(a: Vector2, b: Vector2, col: Color, width: float, dash: float) -> void:
 		var d := a.distance_to(b)
@@ -705,6 +857,44 @@ class MapOverlay:
 		if dim:
 			draw_rect(r.grow(s * 0.05), Color(0.05, 0.05, 0.06, 0.45))
 		return r.grow_side(SIDE_TOP, s * 0.54 if sh.king else 0.0).grow(s * 0.05)
+
+	## 用屏幕尺寸画疫区标记，和地名、驻军共用避让区域。
+	func _outbreaks(z: float, occupied: Array[Rect2]) -> void:
+		var w := view.world
+		var f := Look.font("sans")
+		for id in w.memory.s.sick:
+			if not w.memory.affected(id):
+				continue
+			var c: Dictionary = w.by_id[id]
+			if int(c.get("sheet", 0)) != view.sheet:
+				continue
+			var aided: bool = w.memory.s.aid.has(id)
+			var x: Dictionary = w.memory.s.sick[id]
+			var tier := Remembrance.Health.D.grade(x)
+			var mark: String = "疾" if x.get("local",false) else ["轻","疫","灾"][tier]
+			var rim := Color("edca83") if aided else Color("ffb19a")
+			var ink := Color("625130") if aided else Color(["7b592e","923523","581629"][tier])
+			var at: Vector2 = c.seat
+			var small := z < 0.56
+			draw_circle(at, 9.0 / z if small else 6.0 / z, ink)
+			draw_circle(at, 8.0 / z if small else 6.0 / z, rim, false, 1.5 / z, true)
+			if small:
+				continue
+			for shift: Vector2 in [Vector2(20,-16),Vector2(-20,-16),Vector2(0,-39),Vector2(24,17),Vector2(-24,17)]:
+				var anchor: Vector2 = at + shift / z
+				var rect := Rect2(anchor - Vector2(14,14) / z, Vector2(28,28) / z)
+				if _blocked(rect,occupied):
+					continue
+				occupied.append(rect)
+				draw_line(at,anchor,rim,1.5/z,true)
+				draw_set_transform(anchor,0.0,Vector2.ONE / z)
+				draw_circle(Vector2.ZERO,13,Color("2a1f1b"))
+				draw_circle(Vector2.ZERO,11,ink)
+				draw_circle(Vector2.ZERO,11,rim,false,1.2,true)
+				draw_string(f,Vector2(-8,6),"赈" if aided else mark,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("fff2de"))
+				draw_set_transform(Vector2.ZERO)
+				break
+
 
 	func _label(pos: Vector2, s: String, size: int, z: float, realm: bool, occupied: Array[Rect2]) -> void:
 		var f := Look.font("serif" if realm else "sans")

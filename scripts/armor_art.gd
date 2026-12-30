@@ -114,6 +114,10 @@ func _local_style() -> void:
 				brim = "studs"
 				body = "plate" if year >= 1390 else "rivets"
 				mantle = "none"
+			elif year >= 1200 and not rich:
+				top = "war_hat"
+				brim = "flared"
+				side = "open"
 			elif year >= 1050:
 				top = "cone"
 				side = "mail" if rich else "open"
@@ -247,6 +251,12 @@ func cuirass(g) -> void:
 			for j in range(4):
 				var y := 114+j*7
 				g._band(60+s*28,y,60+s*48,y+3,5,dye,true)
+				for k in 4:
+					var x:=60+s*(30+k*5)
+					g._band(x,y-1+k,x+s*2,y+3+k,2,edge.lightened(0.1))
+					g._dot(x,y+3+k,BLACK)
+	elif year>=1350 and rich and folk in ["dali","bohai","qarluq","yenisei","shiwei_folk","han","sillan"]:
+		_laced_guards(g)
 	elif rich and mantle in ["belt","left","right","check","both"] and era>=1:
 		g._band(34,110,46,116,3,dye,true)
 
@@ -327,6 +337,8 @@ func helmet(p) -> void:
 			if v==0 or h==0 or t==width or v==band+1:
 				c = BLACK
 			p.px(center+i,y,c)
+	if brim=="flared":
+		_war_hat(p)
 	if brim in ["peak","kuwagata","raised"]:
 		_visor(p)
 	if brim in ["spectacle","brow"]:
@@ -470,3 +482,32 @@ func _visor(p) -> void:
 				for k in range(8):
 					var c := dye.lightened(0.14) if (k+i)%4==0 else dye
 					p.px(x,y+k,edge if k in [0,7] else c)
+
+
+## 普通士卒的带檐铁盔。檐向两侧伸展，中央略抬高，保留眼部表情。
+func _war_hat(p) -> void:
+	for i in range(-width-11,width+12):
+		var t:=absi(i)
+		var y:=31+t*t/157
+		var n:=maxi(1,8-maxi(0,t-width)/2)
+		for j in n:
+			var c:=steel.lightened(0.18) if i<0 else steel.darkened(0.17)
+			if j==0 or j==n-1:
+				c=BLACK
+			elif j==n-2:
+				c=steel.lightened(0.32)
+			elif j==2 and i%7==0:
+				c=edge
+			p.px(center+i,y+j,c)
+
+
+func _laced_guards(g) -> void:
+	for s:int in [-1,1]:
+		for j in range(4):
+			for k in range(4):
+				var x:=60+s*(27+k*6+j)
+				var y:=111+7*j+k*2
+				for i in 6:
+					g._band(x,y+i,x+5*s,y+1+i,1,steel.darkened(0.16 if s>0 else 0.02) if i else BLACK)
+				g._band(x+s*2,y,x+4*s,y+3,1,dye.lightened(0.24))
+				g._band(x+s*4,y,x+2*s,y+3,1,edge)

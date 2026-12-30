@@ -821,6 +821,8 @@ func _elder(p: Person) -> Person:
 
 
 func branch_problem(p: Person) -> String:
+	if not World.Dispute.current(w,p).is_empty():
+		return "请先处理继位争议"
 	if off or p.house == "":
 		return "没有家族"
 	if not p.adult(w.today):
@@ -833,7 +835,7 @@ func branch_problem(p: Person) -> String:
 		return "私生子不能自立门户"
 	if p.has_trait("devoted") or p.clergy:
 		return "你是修士"
-	if not w.children_of(p).any(func(c: Person) -> bool: return c.alive):
+	if not w.legal_children(p).any(func(c: Person) -> bool: return c.alive):
 		return "还没有孩子"
 	var e := _elder(p)
 	if e != null:
@@ -889,7 +891,7 @@ func branch(p: Person, day: int, events: Array) -> Dictionary:
 
 func _move(p: Person, from: String, to: String) -> void:
 	p.house = to
-	for c in w.children_of(p):
+	for c in w.legal_children(p):
 		if c.house == from:
 			_move(c, from, to)
 

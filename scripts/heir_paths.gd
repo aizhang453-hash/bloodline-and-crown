@@ -3,10 +3,10 @@ extends RefCounted
 ## 王位与扮演对象分别结算。生前的偏爱只改变候选顺序，不改变分家。
 static func relatives(w: World, p: Person) -> Array:
 	var kin := []
-	for child: Person in w.children_of(p):
+	for child: Person in w.legal_children(p):
 		if child.alive and w.dynasties.same(p.house, child.house):
 			kin.append(child)
-		for grandchild: Person in w.children_of(child):
+		for grandchild: Person in w.legal_children(child):
 			if grandchild.alive and w.dynasties.same(p.house, grandchild.house) and grandchild not in kin:
 				kin.append(grandchild)
 	return kin
@@ -89,7 +89,7 @@ static func options(w: World) -> Array:
 	for q: Person in w.dynasties.members(w.dynasties.dyn_of(p.house)):
 		if q == h or q == p or problem(w,q) != "":
 			continue
-		var score := (100 if q.id == first else 0) + (20 if p.id in [q.father,q.mother] else 0) + (8 if w.is_landed(q) else 0) + (4 if w.service.post(q) != "" else 0)
+		var score := (100 if q.id == first else 0) + (20 if w.legal_child(p,q) else 0) + (8 if w.is_landed(q) else 0) + (4 if w.service.post(q) != "" else 0)
 		out.append({"id":q.id,"score":score,"at":hometown(w,q),"favourite":q.id == first})
 	out.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.score > b.score if a.score != b.score else a.id < b.id)
 	return out

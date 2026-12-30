@@ -101,6 +101,8 @@ static func all_spouses(w: World, p: Person) -> Array:
 
 ## 两个人有什么亲戚关系不能结婚, 能结就是空的
 static func kin_problem(w: World, a: Person, b: Person) -> String:
+	if w.lineage.has("adoptions") and w.FamilyLaw.close_family(w,a,b):
+		return "有养亲或同门手足关系，不能结亲"
 	var kin := Rites.stricter(Rites.rule(a.own_rite(), "kin"), Rites.rule(b.own_rite(), "kin"))
 	var pair := nearest_common(w, a, b)
 	if Love.secret_kin(a, b):

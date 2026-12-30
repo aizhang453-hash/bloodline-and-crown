@@ -14,6 +14,8 @@ const WORKS := {
 	"chair": ["雕花高背椅", "hut", 45, 270, false],
 	"cloth": ["羊毛挂毯", "banner", 60, 420, false],
 }
+const Speech := preload("res://scripts/court_language.gd")
+var speech: Speech
 var w: World
 var halls := {}
 var orders := {}
@@ -24,6 +26,7 @@ var off := false
 
 func _init(world: World) -> void:
 	w = world
+	speech = Speech.new(world)
 
 
 func independent(p: Person) -> bool:
@@ -64,7 +67,7 @@ func target(p: Person) -> int:
 	for a in collection(p):
 		if a.place == "display":
 			value += int(a.quality) * 2
-	return mini(100, value)
+	return clampi(value + speech.bonus(p), 0, 100)
 
 
 func favor(p: Person) -> int:
@@ -85,6 +88,8 @@ func opinions() -> void:
 
 
 func absent(p: Person) -> String:
+	if w.memory != null and w.memory.health.protected_at_home(p):
+		return "正在闭门暂避，可在疫病页提前结束"
 	if not p.alive or not p.adult(w.today):
 		return "须由成年领主主持"
 	if p.prisoner_of != "":

@@ -1,5 +1,8 @@
 {
   "sources": {
+    "ill_heian": "https://www.jstage.jst.go.jp/article/jbrewsocjapan/106/3/106_146/_pdf#page=4",
+    "ill_baghdad": "https://scholarship.depauw.edu/hist_facpubs/14/",
+    "ill_chu": "https://www.mpg.de/18778852/origins-of-the-black-death-identified",
     "rh_w5": "https://www.durhamworldheritagesite.com/files/durham-whs-research-framework-2015.pdf#page=14",
     "rh_w6": "https://production.english-heritage.org.uk/members-area/members-magazine/quizzes/2016-may-heritage-quiz-two/",
     "rh_w1": "https://www.ox.ac.uk/about/the-university/history",
@@ -246,6 +249,7 @@
     {"id":"rh_982_baghdad","region":"persia","date":[982],"kind":"school","places":["baghdad"],"title":"底格里斯河畔的医院","fact":"阿杜德·道莱在巴格达兴建的医院投入使用，医者分科诊疗。","scene":"行医者打算把不同药方的疗效编成册子。","ref":"rh_p4"},
     {"id":"rh_982_imakia","region":"steppe","date":[982],"kind":"trade","places":["imakia"],"title":"世界境域志的草原","fact":"地理著作《世界境域志》记述了基马克等草原部族及其贸易。","scene":"一批皮货顺着额尔齐斯河抵达集市，货主想请人记下价目。","ref":"rh_s17"},
     {"id":"rh_984_chuzhou_h","region":"orient","date":[984],"kind":"fort","places":["chuzhou_h"],"title":"淮上复闸","fact":"乔维岳在淮南运道上用前后两道闸门调节水位，减少翻坝的损耗。","scene":"船户愿出木料，来年换取优先过闸。","ref":"rh_c9"},
+    {"id":"rh_995_heian_illness","region":"orient","date":[995],"kind":"plague","places":["heian"],"title":"平安京的病讯","fact":"长德元年，平安京流行疫病，多位公卿先后病逝。","scene":"殿前三日未见几位重臣，宫人捧来一摞请假的手书。","ref":"ill_heian"},
     {"id":"rh_995_jarrow","region":"west","date":[995],"kind":"abbey","places":["jarrow"],"title":"威尔河上的圣龛","fact":"护送卡斯伯特遗物的教团在达勒姆定居。","scene":"石匠在河湾看中了新的教堂地基。","ref":"rh_w5"},
     {"id":"rh_999_bukhara","region":"persia","date":[999],"kind":"succession","places":["bukhara","samarkand"],"title":"布哈拉宫廷的散落","fact":"喀喇汗军队进入布哈拉，萨曼王朝终结，学者与官员另寻去处。","scene":"书库外聚集了失去俸禄的书记官。","ref":"rh_s2"},
     {"id":"rh_1000_suyab","region":"steppe","date":[1000],"kind":"trade","places":["suyab"],"title":"楚河边的商队","fact":"十一世纪前后楚河谷的八剌沙衮是喀喇汗王朝的重要都城。","scene":"工匠想把沿河各处集市的秤砣统一起来。","ref":"rh_s1","approximate":true},
@@ -327,6 +331,7 @@
     {"id":"rh_1254_orkhon","region":"steppe","date":[1254],"kind":"council","places":["orkhon"],"title":"和林的论辩","fact":"鲁布鲁克记述和林不同宗教人士在汗廷举行的论辩。","scene":"译员请你为各方安排发言次序。","ref":"rh_s20","person":"guest_1251_orkhon"},
     {"id":"rh_1256_qazwin","region":"persia","date":[1256],"kind":"siege","places":["qazwin"],"title":"山堡交出","fact":"蒙古军西征时，阿剌模忒等山堡先后投降。","scene":"藏书散落山道，有人赶来请求运送。","ref":"rh_p15"},
     {"id":"rh_1258_baghdad","region":"persia","date":[1258],"kind":"siege","places":["baghdad"],"title":"巴格达的围城","fact":"旭烈兀所率军队攻下巴格达，当地阿拔斯哈里发的统治结束。","scene":"码头停满了渡船，守军和居民都要用船。","ref":"rh_p6","person":"guest_1258_baghdad"},
+    {"id":"rh_1258_baghdad_fever","region":"persia","date":[1258],"kind":"plague","places":["baghdad"],"title":"巴格达的疫年","fact":"阿拉伯史家记下了巴格达陷落后城中及周边地区的大疫。","scene":"坊间病人越来越多，医馆门外有人递来一张缺粮的名单。","ref":"ill_baghdad"},
     {"id":"rh_1258_shiraz","region":"persia","date":[1258],"kind":"school","places":["shiraz"],"title":"蔷薇园","fact":"萨迪在设拉子完成《蔷薇园》，用韵文与散文讲述处世和治国。","scene":"学生请求把短篇故事抄成启蒙读本。","ref":"rh_p9","person":"guest_1258_shiraz"},
     {"id":"rh_1260_orkhon","region":"steppe","date":[1260],"kind":"succession","places":["orkhon","tuul"],"title":"两处大会","fact":"忽必烈与阿里不哥分别获得拥立，汗位之争波及蒙古高原。","scene":"两份印信不同的诏令同时送到了营地。","ref":"rh_s9","person":"guest_1260_orkhon"},
     {"id":"rh_1269_talas","region":"steppe","date":[1269],"kind":"pact","places":["talas"],"title":"怛罗斯河畔的盟议","fact":"海都等中亚诸王在怛罗斯一带议定势力范围和税收安排。","scene":"商人请求给沿河运货的牲畜一纸免税凭证。","ref":"rh_s9","person":"guest_1269_talas"},
@@ -350,6 +355,7 @@
     {"id":"rh_1308_harihara","region":"orient","date":[1308],"kind":"abbey","places":["harihara"],"title":"新的僧院供养","fact":"十四世纪初的碑刻记下王室对上座部佛教的支持，聚落僧院的影响扩大。","scene":"僧人请村民用木材修一座便于讲经的屋舍。","ref":"rh_a3"},
     {"id":"rh_1333_sagami","region":"orient","date":[1333],"kind":"revolt","places":["sagami","heian"],"title":"镰仓幕府的末日","fact":"镰仓陷落，北条氏执掌的幕府终结，后醍醐天皇尝试重建朝政。","scene":"乡中寺院送来被没收庄园的清单。","ref":"rh_j2"},
     {"id":"rh_1335_isfahan","region":"persia","date":[1335],"kind":"succession","places":["isfahan"],"title":"伊儿汗的空位","fact":"阿布·赛义德去世后，伊儿汗国陷入多位继承人的竞争。","scene":"地方贵族带来印章不同的两份诏令。","ref":"rh_p6"},
+    {"id":"black_death_chu","region":"steppe","date":[1338],"kind":"plague","places":["suyab"],"title":"楚河谷的墓铭","fact":"楚河谷一带的墓碑留下了 1338 年和 1339 年的疫病记录。","scene":"碎叶的商队捎来消息，河谷中有些人家已无力安葬亲人。","ref":"ill_chu"},
     {"id":"rh_1338_heian","region":"orient","date":[1338],"kind":"crown","places":["heian"],"title":"京都的武家","fact":"足利尊氏受任征夷大将军，南北两朝长期对峙。","scene":"南北两方都遣使来索取马匹。","ref":"rh_j2","person":"guest_1338_heian"},
     {"id":"rh_1347_ili","region":"steppe","date":[1347],"kind":"crown","places":["ili"],"title":"东察合台的汗位","fact":"秃忽鲁帖木儿在十四世纪四十年代后期被拥立，蒙兀儿斯坦逐渐形成。","scene":"部族首领想让年轻的汗先承认各自的牧场。","ref":"rh_s10","person":"guest_1347_ili"},
     {"id":"rh_1354_ili","region":"steppe","date":[1354],"kind":"council","places":["ili"],"title":"伊犁河谷的讲经人","fact":"秃忽鲁帖木儿于十四世纪中叶接受伊斯兰教，改宗影响逐渐扩展。","scene":"讲经人前来求见，牧帐长老想保留旧俗。","ref":"rh_s10"},

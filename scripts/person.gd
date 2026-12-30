@@ -511,9 +511,22 @@ func health_text(day: int) -> String:
 
 # ---- 死 ----
 
-## 一年里死的机会 (按健康算: 很好、好一年 1–2%, 一般 3–5%, 差 8–15%, 很差 30% 左右)
+## 健康 3 以上维持原有概率。越接近病危，月风险越快升高，最低健康按 0 计。
+static func monthly_risk(value: float) -> float:
+	var base := clampf(0.012 * exp(0.65 * (5.0 - maxf(value,0.0))), 0.003, 0.6)
+	var monthly := 1.0 - pow(1.0 - base, 1.0 / 12.0)
+	if value >= 3.0:
+		return monthly
+	return lerpf(monthly,0.25,pow(clampf(1.0-value/3.0,0.0,1.0),4.0))
+
+
+func monthly_death_chance(day: int) -> float:
+	return monthly_risk(health(day))
+
+
+## 年值只用于说明和人口测试，实战每月只判断一次。
 func yearly_death_chance(day: int) -> float:
-	return clampf(0.012 * exp(0.65 * (5.0 - health(day))), 0.003, 0.6)
+	return 1.0 - pow(1.0 - monthly_death_chance(day),12.0)
 
 
 # ---- 好感 ----

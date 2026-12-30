@@ -239,6 +239,8 @@ func on_day(w: World, day: int, events: Array) -> void:
 		cursor += 1
 		if item.at != day:
 			continue
+		if String(item.id).begins_with("black_death") and w.rules.black_death != "timeline":
+			continue
 		if item.has("region") and item.region == "west" and w.atlas.revision == 0:
 			continue
 		if not item.places.all(func(id: String) -> bool: return w.by_id.has(id)):
@@ -314,7 +316,8 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 		if item.kind not in ["opening", "settlement"]:
 			_apply(w, c, gain)
 		if item.kind=="plague":
-			w.memory.strike(id,2,true)
+			var name := "黑死病" if String(item.id).begins_with("black_death") else "大疫"
+			w.memory.strike(id,3 if name == "黑死病" else 2,true,name,true,day)
 		if affected.has(c.lord):
 			continue
 		affected[c.lord] = true
@@ -323,8 +326,8 @@ func _fire(w: World, item: Dictionary, day: int, events: Array) -> void:
 		match item.kind:
 			"abbey": lord.piety += 12.0
 			"tribute": lord.gold -= minf(6.0, maxf(0.0, lord.gold))
-			"plague", "famine":
-				lord.conditions.append({"text":item.title, "health":-1.0 if item.kind == "plague" else -0.5, "until":day + 365})
+			"famine":
+				lord.conditions.append({"text":item.title, "health":-0.5, "until":day + 365})
 	var record := {"id":item.id, "who":actor.id if actor != null else "", "realm":w.realm_name(local.holder),
 			"result":_effect_text(item.kind, gain), "choice":"", "war":-1, "peace":""}
 	if item.has("region") and item.kind in ["school","trade","abbey","fort"]:
@@ -370,7 +373,8 @@ static func _effect_text(kind: String, gain: Array) -> String:
 		"opening": return "约克两军对峙"
 		"settlement": return "新港口开放"
 		"abbey": parts.append("虔诚+12")
-		"plague", "famine": parts.append("健康受损一年")
+		"plague": parts.append("疫区内的人可能染病")
+		"famine": parts.append("健康受损一年")
 		"tribute": parts.append("交银至多6")
 	return "，".join(parts)
 
@@ -448,6 +452,22 @@ static func respond(ctx: Dictionary, key: String) -> String:
 		return ""
 	if ctx.entry.has("active"):
 		return ctx.w.chronicle._decide(ctx, key)
+	if key == "疫年赈济":
+		var game: World = ctx.w
+		if game.me() != ctx.me or not ctx.me.alive:
+			return ""
+		var at: String = ctx.county
+		var wave: Dictionary = game.memory.s.sick.get(at,{})
+		if int(wave.get("since",0)) > int(ctx.day) or not game.memory.affected(at):
+			return "当时的疫情已过"
+		var paid: bool = game.memory.s.aid.has(at)
+		if not paid:
+			var aid := game.memory.relief(ctx.me, at)
+			if not aid.ok:
+				return aid.text
+		ctx.entry.erase("pending")
+		ctx.entry.choice = "%s在%s开仓赈济" % [ctx.me.name,game.by_id[at].name]
+		return "当地已收到赈济" if paid else "花 7 金币开仓赈济，民心 +10，繁荣 +2"
 	var v: Array = RESPONSES[key]
 	var m: Person = ctx.me
 	if not m.alive or (v[0] > 0 and m.gold < v[0]):
@@ -474,6 +494,14 @@ static func story(w: World, e: Dictionary) -> Dictionary:
 	var pair: Array = CHOICES[_group(item.kind)]
 	for i in 2:
 		var k: String = pair[2 + i]
+		if i == 0 and item.kind == "plague":
+			var paid: bool = w.memory.s.aid.has(e.local)
+			var why := w.memory.aid_problem(w.me(), e.local)
+			if (why == "" or why == "需要 7 金币" or paid) and int(w.memory.s.sick.get(e.local,{}).get("since",0)) <= int(e.day):
+				options.append({"label":"赈济已拨付" if paid else "开仓赈济", "gold":0 if paid else 7,
+					"tip":func(_ctx: Dictionary) -> String: return "不再扣款" if paid else "花 7 金币，民心 +10，繁荣 +2，灾期缩至最多 45 天",
+					"do":respond.bind("疫年赈济")})
+			continue
 		options.append({"label":pair[i], "gold":RESPONSES[k][0], "tip":_tip.bind(k), "do":respond.bind(k)})
 	var face: String = e.entry.who
 	if not w.living.has(face):

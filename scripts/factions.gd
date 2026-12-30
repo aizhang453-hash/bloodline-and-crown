@@ -41,6 +41,8 @@ const RELIEF_MOOD := 50.0
 const CALM_MOOD := 20.0          # 国王打赢了: 十年民心 +20 (照三代)
 const PEASANTS_PER_COUNTY := 300 # 一块地能聚起多少农民
 
+const Accords := preload("res://scripts/accords.gd")
+var accords: Accords
 var w: World
 var rng := RandomNumberGenerator.new()
 var list: Array = []             # [{id, realm, kind, leader, members, claimant, discontent, forced, start, counties}]
@@ -51,6 +53,7 @@ var off := false                 # 测试用: 关掉电脑自己拉派系
 
 func _init(p_world: World) -> void:
 	w = p_world
+	accords = Accords.new(w)
 
 
 # ---- 查 ----
@@ -133,6 +136,8 @@ func problem(v: Person, k: Person, f := {}) -> String:
 		return "关在大牢里"
 	if w.intrigue.held_by(v, k):
 		return "%s攥着他的把柄" % k.name if v.id != w.player else "%s攥着你的把柄" % k.name
+	if accords.bound_to(k,v):
+		return "已有约在先，%s之后才能参加派系" % GameDate.text(int(accords.s.active[v.id].until))
 	if int(truces.get(v.id, 0)) > w.today:
 		return "刚闹过, 到 %d 年才能再闹" % GameDate.from_day(int(truces[v.id]))[0]
 	if w.warfare.is_at_war(v.id):
@@ -247,6 +252,8 @@ func force(m: Person, v: Person, day: int, events: Array) -> Dictionary:
 	if not w.intrigue.hook_on(m, v).get("strong", false) or not w.intrigue.hook_ready(m, v, day):
 		return {"ok": false, "text": "要有现在能用的强把柄"}
 	var k := king_of(f)
+	if k != null and accords.bound_to(k,v):
+		return {"ok":false,"text":"他已承诺不参与派系"}
 	if w.liege_of(v) != k or not v.adult(day) or v.prisoner_of != "":
 		return {"ok": false, "text": "他参加不了"}
 	var old := faction_of(v.id)
@@ -285,6 +292,7 @@ func demand(f: Dictionary) -> String:
 # ---- 每个月 ----
 
 func monthly(day: int, events: Array) -> void:
+	accords.review(day,events)
 	_moods(day)
 	for f in list.duplicate():
 		if list.has(f):
@@ -292,6 +300,9 @@ func monthly(day: int, events: Array) -> void:
 	if not off and day - w.start_day >= FIRST_YEAR:
 		_ai_vassals(day, events)
 		_peasants(day, events)
+	if not off:
+		for f in list.duplicate():
+			accords.think(f,day,events)
 	# 同一轮里的派系共用兵力计算，最后通牒可能改变封地和战争状态。
 	var memo := {}
 	for f in list.duplicate():
@@ -674,7 +685,7 @@ func on_death(p: Person, heir: Person) -> void:
 		# 接他班的人对国王好感也是负的, 就接着闹
 		var k := king_of(f)
 		if heir != null and k != null and heir != k and heir.realm == "" and faction_of(heir.id).is_empty() and w.liege_of(heir) == k and heir.id != w.player \
-				and heir.adult(w.today) and heir.opinion_of(k).total < 0:
+				and heir.adult(w.today) and not accords.bound_to(k,heir) and heir.opinion_of(k).total < 0:
 			f.members[f.members.find(p.id)] = heir.id
 			if f.leader == p.id:
 				f.leader = heir.id
@@ -685,10 +696,11 @@ func on_death(p: Person, heir: Person) -> void:
 # ---- 存档 ----
 
 func to_save() -> Dictionary:
-	return {"list": list, "truces": truces, "next_id": next_id, "seed": str(rng.seed), "state": str(rng.state)}
+	return {"accords": accords.s, "list": list, "truces": truces, "next_id": next_id, "seed": str(rng.seed), "state": str(rng.state)}
 
 
 func from_save(d: Dictionary) -> void:
+	accords.restore(d.get("accords",{}))
 	list = d.get("list", []).filter(func(f: Dictionary) -> bool:
 		# 旧存档里还没起兵的减税派系，在不使用合同的政府下解散。
 		return f.kind != "liberty" or not w.realms.has(f.realm) or w.realms[f.realm].government == "feudal")

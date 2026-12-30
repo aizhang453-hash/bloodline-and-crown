@@ -1,5 +1,6 @@
 class_name Land
 extends RefCounted
+const Ailments := preload("res://scripts/ailments.gd")
 const LocalLore := preload("res://scripts/local_lore.gd")
 ## 领地建设 (第 15 块第一版 v1.8, 用户 2026-12-26 说「按你推荐来」): 聚落大小、繁荣、掌控、地形、区和楼、建新聚落。
 ## 照三代 1.21 (官方百科 County / Barony / Districts / Buildings), 价钱和工期照三代, 每样给多少按我们的收入改小。
@@ -78,9 +79,9 @@ const KINDS := {
 
 ## 区: 每一级给多少。where 哪种聚落能盖; urban 要先有住宅
 const DISTRICTS := {
-	"village": {"name": "村庄", "icon": "wheat", "where": ["seat", "burh", "town", "abbey"], "desc": "直辖的税 +8%, 粮食 +30", "mods": {"tax": 0.08, "food": 30}, "builds": ["pasture", "field", "mill"]},
+	"village": {"name": "村庄", "icon": "wheat", "where": ["seat", "burh", "town", "abbey"], "desc": "直辖的税 +8%, 粮食 +30", "mods": {"tax": 0.08, "food": 30}, "builds": ["pasture", "field", "mill", "sickhouse"]},
 	"manor": {"name": "庄园", "icon": "hut", "where": ["seat", "abbey"], "after": "village", "desc": "税 +6%, 每月 +0.05 金币, 聚落小一些", "mods": {"tax": 0.06, "gold": 0.05, "size": -10}, "builds": ["barn", "reeve", "bees"]},
-	"church": {"name": "教堂", "icon": "cross", "where": ["seat", "abbey"], "desc": "每月虔诚 +0.15, 民心 +2", "mods": {"piety": 0.15, "mood": 2, "size": -5}, "builds": ["scriptorium", "bell", "relic"]},
+	"church": {"name": "教堂", "icon": "cross", "where": ["seat", "abbey"], "desc": "每月虔诚 +0.15, 民心 +2", "mods": {"piety": 0.15, "mood": 2, "size": -5}, "builds": ["scriptorium", "bell", "relic", "alms"]},
 	"walls": {"name": "城墙", "icon": "tower", "where": ["seat", "burh"], "desc": "城墙 +1 级, 守军 +75, 掌控 +10, 防守优势 +1", "mods": {"fort": 1, "garrison": 75, "control": 10, "adv": 1, "size": 10}, "builds": ["ditch", "gate", "tower"]},
 	"border": {"name": "边境堡寨", "icon": "banner", "where": ["seat", "burh"], "edge": true, "desc": "兵 +40, 掌控 +5, 防守优势 +1", "mods": {"levy": 40, "control": 5, "adv": 1}, "builds": ["beacon", "palisade", "toll"]},
 	"barracks": {"name": "兵营", "icon": "swords", "where": ["seat", "burh"], "desc": "兵 +30, 你的常备兵伤害 +2%", "mods": {"levy": 30, "damage": 0.02}, "builds": ["drill", "smith", "stable"]},
@@ -92,6 +93,8 @@ const DISTRICTS := {
 
 ## 楼: 每一级给多少
 static var BUILDS := {
+	"sickhouse": {"name":"病舍","icon":"herbs","desc":"全郡抵御疫病 +8","mods":{"resist":8}},
+	"alms": {"name":"施济堂","icon":"wheat","desc":"全郡抵御疫病 +4，民心 +2","mods":{"resist":4,"mood":2}},
 	"pasture": {"name": "牧场", "desc": "每月 +0.05 金币, 粮食 +10", "mods": {"gold": 0.05, "food": 10}},
 	"field": {"name": "麦田", "desc": "粮食 +35", "mods": {"food": 35}},
 	"mill": {"name": "水磨坊", "desc": "税 +5%", "mods": {"tax": 0.05}},
@@ -193,6 +196,8 @@ static func rooms(d: Dictionary) -> int:
 
 
 static func called(id: String, c: Dictionary) -> String:
+	if id in ["sickhouse","alms"]:
+		return Ailments.building(c,id)
 	var faith_id:=Rites.faith_of(c.rite)
 	if faith_id not in ["christian","norse"] and id in ["church","abbey","scriptorium","bell","relic"]:
 		var names:Dictionary={
@@ -580,6 +585,11 @@ func _option(p: Person, c: Dictionary, i: int, what: String, id: String, d: int,
 func begin(p: Person, c: Dictionary, i: int, o: Dictionary, day: int) -> Dictionary:
 	if o.why != "":
 		return {"ok": false, "text": o.why}
+	if o.what == "build" and o.id in ["sickhouse","alms"]:
+		var available := options(p,c,i).any(func(x: Dictionary) -> bool:
+			return x.id == o.id and x.d == o.d and x.lv == o.lv and x.cost == o.cost and x.why == "")
+		if not available:
+			return {"ok":false,"text":"请重新查看当地的建造条件"}
 	if o.what=="build" and BUILDS[o.id].has("line"):
 		if o.d<0 or o.d>=c.places[i].districts.size():
 			return {"ok":false,"text":"没有这个区"}
@@ -851,6 +861,8 @@ func _ai(day: int, _events: Array) -> void:
 		var sum := 0
 		for o in pool:
 			o.weight = int(AI_WEIGHT.get(o.id, 1)) + (20 if hungry_now and (DISTRICTS.get(o.id, BUILDS.get(o.id, {})).mods.get("food", 0) > 0) else 0)
+			if o.id in ["sickhouse","alms"] and w.memory != null and (w.memory.affected(c.id) or w.memory.s.safe.get(c.id,0) > day):
+				o.weight += 12
 			sum += o.weight
 		var r := rng.randi_range(1, sum)
 		for o in pool:

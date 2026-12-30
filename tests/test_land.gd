@@ -358,7 +358,7 @@ func test_ai_builds() -> void:
 
 
 func test_every_mod_is_used() -> void:
-	var known := ["gold", "tax", "levy", "fort", "garrison", "adv", "siege", "piety", "prestige", "damage", "refill", "sail", "mood", "control", "prosper", "food", "size", "grow"]
+	var known := ["gold", "tax", "levy", "fort", "garrison", "adv", "siege", "piety", "prestige", "damage", "refill", "sail", "mood", "control", "prosper", "food", "size", "grow", "resist"]
 	var icons := Icons.NAMES
 	for t in [Land.DISTRICTS, Land.BUILDS, Land.KINDS]:
 		for id in t:
@@ -368,7 +368,7 @@ func test_every_mod_is_used() -> void:
 				check(icons.has(t[id].icon), "%s 没有图标 %s" % [id, t[id].icon])
 	var used := []
 	for id in Land.DISTRICTS:
-		eq(Land.DISTRICTS[id].builds.size(), 3, id)
+		eq(Land.DISTRICTS[id].builds.size(), 4 if id in ["village","church"] else 3, id)
 		used.append_array(Land.DISTRICTS[id].builds)
 	for b in Land.BUILDS:
 		if Land.BUILDS[b].has("line"):
